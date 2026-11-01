@@ -1,0 +1,185 @@
+# Practical phase: design notes
+
+Written on 2 November 2026. This note records the first design discussion after
+`solver/notes/practical_handoff.md` (31 October to 2 November). It collects ideas, not a
+plan; the order of work is still open.
+
+Bounds use the maximization view. UB(node) is an upper bound on the number of
+clauses that any assignment below the node satisfies, LB is the number of
+clauses the incumbent satisfies, and a node is pruned when UB(node) ≤ LB.
+Max-SAT solver papers minimize falsified clauses and swap the two names.
+
+## 1. Pruning constraints for clauses of any length
+
+**When a clause matters.** Fix all variables other than v. A clause on v acts
+as a unit clause (paper, Section 2.2) when all its other literals are false.
+Only such clauses and the real unit clauses decide between v = 0 and v = 1. A
+clause (v ∨ D) acts as a unit clause when D is false, and a clause (¬v ∨ E)
+when E is false.
+
+**The constraint.** The branch v = 0 needs only the completions in which v = 0
+satisfies strictly more clauses than v = 1:
+
+    C(v):  #{(v ∨ D) : D false} + #{(¬v ∨ E) : E true}  ≤  d(¬v) − d₁(v) − 1
+
+Here d(¬v) counts all clauses containing ¬v, and d₁(v) the unit clauses (v).
+The terms are [D false] = Π_{d∈D} ¬d and [E true] = 1 − Π_{e∈E} ¬e. For 2-CNF
+they reduce to ¬u and w, which is Lemma 2.4. Each clause counts once: replacing
+[E true] by the sum of the literals of E overcounts and is unsound.
+
+**Which branch gets it.** Under a uniformly random completion, a clause c acts
+as a unit clause with probability 2^{−(|c|−1)}. Hence
+
+    E[gain_v] = 2 (J(v) − J(¬v)),   J(ℓ) = Σ_{clauses c ∋ ℓ} 2^{−|c|},
+
+where J is the Jeroslow–Wang score. For 2-CNF this is the paper's gap:
+g = 4 (J(v) − J(¬v)). The literal with the larger score is preferred, and its
+constraint goes on the other branch, where its expected slack is
+−|E[gain_v]| − 1. Shorter clauses weigh exponentially more, so a literal of
+lower degree can be the preferred one. The order in which the two branches are
+explored is a separate choice.
+
+**Closeness to domination.** Unit clause domination, d₁(v) ≥ d(¬v), is the
+worst case: v = 1 is at least as good for every completion, the bound of C(v)
+is negative, and the branch v = 0 is empty. The exact measure of closeness is
+the fraction of completions with gain_v ≥ 0, which is the fraction that C(v)
+removes. The Jeroslow–Wang difference, the mean of gain_v, is a cheap proxy for
+it. It misses ties: when few clauses act as unit clauses, most completions have
+gain 0, and the strict constraint removes them on whichever branch it is placed.
+
+**Partial constraints.** Every term of C(v) is nonnegative. A constraint with a
+smaller left-hand side and the same bound is therefore implied by C(v), and it
+is also sound.
+- Any term may be dropped. Long D-terms are the natural candidates: [D false]
+  holds with probability only 2^{−|D|}.
+- In a term [E true], tracking only a subset E′ ⊆ E is sound, since
+  [E′ true] ≤ [E true]. A single literal gives a linear term.
+- The bound is still computed from all clauses. d(¬v) counts every clause with
+  ¬v, including those whose terms were dropped. Leaving a clause (¬v ∨ E) out
+  of the bound as well is unsound. Example: (v ∨ a), (v ∨ b),
+  (¬v ∨ e₁ ∨ e₂ ∨ e₃), (¬e₁), (¬e₂), (¬e₃). Here v is preferred, and the
+  optimum satisfies all 6 clauses with v = 0, a = b = 1 and all eᵢ = 0. Without
+  the long clause, the bound of C(v) becomes −1, the branch v = 0 is discarded,
+  and the best assignment with v = 1 satisfies only 5 clauses.
+- Tracking only part of D is unsound, since [D′ false] ≥ [D false].
+- Dropping long E-terms is sound but costly: [E true] holds with probability
+  1 − 2^{−|E|}, so these terms carry most of the constraint's strength.
+- What dropping buys. With counters it saves little bookkeeping. A D-event is
+  a clause becoming falsified, which the solver detects anyway, and E-events
+  show up in the same clause visits. The gain is a simpler constraint. Suppose
+  (i) the terms of long clauses (v ∨ D) are dropped and (ii) each E keeps a
+  single literal. The result is a cardinality constraint over literals. After
+  cancellation, s < 0 is then an exact test, which the clause-event counters
+  are not. Example: (v ∨ x), (v ∨ y), (v ∨ z), (¬v ∨ x ∨ y), (¬v ∨ y ∨ z),
+  (¬v ∨ x ∨ z). Here v is preferred and C(v) has s = 2. Every completion
+  produces at least 3 events, but no single assignment triggers more than 2, so
+  the counters see nothing. Keeping x, y and z from the three E's gives
+  ¬x + ¬y + ¬z + x + y + z ≤ 2, which cancels to 3 ≤ 2.
+- Which literal of E to keep. One option is a literal of a frequent variable
+  that will be branched on soon, so that the term fires early. Another is a
+  literal that cancels against a D-literal, since each such pair is a
+  guaranteed event.
+
+**Linear forms.** Where a linear constraint over literals is needed, for
+example for the sum test, [D false] ≥ Σ_{d∈D} ¬d − (|D| − 1) is a sound lower
+bound. It is exact unless two literals of D are true. For [E true] the only
+linear lower bounds are weak ones, such as a single literal or the average of
+the literals.
+
+## 2. Representation and propagation
+
+**Counters, not watched literals.** Each constraint keeps two numbers: its
+current bound s (the slack) and the number o of its terms that are still open.
+- In 2-CNF, assigning a variable lowers s in every constraint that contains the
+  literal that became true. It lowers o in every constraint that contains the
+  literal that became false.
+- For general clauses the counted events are clause events. s drops by 1 when
+  the last literal of some D becomes false, or when the first literal of some E
+  becomes true.
+- If s < 0, there is a conflict. If s ≥ o, the constraint can no longer be
+  violated, and the subtree ignores it.
+- Propagation: a value that would trigger more than s events at once is
+  excluded. In 2-CNF this means that an open literal occurring more than s
+  times is forced false; without repeated literals, this happens at s = 0 for
+  all open literals at once. For general clauses at s = 0, every D becomes a
+  hard clause, and every open literal of an E that is not yet true is forced
+  false.
+
+**Why no watching.** The SAT watch scheme needs r − b + 1 watches for "at most
+b of these r literals are true", and 2 only for a clause (b = r − 1). With exact
+counters, detection is on time, and the constraint's literal list never
+changes. Sampled watches with a recount are sound but detect late, and a missed
+conflict can cost a whole subtree without admissible assignments. Watching may
+pay again if learned constraints such as nogoods are added, since that store
+can grow as in CDCL.
+
+**Data structures.** Plain arrays suffice; no hash maps are needed.
+- Clause → constraint. Each clause records the constraints it feeds. In 2-CNF a
+  binary clause feeds at most one constraint on a path: the constraint of
+  whichever of its variables is branched on first. A variable therefore occurs
+  in at most as many constraints as it has binary clauses. The counter updates
+  run inside the loop that updates the variable's clauses anyway. A clause of
+  length k can feed up to k − 1 constraints on a path.
+- Constraint → clauses. Each constraint stores the clauses that feed it,
+  together with s and o. The list is used at s = 0 and when the constraint is
+  removed.
+- Constraints live on a stack. C(v) is created on entering the nonpreferred
+  branch of v and removed on backtracking out of it. Backtracking restores s
+  and o in the loop that restores the clauses.
+- Clauses (¬v ∨ E) are satisfied in the branch v = 0 and would normally be
+  dropped. They stay tracked while C(v) exists.
+
+## 3. Branching on the assignments a constraint allows
+
+- A constraint with o open literals on distinct variables and slack s admits
+  Σ_{j≤s} C(o, j) of the 2^o patterns. For o = 20 and s = 2, that is 211 of
+  about a million.
+- Branching on that constraint's variables next, with the counters, visits
+  exactly these patterns without dead ends. This is the argument of Lemma 2.6
+  for a single constraint, so no separate enumeration routine is needed. The
+  other constraints still need their counters, since they share these
+  variables.
+- Rule: branch inside a constraint when o ≥ x·s. About 2^{H(1/x)·o} patterns
+  survive, where H is the binary entropy, so the rule pays only for x clearly
+  above 2.
+- New constraints of balanced variables have x ≈ 2. In Max-Cut, every new
+  constraint says that fewer than half of the vertex's neighbors are on its
+  side, which again gives x ≈ 2. A constraint gets tighter deeper in the tree
+  when its literals come out true, so that is where the rule can fire.
+- Related: `scripts/explore_sum_rule.py` tries branching inside the active
+  constraint most likely to be violated. For variable selection in general,
+  |J(v) − J(¬v)| indicates how strongly a variable's constraint will cut.
+
+## Other conclusions
+
+- **UB under constraints.** Sets of soft clauses that cannot be jointly
+  satisfied under the active pruning constraints tighten UB(node). This is
+  sound because the optimum that is kept satisfies every constraint on its
+  path. The constraints act like hard clauses: one constraint may serve several
+  disjoint sets, while each soft clause is used once. Such reasoning is valid
+  only below the node where the constraints were created. Example: (v ∨ a),
+  (v ∨ b), (¬v ∨ c), (c ∨ e), (c ∨ ¬e). In the branch v = 0,
+  C(v): ¬a + ¬b + c ≤ 0 forces a = b = 1 and c = 0. Then (c ∨ e) and (c ∨ ¬e)
+  conflict, so UB = 4, while without C(v) UB = 5. There is no detection method
+  yet.
+- **Dominance, not value.** A violated constraint shows that every completion
+  is matched by a single flip of a branched variable into a preferred branch.
+  This cut needs neither an incumbent nor a bound, so it works on the part of
+  the search that proves optimality. The constraints define the right set
+  exactly, but deciding that a node has no completion satisfying all of them is
+  a satisfiability problem. Propagation and the sum test catch only some cases.
+- **LB side.** A greedy completion guided by the constraints is always a sound
+  LB, but it helps only while the incumbent is not optimal. On the small sets
+  with known optima, local search before branching probably finds the optimum
+  already; this is to be checked in the data. Deprioritized.
+- **Summing constraints.** The sum of Lemmas 2.5 and 2.6 is an analysis tool.
+  After cancellation it has an exact infeasibility test, so the enumeration has
+  no dead ends and the analysis reduces to counting. As a replacement for the
+  individual constraints it loses information. The slack is pooled, and no
+  single linear inequality keeps "not all equal", which (a ∨ b ∨ c) and
+  (¬a ∨ ¬b ∨ ¬c) express together. For infeasibility it is sound but not
+  complete: some nonnegative weighting fires exactly when the LP relaxation is
+  infeasible, which misses, for example, the four clauses on two variables. In
+  a solver the individual constraints are the main mechanism, and the sum is at
+  most an extra test over a few constraints that share variables with opposite
+  signs.
