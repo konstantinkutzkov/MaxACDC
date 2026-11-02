@@ -28,8 +28,12 @@ class Search {
 public:
     explicit Search(const Instance& instance);
 
+    // Starts the search with an incumbent, for example from local search. The
+    // assignment must satisfy all hard clauses, and score must be its score.
+    void set_incumbent(const Assignment& assignment, Weight score);
+
     // Runs the search to the end. on_improve, if set, is called with the cost
-    // of every new incumbent.
+    // of every new incumbent the search finds.
     SearchResult run(const std::function<void(Weight cost)>& on_improve = {});
 
 private:
@@ -50,6 +54,8 @@ private:
     State state_;
     std::size_t qhead_ = 0;
     std::vector<Frame> stack_;
+    Assignment initial_assignment_;
+    Weight initial_score_ = -1;  // -1: no initial incumbent
 };
 
 }  // namespace msolver

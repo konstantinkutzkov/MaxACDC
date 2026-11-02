@@ -25,6 +25,7 @@ configure_file(src/version.hpp.in ${CMAKE_CURRENT_BINARY_DIR}/generated/version.
 
 add_library(msolver_core STATIC
   src/instance.cpp
+  src/local_search.cpp
   src/options.cpp
   src/output.cpp
   src/reader.cpp
@@ -40,6 +41,7 @@ set(TEST_DATA ${CMAKE_CURRENT_SOURCE_DIR}/tests/data)
 add_executable(msolver_tests
   tests/test_main.cpp
   tests/test_instance.cpp
+  tests/test_local_search.cpp
   tests/test_options.cpp
   tests/test_output.cpp
   tests/test_reader.cpp

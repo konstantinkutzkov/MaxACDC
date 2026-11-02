@@ -5,6 +5,7 @@
 
 #include "check.hpp"
 #include "instance.hpp"
+#include "local_search.hpp"
 #include "options.hpp"
 #include "output.hpp"
 #include "reader.hpp"
@@ -63,15 +64,35 @@ int main(int argc, char** argv) {
     print_statistics(std::cout, inst);
     if (opt.parse_only) return 0;
 
-    const auto start = std::chrono::steady_clock::now();
+    using Clock = std::chrono::steady_clock;
+    const auto start = Clock::now();
     msolver::Search search(inst);
+    msolver::LocalSearchResult ls;
+    if (opt.ls) {
+        ls = msolver::local_search(inst, opt.ls_restarts, opt.ls_seed);
+        const std::chrono::duration<double> ls_time = Clock::now() - start;
+        if (ls.found) {
+            msolver::write_cost_line(std::cout, inst.total_soft_weight() - ls.score);
+            search.set_incumbent(ls.assignment, ls.score);
+            std::cout << "c ls score " << ls.score;
+        } else {
+            std::cout << "c ls found no assignment that satisfies the hard clauses";
+        }
+        std::cout << " (" << opt.ls_restarts << " restarts, " << ls.flips << " flips, "
+                  << ls_time.count() << " s)\n";
+        std::cout.flush();
+    }
     const msolver::SearchResult result = search.run([](msolver::Weight cost) {
         msolver::write_cost_line(std::cout, cost);
         std::cout.flush();
     });
-    const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
+    const std::chrono::duration<double> elapsed = Clock::now() - start;
     std::cout << "c nodes " << result.nodes << "\n"
               << "c time " << elapsed.count() << " s\n";
+    if (opt.ls && ls.found && result.status == msolver::Status::Optimum) {
+        std::cout << "c ls gap " << result.score - ls.score << " (optimum " << result.score
+                  << ", local search " << ls.score << ")\n";
+    }
     msolver::write_result(std::cout, inst, result.status,
                           result.status == msolver::Status::Optimum ? &result.assignment : nullptr);
     return 0;

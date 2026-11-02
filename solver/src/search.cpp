@@ -6,6 +6,12 @@ namespace msolver {
 
 Search::Search(const Instance& instance) : inst_(instance), state_(instance) {}
 
+void Search::set_incumbent(const Assignment& assignment, Weight score) {
+    MSOLVER_CHECK(score >= 0);
+    initial_assignment_ = assignment;
+    initial_score_ = score;
+}
+
 bool Search::propagate() {
     while (qhead_ < state_.trail().size()) {
         const Lit l = state_.trail()[qhead_++];
@@ -55,7 +61,8 @@ Var Search::pick_var() const {
 
 SearchResult Search::run(const std::function<void(Weight cost)>& on_improve) {
     SearchResult result;
-    Weight lb = -1;  // the incumbent's score; -1 while there is none
+    Weight lb = initial_score_;  // the incumbent's score; -1 while there is none
+    result.assignment = initial_assignment_;
     const Weight total = inst_.total_soft_weight();
     if (!propagate_root()) {
         result.status = Status::Unsatisfiable;

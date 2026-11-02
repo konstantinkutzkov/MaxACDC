@@ -1,11 +1,26 @@
 #include "options.hpp"
 
+#include <charconv>
+
 namespace msolver {
+
+namespace {
+
+// The value of an option "--name=value" as a nonnegative integer.
+bool parse_count(const std::string& value, std::uint64_t& out) {
+    const char* last = value.data() + value.size();
+    const auto [ptr, ec] = std::from_chars(value.data(), last, out);
+    return ec == std::errc() && ptr == last && !value.empty();
+}
+
+}  // namespace
 
 ParseResult parse_options(const std::vector<std::string>& args) {
     ParseResult result;
     Options& opt = result.options;
     const std::string format_prefix = "--format=";
+    const std::string restarts_prefix = "--ls-restarts=";
+    const std::string seed_prefix = "--ls-seed=";
     for (const std::string& arg : args) {
         if (arg == "-h" || arg == "--help") {
             opt.help = true;
@@ -13,6 +28,20 @@ ParseResult parse_options(const std::vector<std::string>& args) {
             opt.version = true;
         } else if (arg == "--parse-only") {
             opt.parse_only = true;
+        } else if (arg == "--ls") {
+            opt.ls = true;
+        } else if (arg.starts_with(restarts_prefix)) {
+            std::uint64_t n = 0;
+            if (!parse_count(arg.substr(restarts_prefix.size()), n) || n > 1000000) {
+                result.error = "invalid number of restarts: " + arg;
+                return result;
+            }
+            opt.ls_restarts = static_cast<int>(n);
+        } else if (arg.starts_with(seed_prefix)) {
+            if (!parse_count(arg.substr(seed_prefix.size()), opt.ls_seed)) {
+                result.error = "invalid seed: " + arg;
+                return result;
+            }
         } else if (arg.starts_with(format_prefix)) {
             const std::string value = arg.substr(format_prefix.size());
             if (value == "auto") {
@@ -51,7 +80,12 @@ std::string usage_text() {
            "  --version         print the version and build type and exit\n"
            "  --format=FORMAT   auto (default: WCNF or CNF), wcnf, cnf, or maxcut\n"
            "                    (a Max-Cut edge list, never detected automatically)\n"
-           "  --parse-only      read the instance, print its statistics and exit\n";
+           "  --parse-only      read the instance, print its statistics and exit\n"
+           "\n"
+           "Search:\n"
+           "  --ls              start from the best of several one-flip local searches\n"
+           "  --ls-restarts=N   number of local searches (default 20)\n"
+           "  --ls-seed=S       seed of their random starting points (default 1)\n";
 }
 
 }  // namespace msolver

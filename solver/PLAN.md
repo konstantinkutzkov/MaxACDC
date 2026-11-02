@@ -43,7 +43,7 @@ Status: open, in progress, or closed. "Discuss" means the design is not settled 
 | T04 | Exactness harness | closed | T02, T03 | |
 | T05 | Core state: clauses, counters, trail | closed | T02 | |
 | T06 | Iterative branch and bound with the trivial UB | closed | T05 | |
-| T07 | Initial incumbent by local search | open | T06 | |
+| T07 | Initial incumbent by local search | closed | T06 | |
 | T08 | UB from disjoint inconsistent subsets | open | T06 | yes |
 | T09 | Branching heuristics | open | T06 | yes |
 | T10 | Statistics and machine-readable output | open | T06 | |

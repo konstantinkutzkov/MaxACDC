@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -14,6 +15,10 @@ struct Options {
     bool version = false;
     bool parse_only = false;
     InputFormat format = InputFormat::Auto;
+    // Local search for the first incumbent (T07).
+    bool ls = false;
+    int ls_restarts = 20;
+    std::uint64_t ls_seed = 1;
     std::string input;  // instance file, "-" for standard input; empty if none
 };
 

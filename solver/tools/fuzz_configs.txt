@@ -2,3 +2,6 @@
 # extra msolver switches. "-" is the default configuration, without switches.
 # A ticket that adds a switch adds here the combinations it touches.
 -
+# T07: local search for the first incumbent.
+--ls
+--ls --ls-restarts=1 --ls-seed=9
