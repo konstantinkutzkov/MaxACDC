@@ -1,0 +1,4 @@
+# The configurations that fuzz.py runs on every instance, one per line: the
+# extra msolver switches. "-" is the default configuration, without switches.
+# A ticket that adds a switch adds here the combinations it touches.
+-

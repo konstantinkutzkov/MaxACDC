@@ -63,9 +63,15 @@ set_tests_properties(cli_empty_hard_clause PROPERTIES PASS_REGULAR_EXPRESSION "s
 add_test(NAME cli_missing_file COMMAND msolver ${TEST_DATA}/no_such_file.wcnf)
 set_tests_properties(cli_missing_file PROPERTIES WILL_FAIL TRUE)
 
-# The Python tools (generators, brute force, checker) and their tests.
+# The Python tools (generators, brute force, checker, harness) and their tests.
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
   add_test(NAME tools_python
     COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/tools/tests)
+  # The exactness harness on this build's msolver, without saving failures.
+  # Disabled until msolver solves (T06).
+  add_test(NAME fuzz
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/fuzz.py
+            --solver $<TARGET_FILE:msolver> --count 200 --no-save)
+  set_tests_properties(fuzz PROPERTIES DISABLED TRUE)
 endif()

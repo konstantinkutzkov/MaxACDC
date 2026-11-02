@@ -10,6 +10,11 @@ The Python tooling for the solver. It needs only the standard library, and Pytho
   - Max-Cut edge lists on G(n, p), random regular graphs and block models.
 - `brute.py` computes the exact optimum by enumerating all assignments, with a bit-sliced count (up to about 22 variables).
 - `check.py` checks a solver's output: the format, the hard clauses, and that the `o` line matches the `v` line. With `--brute`, it also checks against the exact optimum.
+- `fuzz.py` is the exactness harness, the gate of every ticket.
+  - It runs msolver on random small instances under every configuration in `fuzz_configs.txt`, and compares the results with brute force.
+  - It shrinks each failing instance and saves it to `tests/regressions/`. Later runs replay the saved files first.
+  - A ticket that adds a switch adds its combinations to `fuzz_configs.txt`.
+  - `tests/fake_solver.py` stands in for msolver in the harness's own tests, and can inject faults.
 
 Examples, run in `solver/`:
 
@@ -17,7 +22,9 @@ Examples, run in `solver/`:
 python3 tools/gen.py maxsat --vars 18 --clauses 70 --lengths 1,2,3 --max-weight 5 --hard 0.2 --planted --seed 1 -o /tmp/a.wcnf
 python3 tools/brute.py /tmp/a.wcnf
 build/release/msolver /tmp/a.wcnf > /tmp/a.out; python3 tools/check.py /tmp/a.wcnf /tmp/a.out --brute
+python3 tools/fuzz.py                                        # the gate: 200 instances, all configurations
+python3 tools/fuzz.py --solver build/debug/msolver --count 50  # with sanitizers
 python3 -m unittest discover -s tools/tests
 ```
 
-`ctest` also runs the tests (test `tools_python`). Later tickets add the exactness harness (T04) and the experiment runner (T16) here.
+`ctest` also runs the tests (test `tools_python`). Its test `fuzz` runs the harness on each build's msolver; it stays disabled until msolver solves (T06). The experiment runner (T16) will also live here.
