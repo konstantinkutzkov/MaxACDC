@@ -3,6 +3,8 @@
 #include <string>
 #include <vector>
 
+#include "reader.hpp"
+
 namespace msolver {
 
 // Command-line options. Every solver feature gets a switch here, and the
@@ -10,7 +12,9 @@ namespace msolver {
 struct Options {
     bool help = false;
     bool version = false;
-    std::string input;  // instance file; empty if none was given
+    bool parse_only = false;
+    InputFormat format = InputFormat::Auto;
+    std::string input;  // instance file, "-" for standard input; empty if none
 };
 
 // The parsed options, or an error message if the command line is invalid.

@@ -38,3 +38,22 @@ TEST(rejects_second_input_file) {
     const auto result = parse_options({"a.wcnf", "b.wcnf"});
     CHECK(!result.error.empty());
 }
+
+TEST(parses_format_and_parse_only) {
+    const auto result = parse_options({"--format=maxcut", "--parse-only", "g.mc"});
+    CHECK(result.error.empty());
+    CHECK(result.options.format == msolver::InputFormat::MaxCut);
+    CHECK(result.options.parse_only);
+    CHECK(result.options.input == "g.mc");
+}
+
+TEST(rejects_unknown_format) {
+    const auto result = parse_options({"--format=xml"});
+    CHECK(!result.error.empty());
+}
+
+TEST(accepts_dash_for_standard_input) {
+    const auto result = parse_options({"-"});
+    CHECK(result.error.empty());
+    CHECK(result.options.input == "-");
+}

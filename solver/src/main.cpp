@@ -3,8 +3,29 @@
 #include <vector>
 
 #include "check.hpp"
+#include "instance.hpp"
 #include "options.hpp"
+#include "output.hpp"
+#include "reader.hpp"
 #include "version.hpp"
+
+namespace {
+
+void print_statistics(std::ostream& out, const msolver::Instance& inst) {
+    const std::size_t hard = inst.num_hard();
+    out << "c instance: " << inst.num_vars << " variables, " << inst.num_clauses()
+        << " clauses (" << hard << " hard, " << inst.num_clauses() - hard
+        << " soft), soft weight " << inst.total_soft_weight() << "\n";
+    if (inst.satisfied_constant != 0 || inst.falsified_constant != 0) {
+        out << "c constants: satisfied " << inst.satisfied_constant << ", falsified "
+            << inst.falsified_constant << "\n";
+    }
+    if (inst.from_maxcut) {
+        out << "c Max-Cut input: cut value = score - " << inst.cut_offset << "\n";
+    }
+}
+
+}  // namespace
 
 int main(int argc, char** argv) {
     const std::vector<std::string> args(argv + 1, argv + argc);
@@ -29,6 +50,21 @@ int main(int argc, char** argv) {
         std::cerr << msolver::usage_text();
         return 2;
     }
-    std::cerr << "msolver: solving is not implemented yet\n";
+
+    const msolver::ReadResult read = msolver::read_instance_file(opt.input, opt.format);
+    if (!read.error.empty()) {
+        std::cerr << "msolver: " << read.error << "\n";
+        return 1;
+    }
+    const msolver::Instance& inst = read.instance;
+    std::cout << "c msolver " << msolver::kVersion << " (" << msolver::kBuildType << ")\n";
+    print_statistics(std::cout, inst);
+    if (opt.parse_only) return 0;
+    if (inst.hard_conflict) {
+        msolver::write_result(std::cout, inst, msolver::Status::Unsatisfiable, nullptr);
+        return 0;
+    }
+    std::cout << "c solving is not implemented yet\n";
+    msolver::write_result(std::cout, inst, msolver::Status::Unknown, nullptr);
     return 1;
 }

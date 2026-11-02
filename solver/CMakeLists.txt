@@ -23,18 +23,42 @@ endif()
 set(MSOLVER_BUILD_TYPE ${CMAKE_BUILD_TYPE})
 configure_file(src/version.hpp.in ${CMAKE_CURRENT_BINARY_DIR}/generated/version.hpp @ONLY)
 
-add_library(msolver_core STATIC src/options.cpp)
+add_library(msolver_core STATIC
+  src/instance.cpp
+  src/options.cpp
+  src/output.cpp
+  src/reader.cpp)
 target_include_directories(msolver_core PUBLIC src ${CMAKE_CURRENT_BINARY_DIR}/generated)
 
 add_executable(msolver src/main.cpp)
 target_link_libraries(msolver PRIVATE msolver_core)
 
 enable_testing()
-add_executable(msolver_tests tests/test_main.cpp tests/test_options.cpp)
+set(TEST_DATA ${CMAKE_CURRENT_SOURCE_DIR}/tests/data)
+add_executable(msolver_tests
+  tests/test_main.cpp
+  tests/test_instance.cpp
+  tests/test_options.cpp
+  tests/test_output.cpp
+  tests/test_reader.cpp)
 target_include_directories(msolver_tests PRIVATE tests)
+target_compile_definitions(msolver_tests PRIVATE MSOLVER_TEST_DATA_DIR="${TEST_DATA}")
 target_link_libraries(msolver_tests PRIVATE msolver_core)
 add_test(NAME unit COMMAND msolver_tests)
+
 add_test(NAME cli_version COMMAND msolver --version)
 add_test(NAME cli_help COMMAND msolver --help)
 add_test(NAME cli_unknown_option COMMAND msolver --no-such-option)
 set_tests_properties(cli_unknown_option PROPERTIES WILL_FAIL TRUE)
+add_test(NAME cli_unknown_format COMMAND msolver --format=xml ${TEST_DATA}/example.wcnf)
+set_tests_properties(cli_unknown_format PROPERTIES WILL_FAIL TRUE)
+add_test(NAME cli_parse_wcnf COMMAND msolver --parse-only ${TEST_DATA}/example.wcnf)
+set_tests_properties(cli_parse_wcnf PROPERTIES PASS_REGULAR_EXPRESSION
+  "c instance: 4 variables, 4 clauses \\(1 hard, 3 soft\\), soft weight 6")
+add_test(NAME cli_parse_maxcut COMMAND msolver --parse-only --format=maxcut ${TEST_DATA}/triangle.mc)
+set_tests_properties(cli_parse_maxcut PROPERTIES PASS_REGULAR_EXPRESSION
+  "c Max-Cut input: cut value = score - 9")
+add_test(NAME cli_empty_hard_clause COMMAND msolver ${TEST_DATA}/empty_hard.wcnf)
+set_tests_properties(cli_empty_hard_clause PROPERTIES PASS_REGULAR_EXPRESSION "s UNSATISFIABLE")
+add_test(NAME cli_missing_file COMMAND msolver ${TEST_DATA}/no_such_file.wcnf)
+set_tests_properties(cli_missing_file PROPERTIES WILL_FAIL TRUE)
