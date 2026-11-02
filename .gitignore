@@ -21,6 +21,9 @@ lean/.lake/
 # Scratch work
 tmp/
 
+# Solver build folders (CMake presets in solver/)
+solver/build/
+
 # Downloaded datasets (see data/README.md): the subfolders of data/ are
 # ignored; only files directly in data/ with these extensions are committed
 data/*
