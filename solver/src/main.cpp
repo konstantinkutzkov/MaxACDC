@@ -1,3 +1,4 @@
+#include <chrono>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -7,6 +8,7 @@
 #include "options.hpp"
 #include "output.hpp"
 #include "reader.hpp"
+#include "search.hpp"
 #include "version.hpp"
 
 namespace {
@@ -60,11 +62,17 @@ int main(int argc, char** argv) {
     std::cout << "c msolver " << msolver::kVersion << " (" << msolver::kBuildType << ")\n";
     print_statistics(std::cout, inst);
     if (opt.parse_only) return 0;
-    if (inst.hard_conflict) {
-        msolver::write_result(std::cout, inst, msolver::Status::Unsatisfiable, nullptr);
-        return 0;
-    }
-    std::cout << "c solving is not implemented yet\n";
-    msolver::write_result(std::cout, inst, msolver::Status::Unknown, nullptr);
-    return 1;
+
+    const auto start = std::chrono::steady_clock::now();
+    msolver::Search search(inst);
+    const msolver::SearchResult result = search.run([](msolver::Weight cost) {
+        msolver::write_cost_line(std::cout, cost);
+        std::cout.flush();
+    });
+    const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
+    std::cout << "c nodes " << result.nodes << "\n"
+              << "c time " << elapsed.count() << " s\n";
+    msolver::write_result(std::cout, inst, result.status,
+                          result.status == msolver::Status::Optimum ? &result.assignment : nullptr);
+    return 0;
 }

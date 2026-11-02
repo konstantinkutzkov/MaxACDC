@@ -28,6 +28,7 @@ add_library(msolver_core STATIC
   src/options.cpp
   src/output.cpp
   src/reader.cpp
+  src/search.cpp
   src/state.cpp)
 target_include_directories(msolver_core PUBLIC src ${CMAKE_CURRENT_BINARY_DIR}/generated)
 
@@ -42,6 +43,7 @@ add_executable(msolver_tests
   tests/test_options.cpp
   tests/test_output.cpp
   tests/test_reader.cpp
+  tests/test_search.cpp
   tests/test_state.cpp)
 target_include_directories(msolver_tests PRIVATE tests)
 target_compile_definitions(msolver_tests PRIVATE MSOLVER_TEST_DATA_DIR="${TEST_DATA}")
@@ -71,9 +73,7 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME tools_python
     COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/tools/tests)
   # The exactness harness on this build's msolver, without saving failures.
-  # Disabled until msolver solves (T06).
   add_test(NAME fuzz
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/fuzz.py
             --solver $<TARGET_FILE:msolver> --count 200 --no-save)
-  set_tests_properties(fuzz PROPERTIES DISABLED TRUE)
 endif()
