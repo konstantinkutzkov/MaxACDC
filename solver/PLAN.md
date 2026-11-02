@@ -41,7 +41,7 @@ Status: open, in progress, or closed. "Discuss" means the design is not settled 
 | T02 | Instance reader and solution output | closed | T01 | |
 | T03 | Python generators, brute force and checker | closed | – | |
 | T04 | Exactness harness | closed | T02, T03 | |
-| T05 | Core state: clauses, counters, trail | open | T02 | |
+| T05 | Core state: clauses, counters, trail | closed | T02 | |
 | T06 | Iterative branch and bound with the trivial UB | open | T05 | |
 | T07 | Initial incumbent by local search | open | T06 | |
 | T08 | UB from disjoint inconsistent subsets | open | T06 | yes |

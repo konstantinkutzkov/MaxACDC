@@ -27,7 +27,8 @@ add_library(msolver_core STATIC
   src/instance.cpp
   src/options.cpp
   src/output.cpp
-  src/reader.cpp)
+  src/reader.cpp
+  src/state.cpp)
 target_include_directories(msolver_core PUBLIC src ${CMAKE_CURRENT_BINARY_DIR}/generated)
 
 add_executable(msolver src/main.cpp)
@@ -40,7 +41,8 @@ add_executable(msolver_tests
   tests/test_instance.cpp
   tests/test_options.cpp
   tests/test_output.cpp
-  tests/test_reader.cpp)
+  tests/test_reader.cpp
+  tests/test_state.cpp)
 target_include_directories(msolver_tests PRIVATE tests)
 target_compile_definitions(msolver_tests PRIVATE MSOLVER_TEST_DATA_DIR="${TEST_DATA}")
 target_link_libraries(msolver_tests PRIVATE msolver_core)
