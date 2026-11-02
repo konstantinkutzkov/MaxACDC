@@ -62,3 +62,10 @@ add_test(NAME cli_empty_hard_clause COMMAND msolver ${TEST_DATA}/empty_hard.wcnf
 set_tests_properties(cli_empty_hard_clause PROPERTIES PASS_REGULAR_EXPRESSION "s UNSATISFIABLE")
 add_test(NAME cli_missing_file COMMAND msolver ${TEST_DATA}/no_such_file.wcnf)
 set_tests_properties(cli_missing_file PROPERTIES WILL_FAIL TRUE)
+
+# The Python tools (generators, brute force, checker) and their tests.
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+  add_test(NAME tools_python
+    COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/tools/tests)
+endif()
