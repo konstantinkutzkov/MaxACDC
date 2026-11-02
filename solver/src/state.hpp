@@ -72,12 +72,39 @@ public:
     std::uint32_t num_falsified_hard() const { return num_falsified_hard_; }
     bool hard_violated() const { return inst_.hard_conflict || num_falsified_hard_ > 0; }
 
+    // A soft clause is a unit on literal l if it is open and l is its only
+    // unassigned literal. unit_weight(l) is the weight of those clauses.
+    // Every unassigned variable y loses at least min(unit_weight(y),
+    // unit_weight(-y)) below the current node (unit clause cancellation,
+    // Lemma 2.1), and cancelled_weight() is the sum of these minima.
+    Weight unit_weight(Lit l) const { return unit_weight_[l]; }
+    Weight cancelled_weight() const { return cancelled_; }
+    // The unassigned literal of a clause that has exactly one.
+    Lit open_literal(ClauseId c) const { return static_cast<Lit>(open_sum_[c]); }
+    std::uint32_t num_open(ClauseId c) const { return size_[c] - num_true_[c] - num_false_[c]; }
+
     // Recomputes every counter and weight, and checks the trail. For tests
     // and Debug checks: it costs O(size of the instance).
     bool consistent() const;
 
 private:
     void unassign(Lit l);
+    // The literal a soft clause is a unit on, or kNoLit.
+    Lit unit_literal(ClauseId c) const {
+        return !inst_.hard[c] && num_true_[c] == 0 && num_false_[c] + 1 == size_[c]
+                   ? static_cast<Lit>(open_sum_[c])
+                   : kNoLit;
+    }
+    void add_unit_weight(Lit l, Weight delta);
+    // Moves a clause's unit weight after its counters changed.
+    void update_unit(ClauseId c, Lit before) {
+        const Lit after = unit_literal(c);
+        if (before == after) return;
+        if (before != kNoLit) add_unit_weight(before, -inst_.weight[c]);
+        if (after != kNoLit) add_unit_weight(after, inst_.weight[c]);
+    }
+
+    static constexpr Lit kNoLit = ~Lit{0};
 
     const Instance& inst_;
     std::vector<std::uint32_t> size_;
@@ -96,6 +123,11 @@ private:
     Weight falsified_ = 0;
     Weight open_ = 0;
     std::uint32_t num_falsified_hard_ = 0;
+
+    // The sum of the codes of each clause's unassigned literals.
+    std::vector<std::uint64_t> open_sum_;
+    std::vector<Weight> unit_weight_;
+    Weight cancelled_ = 0;
 };
 
 }  // namespace msolver

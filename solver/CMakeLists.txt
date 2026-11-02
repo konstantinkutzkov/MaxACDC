@@ -28,6 +28,7 @@ add_library(msolver_core STATIC
   src/local_search.cpp
   src/options.cpp
   src/output.cpp
+  src/preprocess.cpp
   src/reader.cpp
   src/search.cpp
   src/state.cpp)
@@ -44,9 +45,11 @@ add_executable(msolver_tests
   tests/test_local_search.cpp
   tests/test_options.cpp
   tests/test_output.cpp
+  tests/test_preprocess.cpp
   tests/test_reader.cpp
   tests/test_search.cpp
-  tests/test_state.cpp)
+  tests/test_state.cpp
+  tests/test_ub.cpp)
 target_include_directories(msolver_tests PRIVATE tests)
 target_compile_definitions(msolver_tests PRIVATE MSOLVER_TEST_DATA_DIR="${TEST_DATA}")
 target_link_libraries(msolver_tests PRIVATE msolver_core)

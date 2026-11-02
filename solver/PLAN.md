@@ -23,6 +23,7 @@ This file tracks the engineering work on the exact Max-SAT solver with pruning c
   - The score is the satisfied soft weight.
   - UB means "at most UB is satisfiable below this node". LB is the score of the incumbent. A node is pruned when UB ≤ LB.
   - The MaxSAT Evaluation "cost" is the falsified soft weight. It appears only in the output.
+  - The slack of a constraint is the current value of its right-hand side.
 - **Switches.** Every feature has a command-line switch. The defaults give the plain baseline.
 - **Exactness gate.** A ticket closes only when the harness of T04 passes for every switch combination the ticket touches.
 - **Benchmarks.** Run only Release builds, and check the build type first.
@@ -44,9 +45,10 @@ Status: open, in progress, or closed. "Discuss" means the design is not settled 
 | T05 | Core state: clauses, counters, trail | closed | T02 | |
 | T06 | Iterative branch and bound with the trivial UB | closed | T05 | |
 | T07 | Initial incumbent by local search | closed | T06 | |
-| T08 | UB from disjoint inconsistent subsets | open | T06 | yes |
+| T08 | UB: unit cancellation and inconsistent subsets | closed | T06 | done |
 | T09 | Branching heuristics | open | T06 | yes |
 | T10 | Statistics and machine-readable output | open | T06 | |
+| T22 | Hardening by the bound | open | T08 | |
 | T11 | Constraint store with counters | open | T05 | |
 | T12 | C(v) on the nonpreferred branch | open | T11, T09 | yes |
 | T13 | Constraint propagation | open | T12 | |
@@ -57,6 +59,7 @@ Status: open, in progress, or closed. "Discuss" means the design is not settled 
 | T18 | Ablation study 1 | open | T14, T16, T17 | |
 | T19 | Strength of C(v) on application instances | open | T03 | yes |
 | T20 | External baselines | open | T16, T17 | |
+| T21 | UB from the pruning constraints | open | T08, T13, T14 | yes |
 
 ## Milestone 0: foundations
 
@@ -114,10 +117,19 @@ Status: open, in progress, or closed. "Discuss" means the design is not settled 
 - Before branching, run one-flip local search with restarts. Its score becomes the first LB. Switch `--ls`.
 - Done when T04 passes and the gap between this LB and the optimum is logged.
 
-**T08 UB from disjoint inconsistent subsets (discuss first).**
-- At each node, find disjoint inconsistent subsets of soft clauses by unit propagation, as MaxSatz does. Each subset lowers the UB by its smallest clause weight.
-- Before coding, decide on the variant (plain unit propagation or failed literals) and on cost limits. Read the MaxCDCL bound and the CP 2026 bound paper first.
-- Done when T04 passes, with nodes and time compared with T06 on random Max 2-SAT.
+**T08 UB: unit cancellation and inconsistent subsets (discussed on 2 Nov).**
+- First read the bounding sections of the MaxCDCL paper (CP 2021) and of the CP 2026 bound paper.
+- At the root, run the paper's Preprocess, Lemmas 2.1 and 2.2: it is score-preserving up to a recorded constant.
+- At every node, always on: unit clause cancellation (Lemma 2.1).
+  - For each literal, keep the weight of the open soft clauses whose only open literal it is. Each clause keeps the sum of its open literal codes, which names that literal.
+  - Each unassigned variable y loses at least min(u⁺(y), u⁻(y)), so UB −= Σ_y min(u⁺, u⁻). This costs O(1) per counter update.
+  - C(v) reuses these unit weights (T12).
+- A switch adds disjoint inconsistent subsets found by simulated unit propagation on the units left after cancellation.
+  - Weights are split: a subset lowers the UB by its smallest weight, and the rest stays available.
+  - The search stops as soon as UB ≤ LB.
+  - A gap gate decides whether to run it at all.
+- A further switch adds failed literals, which find subsets without units.
+- Done when T04 passes, with nodes and time compared with T06 and T07.
 
 **T09 Branching heuristics (discuss first).**
 - Variable choice: weighted occurrences, a MaxSatz-style score, or Jeroslow–Wang.
@@ -127,9 +139,16 @@ Status: open, in progress, or closed. "Discuss" means the design is not settled 
 
 **T10 Statistics and machine-readable output.**
 - Count nodes, prunes by reason (UB, constraint conflict, sum check), forced literals, time and maximum depth.
+- Measure the time spent in the UB computation and in propagation, because a stronger UB pays only if it saves more time than it costs.
 - Track the progress metric: each closed subtree with k open variables adds 2^k.
 - Print one JSON line per run, with the git commit and the build type.
 - Done when the runner of T16 parses the output.
+
+**T22 Hardening by the bound.**
+- Suppose a soft clause outside the inconsistent subsets found at a node has residual weight at least UB − LB. Falsifying it would bring the UB down to LB, so it must be satisfied below the node. Treat it as hard there and propagate it.
+- This is MaxCDCL's hardening (CP 2021, Section 4.3). Without it, their solver solved 664 instances instead of 734 out of 1000.
+- Behind a switch.
+- Done when T04 passes, with nodes and time compared with T08.
 
 ## Milestone 2: pruning constraints
 
@@ -143,6 +162,7 @@ Status: open, in progress, or closed. "Discuss" means the design is not settled 
 **T12 C(v) on the nonpreferred branch (discuss first).**
 - Generate C(v) from the residual formula at the node, in the weighted form for any clause length (design notes, Section 1).
 - The preferred value comes from Jeroslow–Wang. The constraint is strict, so ties go to the preferred branch. Switch `--prune`.
+- The unit counts d₁ come from the unit weights of T08. Unit cancellation leaves C(v) unchanged, because it changes no flip gain.
 - Before coding, settle the weighted k-CNF details.
 - Done when T04 passes with weights and hard clauses, with node counts compared with Milestone 1 on random Max 2-SAT.
 
@@ -196,8 +216,25 @@ Status: open, in progress, or closed. "Discuss" means the design is not settled 
 
 **T20 External baselines (ask before downloading).**
 - Build enMaxCDCL and the 2024 exact solvers (MaxCDCL2024, EvalMaxSAT, and possibly others) on macOS.
+- Also build a MaxSatz-family solver, ahmaxsat or MaxSatz, if its source is available. On random and crafted instances it beats MaxCDCL by far: in the 2016 evaluation's random unweighted Max-SAT track, ahmaxsat solved 259 instances and MaxCDCL 27.
 - Run them on the T17 sets on the same machine.
 - Done when there is a comparison table.
+
+## Milestone 4: the constraints in the UB
+
+**T21 UB from the pruning constraints (discuss first).**
+- Find sets of soft clauses that become inconsistent together with the active pruning constraints, and lower the UB by them. This is sound because the UB only has to cover the assignments the constraints keep.
+- Inside its branch, a constraint is hard. So all the sets may share the constraints; only their soft clauses must be disjoint, or their weights split.
+- Candidates:
+  - per constraint: soft units on its terms beyond its slack must be lost. With weights and repeated terms, the loss is bounded by a fractional knapsack;
+  - the same on the running sum after cancellation;
+  - simulated unit propagation that respects the constraints: forcing at slack 0, and a conflict past the slack;
+  - starting the subset search at the tightest constraints;
+  - candidate sets around tight constraints, screened in three steps:
+    - quick sampling discards a candidate as soon as it finds an assignment satisfying it. The sampling is consistent, as in min-wise hashing: each clause set keeps a sketch, the first solution under each of k fixed random lexicographic orders (random variable order and polarities). The sketch is computed once and tested against every active constraint. For 2-CNF, greedy assignment with unit propagation finds the first solution in polynomial time;
+    - an exact satisfiability check proves the remaining ones inconsistent, using our own small DPLL with constraint propagation first, and an external SAT solver only if the candidates grow;
+    - each core found stays valid in the node's whole subtree until one of its clauses is falsified, which pays for the exact checks.
+- Done when T04 passes, with nodes and time compared with T08 alone.
 
 ## Backlog (not ticketed yet; discuss first)
 

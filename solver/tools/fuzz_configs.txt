@@ -5,3 +5,9 @@
 # T07: local search for the first incumbent.
 --ls
 --ls --ls-restarts=1 --ls-seed=9
+# T08: preprocessing and the UB modes.
+--no-preprocess --ub=trivial
+--ub=subsets
+--ub=failed
+--ls --ub=subsets --ub-gate=3
+--ls --ub=failed --no-preprocess

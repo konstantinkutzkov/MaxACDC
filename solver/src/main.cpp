@@ -8,6 +8,7 @@
 #include "local_search.hpp"
 #include "options.hpp"
 #include "output.hpp"
+#include "preprocess.hpp"
 #include "reader.hpp"
 #include "search.hpp"
 #include "version.hpp"
@@ -66,10 +67,21 @@ int main(int argc, char** argv) {
 
     using Clock = std::chrono::steady_clock;
     const auto start = Clock::now();
-    msolver::Search search(inst);
+    // The search works on the preprocessed instance, which gives every
+    // assignment the same score and cost; the output uses the input instance.
+    msolver::Instance work;
+    if (opt.preprocess) {
+        msolver::PreprocessStats stats;
+        work = msolver::preprocess(inst, &stats);
+        std::cout << "c preprocess: " << stats.merged << " soft clauses merged, " << stats.resolved
+                  << " resolutions, " << work.num_clauses() << " clauses left\n";
+    } else {
+        work = inst;
+    }
+    msolver::Search search(work, opt.search);
     msolver::LocalSearchResult ls;
     if (opt.ls) {
-        ls = msolver::local_search(inst, opt.ls_restarts, opt.ls_seed);
+        ls = msolver::local_search(work, opt.ls_restarts, opt.ls_seed);
         const std::chrono::duration<double> ls_time = Clock::now() - start;
         if (ls.found) {
             msolver::write_cost_line(std::cout, inst.total_soft_weight() - ls.score);
@@ -87,8 +99,11 @@ int main(int argc, char** argv) {
         std::cout.flush();
     });
     const std::chrono::duration<double> elapsed = Clock::now() - start;
-    std::cout << "c nodes " << result.nodes << "\n"
-              << "c time " << elapsed.count() << " s\n";
+    std::cout << "c nodes " << result.nodes << "\n";
+    if (opt.search.ub >= msolver::UbMode::Subsets) {
+        std::cout << "c inconsistent subsets " << result.subsets << "\n";
+    }
+    std::cout << "c time " << elapsed.count() << " s\n";
     if (opt.ls && ls.found && result.status == msolver::Status::Optimum) {
         std::cout << "c ls gap " << result.score - ls.score << " (optimum " << result.score
                   << ", local search " << ls.score << ")\n";

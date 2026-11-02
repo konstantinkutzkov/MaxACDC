@@ -1,10 +1,18 @@
 #include "search.hpp"
 
+#include <algorithm>
+
 #include "check.hpp"
 
 namespace msolver {
 
-Search::Search(const Instance& instance) : inst_(instance), state_(instance) {}
+Search::Search(const Instance& instance, const SearchOptions& options)
+    : inst_(instance),
+      opt_(options),
+      state_(instance),
+      residual_(instance.weight),
+      reason_(instance.num_vars, kNoClause),
+      mark_(instance.num_clauses(), 0) {}
 
 void Search::set_incumbent(const Assignment& assignment, Weight score) {
     MSOLVER_CHECK(score >= 0);
@@ -17,16 +25,9 @@ bool Search::propagate() {
         const Lit l = state_.trail()[qhead_++];
         for (ClauseId c : state_.occurrences(negate(l))) {
             if (!inst_.hard[c] || state_.num_true(c) > 0) continue;
-            const std::uint32_t open = state_.size(c) - state_.num_false(c);
+            const std::uint32_t open = state_.num_open(c);
             if (open == 0) return false;
-            if (open == 1) {
-                for (Lit u : inst_.clause(c)) {
-                    if (state_.lit_value(u) == Value::Unassigned) {
-                        state_.assign(u);
-                        break;
-                    }
-                }
-            }
+            if (open == 1) state_.assign(state_.open_literal(c));
         }
     }
     return !state_.hard_violated();
@@ -34,6 +35,12 @@ bool Search::propagate() {
 
 bool Search::propagate_root() {
     if (inst_.hard_conflict) return false;
+    for (Var v = 0; v < state_.num_vars(); ++v) {
+        if (state_.occurrences(make_lit(v, false)).empty() &&
+            state_.occurrences(make_lit(v, true)).empty()) {
+            state_.assign(make_lit(v, true));
+        }
+    }
     for (ClauseId c = 0; c < state_.num_clauses(); ++c) {
         if (!inst_.hard[c] || state_.size(c) != 1) continue;
         const Lit l = inst_.clause(c)[0];
@@ -59,6 +66,187 @@ Var Search::pick_var() const {
     return v;
 }
 
+ClauseId Search::simulate(std::size_t from) {
+    while (from < state_.trail().size()) {
+        const Lit l = state_.trail()[from++];
+        for (ClauseId c : state_.occurrences(negate(l))) {
+            if (!active(c) || state_.num_true(c) > 0) continue;
+            const std::uint32_t open = state_.num_open(c);
+            if (open == 0) return c;
+            if (open == 1) {
+                const Lit u = state_.open_literal(c);
+                reason_[var_of(u)] = c;
+                state_.assign(u);
+            }
+        }
+    }
+    return kNoClause;
+}
+
+ClauseId Search::simulate_units() {
+    for (const auto& [lit, c] : units_) {
+        if (residual_[c] == 0 || state_.num_true(c) > 0) continue;
+        if (state_.num_open(c) == 0) return c;  // its literal is already false
+        const std::size_t from = state_.trail().size();
+        reason_[var_of(lit)] = c;
+        state_.assign(lit);
+        const ClauseId conflict = simulate(from);
+        if (conflict != kNoClause) return conflict;
+    }
+    return kNoClause;
+}
+
+void Search::collect_subset(ClauseId conflict, int node_level) {
+    std::vector<ClauseId> stack{conflict};
+    if (mark_[conflict] != stamp_) {
+        mark_[conflict] = stamp_;
+        subset_.push_back(conflict);
+    }
+    while (!stack.empty()) {
+        const ClauseId c = stack.back();
+        stack.pop_back();
+        for (Lit x : inst_.clause(c)) {
+            if (state_.lit_value(x) != Value::False) continue;
+            const Var v = var_of(x);
+            if (state_.level(v) <= node_level) continue;  // set by the search itself
+            const ClauseId r = reason_[v];
+            if (r == kNoClause || mark_[r] == stamp_) continue;
+            mark_[r] = stamp_;
+            subset_.push_back(r);
+            stack.push_back(r);
+        }
+    }
+}
+
+Weight Search::split_subset() {
+    Weight m = -1;
+    for (ClauseId c : subset_) {
+        if (!inst_.hard[c] && (m < 0 || residual_[c] < m)) m = residual_[c];
+    }
+    MSOLVER_CHECK(m > 0);
+    for (ClauseId c : subset_) {
+        if (!inst_.hard[c]) reduce(c, m);
+    }
+    ++subsets_found_;
+    return m;
+}
+
+Weight Search::subset_reduction(Weight needed) {
+    const int node_level = state_.decision_level();
+    Weight total = 0;
+
+    // The soft units at this node. Unit cancellation already used
+    // min(u+, u-) of the units of each variable, so that much residual
+    // weight is taken from both sides first.
+    units_.clear();
+    for (ClauseId c = 0; c < state_.num_clauses(); ++c) {
+        if (!inst_.hard[c] && state_.num_true(c) == 0 && state_.num_open(c) == 1) {
+            units_.push_back({state_.open_literal(c), c});
+        }
+    }
+    std::sort(units_.begin(), units_.end());
+    for (std::size_t i = 0; i < units_.size();) {
+        const Var y = var_of(units_[i].first);
+        std::size_t j = i;
+        while (j < units_.size() && var_of(units_[j].first) == y) ++j;
+        const Weight cancelled = std::min(state_.unit_weight(make_lit(y, false)),
+                                          state_.unit_weight(make_lit(y, true)));
+        for (const bool negative : {false, true}) {
+            Weight left = cancelled;
+            for (std::size_t k = i; k < j && left > 0; ++k) {
+                if (is_negative(units_[k].first) != negative) continue;
+                const Weight take = std::min(left, residual_[units_[k].second]);
+                reduce(units_[k].second, take);
+                left -= take;
+            }
+        }
+        i = j;
+    }
+
+    // Simulated unit propagation: each conflict gives an inconsistent subset.
+    while (total < needed) {
+        state_.new_decision_level();
+        const ClauseId conflict = simulate_units();
+        if (conflict == kNoClause) {
+            state_.backtrack(node_level);
+            break;
+        }
+        ++stamp_;
+        subset_.clear();
+        collect_subset(conflict, node_level);
+        total += split_subset();
+        state_.backtrack(node_level);
+    }
+
+    // Failed literals: if both values of x lead to a conflict, the union of
+    // the two subsets is inconsistent.
+    if (opt_.ub == UbMode::Failed && total < needed) {
+        bool rebuild = true;
+        for (Var x = 0; x < state_.num_vars() && total < needed; ++x) {
+            if (rebuild) {
+                state_.backtrack(node_level);
+                state_.new_decision_level();
+                if (simulate_units() != kNoClause) break;  // cannot happen after the loop above
+                rebuild = false;
+            }
+            if (state_.value(x) != Value::Unassigned) continue;
+            const int units_level = state_.decision_level();
+            ++stamp_;
+            subset_.clear();
+            bool failed = true;
+            for (const bool negative : {false, true}) {
+                state_.new_decision_level();
+                const std::size_t from = state_.trail().size();
+                reason_[x] = kNoClause;
+                state_.assign(make_lit(x, negative));
+                const ClauseId conflict = simulate(from);
+                if (conflict != kNoClause) collect_subset(conflict, node_level);
+                state_.backtrack(units_level);
+                if (conflict == kNoClause) {
+                    failed = false;
+                    break;
+                }
+            }
+            if (failed) {
+                total += split_subset();
+                rebuild = true;  // the units may have lost residual weight
+            }
+        }
+        state_.backtrack(node_level);
+    }
+
+    for (ClauseId c : touched_) residual_[c] = inst_.weight[c];
+    touched_.clear();
+    return total;
+}
+
+Weight Search::node_ub(Weight lb) {
+    Weight ub = state_.satisfied_weight() + state_.open_weight();
+    if (opt_.ub >= UbMode::Units) ub -= state_.cancelled_weight();
+    if (ub > lb && opt_.ub >= UbMode::Subsets && (opt_.ub_gate == 0 || ub - lb <= opt_.ub_gate)) {
+        ub -= subset_reduction(ub - lb);
+    }
+    return ub;
+}
+
+Weight Search::ub_after(const std::vector<Lit>& decisions) {
+    Weight ub = -1;
+    if (propagate_root()) {
+        bool ok = true;
+        for (Lit l : decisions) {
+            const Value v = state_.lit_value(l);
+            if (v == Value::False) ok = false;
+            if (v != Value::Unassigned || !ok) continue;
+            decide(l);
+            if (state_.hard_violated()) ok = false;
+        }
+        if (ok && !state_.hard_violated()) ub = node_ub(-1);
+    }
+    state_.backtrack(0);
+    qhead_ = state_.trail().size();
+    return ub;
+}
+
 SearchResult Search::run(const std::function<void(Weight cost)>& on_improve) {
     SearchResult result;
     Weight lb = initial_score_;  // the incumbent's score; -1 while there is none
@@ -71,9 +259,10 @@ SearchResult Search::run(const std::function<void(Weight cost)>& on_improve) {
     }
     for (;;) {
         ++result.nodes;
-        // The current node: prune it, record a leaf, or branch.
-        if (!state_.hard_violated() &&
-            state_.satisfied_weight() + state_.open_weight() > lb) {
+        // The current node: prune it, record a leaf, or branch. Without an
+        // incumbent (lb < 0) no bound can prune.
+        const bool prune = state_.hard_violated() || (lb >= 0 && node_ub(lb) <= lb);
+        if (!prune) {
             if (state_.trail().size() == state_.num_vars()) {
                 lb = state_.satisfied_weight();
                 result.assignment.assign(state_.num_vars(), 0);
@@ -98,6 +287,7 @@ SearchResult Search::run(const std::function<void(Weight cost)>& on_improve) {
         decide(make_lit(frame.var, false));
     }
     state_.backtrack(0);
+    result.subsets = subsets_found_;
     if (lb >= 0) {
         result.status = Status::Optimum;
         result.score = lb;

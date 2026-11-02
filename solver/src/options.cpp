@@ -1,6 +1,7 @@
 #include "options.hpp"
 
 #include <charconv>
+#include <cstdint>
 
 namespace msolver {
 
@@ -21,6 +22,8 @@ ParseResult parse_options(const std::vector<std::string>& args) {
     const std::string format_prefix = "--format=";
     const std::string restarts_prefix = "--ls-restarts=";
     const std::string seed_prefix = "--ls-seed=";
+    const std::string ub_prefix = "--ub=";
+    const std::string gate_prefix = "--ub-gate=";
     for (const std::string& arg : args) {
         if (arg == "-h" || arg == "--help") {
             opt.help = true;
@@ -42,6 +45,30 @@ ParseResult parse_options(const std::vector<std::string>& args) {
                 result.error = "invalid seed: " + arg;
                 return result;
             }
+        } else if (arg == "--no-preprocess") {
+            opt.preprocess = false;
+        } else if (arg.starts_with(ub_prefix)) {
+            const std::string value = arg.substr(ub_prefix.size());
+            if (value == "trivial") {
+                opt.search.ub = UbMode::Trivial;
+            } else if (value == "units") {
+                opt.search.ub = UbMode::Units;
+            } else if (value == "subsets") {
+                opt.search.ub = UbMode::Subsets;
+            } else if (value == "failed") {
+                opt.search.ub = UbMode::Failed;
+            } else {
+                result.error = "unknown UB: " + value;
+                return result;
+            }
+        } else if (arg.starts_with(gate_prefix)) {
+            std::uint64_t gate = 0;
+            if (!parse_count(arg.substr(gate_prefix.size()), gate) ||
+                gate > static_cast<std::uint64_t>(INT64_MAX)) {
+                result.error = "invalid gate: " + arg;
+                return result;
+            }
+            opt.search.ub_gate = static_cast<Weight>(gate);
         } else if (arg.starts_with(format_prefix)) {
             const std::string value = arg.substr(format_prefix.size());
             if (value == "auto") {
@@ -85,7 +112,12 @@ std::string usage_text() {
            "Search:\n"
            "  --ls              start from the best of several one-flip local searches\n"
            "  --ls-restarts=N   number of local searches (default 20)\n"
-           "  --ls-seed=S       seed of their random starting points (default 1)\n";
+           "  --ls-seed=S       seed of their random starting points (default 1)\n"
+           "  --no-preprocess   skip the root preprocessing (Lemmas 2.1 and 2.2)\n"
+           "  --ub=MODE         the UB: trivial, units (default: with unit\n"
+           "                    cancellation), subsets (plus inconsistent subsets from\n"
+           "                    simulated unit propagation), or failed (plus failed literals)\n"
+           "  --ub-gate=W       look for subsets only if UB - LB <= W (default 0: always)\n";
 }
 
 }  // namespace msolver
