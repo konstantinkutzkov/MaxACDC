@@ -11,3 +11,10 @@
 --ub=failed
 --ls --ub=subsets --ub-gate=3
 --ls --ub=failed --no-preprocess
+# T12: the value order and the pruning constraints.
+--value=jw
+--prune
+--prune --value=jw
+--prune --value=jw --no-preprocess --ub=trivial
+--prune --value=jw --ls --ub=failed
+--prune --ls --ub=subsets --ub-gate=3

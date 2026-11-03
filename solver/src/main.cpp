@@ -153,6 +153,11 @@ int main(int argc, char** argv) {
     if (opt.search.ub >= msolver::UbMode::Subsets) {
         std::cout << "c inconsistent subsets " << st.subsets << "\n";
     }
+    if (opt.search.prune) {
+        std::cout << "c pruning constraints " << st.constraints << " (not added: " << st.skipped_hard
+                  << " for hard clauses, " << st.skipped_satisfied << " never violated), "
+                  << st.prunes_constraint << " prunes\n";
+    }
     std::cout << "c time " << elapsed << " s\n";
     if (opt.ls && ls.found && result.status == msolver::Status::Optimum) {
         std::cout << "c ls gap " << result.score - ls.score << " (optimum " << result.score
@@ -171,12 +176,16 @@ int main(int argc, char** argv) {
         .add_uint("nodes", st.nodes)
         .add_uint("internal", st.internal)
         .add_uint("prunes_hard", st.prunes_hard)
+        .add_uint("prunes_constraint", st.prunes_constraint)
         .add_uint("prunes_ub", st.prunes_ub)
         .add_uint("prunes_subsets", st.prunes_subsets)
         .add_uint("improvements", st.improvements)
         .add_uint("forced", st.forced)
         .add_uint("subsets", st.subsets)
         .add_uint("max_depth", st.max_depth)
+        .add_uint("constraints", st.constraints)
+        .add_uint("skipped_hard", st.skipped_hard)
+        .add_uint("skipped_satisfied", st.skipped_satisfied)
         .add_real("progress", st.progress);
     std::cout << "c stats " << json.str() << "\n";
 

@@ -20,26 +20,42 @@ enum class UbMode {
     Failed,   // minus further inconsistent subsets from failed literals
 };
 
+// The value tried first at a branch, called the preferred value (T12).
+enum class ValueOrder {
+    False,         // v = 0
+    JeroslowWang,  // the literal with the larger weighted Jeroslow-Wang score; ties: v = 1
+};
+
 struct SearchOptions {
     UbMode ub = UbMode::Units;
     // Look for inconsistent subsets only if the cheaper UB exceeds LB by at
     // most this weight; 0 means at every node.
     Weight ub_gate = 0;
+    ValueOrder value = ValueOrder::False;
+    // Add the pruning constraint C(v) on the branch of the nonpreferred value.
+    bool prune = false;
 };
 
 // Counters of one search (T10). Every node is either internal (it branches
-// into two children) or terminal (a hard conflict, a prune by the UB, or a
-// leaf that improves the incumbent), so terminal = internal + 1.
+// into two children) or terminal (a hard conflict, a violated pruning
+// constraint, a prune by the UB, or a leaf that improves the incumbent), so
+// terminal = internal + 1.
 struct SearchStats {
-    std::uint64_t nodes = 0;           // search nodes, the root included
-    std::uint64_t internal = 0;        // nodes that branched
-    std::uint64_t prunes_hard = 0;     // nodes with a falsified hard clause
-    std::uint64_t prunes_ub = 0;       // nodes pruned by the UB before the subset search
-    std::uint64_t prunes_subsets = 0;  // nodes pruned only after the subset search
-    std::uint64_t improvements = 0;    // leaves that improved the incumbent
-    std::uint64_t forced = 0;          // literals forced by hard-clause propagation
-    std::uint64_t subsets = 0;         // inconsistent subsets found for the UB
-    std::uint64_t max_depth = 0;       // the deepest decision level
+    std::uint64_t nodes = 0;              // search nodes, the root included
+    std::uint64_t internal = 0;           // nodes that branched
+    std::uint64_t prunes_hard = 0;        // nodes with a falsified hard clause
+    std::uint64_t prunes_constraint = 0;  // nodes that violate a pruning constraint
+    std::uint64_t prunes_ub = 0;          // nodes pruned by the UB before the subset search
+    std::uint64_t prunes_subsets = 0;     // nodes pruned only after the subset search
+    std::uint64_t improvements = 0;       // leaves that improved the incumbent
+    std::uint64_t forced = 0;             // literals forced by hard-clause propagation
+    std::uint64_t subsets = 0;            // inconsistent subsets found for the UB
+    std::uint64_t max_depth = 0;          // the deepest decision level
+    // Pruning constraints added, and the ones not added because the flip
+    // could falsify a hard clause or because no completion can violate them.
+    std::uint64_t constraints = 0;
+    std::uint64_t skipped_hard = 0;
+    std::uint64_t skipped_satisfied = 0;
     // The closed fraction of the 2^n assignments: a terminal node at depth d
     // closes 2^-d of them. It reaches 1 when the search ends.
     double progress = 0.0;
@@ -62,7 +78,17 @@ struct SearchResult {
 // pruned when UB <= LB, where LB is the score of the incumbent and the UB is
 // set by SearchOptions::ub. Variables that occur in no clause are set at the
 // root. The search branches on the first unassigned variable in index order
-// and tries the value false first.
+// and tries the preferred value first (SearchOptions::value).
+//
+// With SearchOptions::prune, the branch on the nonpreferred value of v gets
+// the pruning constraint C(v): below it, only the completions for which that
+// value satisfies strictly more soft weight than the preferred one are
+// needed. A node that violates a constraint is pruned. An optimum survives:
+// take the optimal assignment that comes first in the depth-first order with
+// the preferred branches first. If it violated some C(v), flipping v would
+// give an optimal assignment that follows the same path down to v and then
+// takes the preferred branch, so it would come earlier. The flip must keep
+// the hard clauses satisfied, which make_constraint checks.
 class Search {
 public:
     explicit Search(const Instance& instance, const SearchOptions& options = {});
@@ -83,6 +109,7 @@ public:
 private:
     struct Frame {
         Var var;
+        Lit first;  // the preferred literal, tried first
         bool second_tried;
     };
     static constexpr ClauseId kNoClause = ~ClauseId{0};
@@ -93,8 +120,30 @@ private:
     // Sets the variables that occur in no clause, assigns the unit hard
     // clauses, and propagates.
     bool propagate_root();
-    void decide(Lit l);
+    // Opens a decision level, adds the pruning constraint prepared by
+    // make_constraint if constrain is set, assigns l and propagates.
+    void decide(Lit l, bool constrain = false);
     Var pick_var() const;
+    // The literal of v that is tried first.
+    Lit preferred_literal(Var v) const;
+    // J(l): the sum of w * 2^-(unassigned literals) over the open soft clauses
+    // that contain l. Under a uniformly random completion, making l true gains
+    // 2 (J(l) - J(-l)) in expectation over making it false.
+    double jeroslow_wang(Lit l) const;
+    // Prepares C(v) at the current node for the branch on which the literal
+    // p = preferred is false and n = -p is true. Every completion below that
+    // branch must satisfy
+    //   sum of w * [D false] over the open soft clauses (p | D)
+    //   + sum of w * [E true] over the open soft clauses (n | E)
+    //   <= (weight of the open soft clauses with n)
+    //      - (weight of the soft units on p) - 1,
+    // which says that flipping v to the preferred value loses weight. Terms
+    // decided at the node are left out: a unit on p moves to the right-hand
+    // side, and a unit on n has [E true] = 0. Returns false if the constraint
+    // is not worth adding: when an open hard clause contains n, flipping v
+    // could falsify it and the argument above fails, and when the terms
+    // cannot exceed the right-hand side, no completion violates it.
+    bool make_constraint(Lit preferred);
 
     // The UB at the current node, which must satisfy the hard clauses. The
     // computation may stop early once the UB is at most lb.
@@ -137,6 +186,10 @@ private:
     std::uint32_t stamp_ = 0;
     std::vector<ClauseId> subset_;
     std::vector<std::pair<Lit, ClauseId>> units_;
+
+    // The pruning constraint prepared by make_constraint.
+    std::vector<Term> terms_;
+    Weight constraint_rhs_ = 0;
 
     SearchStats stats_;
     SampledTimer ub_timer_;

@@ -60,8 +60,12 @@ bool Search::propagate_root() {
     return propagate();
 }
 
-void Search::decide(Lit l) {
+void Search::decide(Lit l, bool constrain) {
     state_.new_decision_level();
+    if (constrain) {
+        state_.add_constraint(constraint_rhs_, terms_);
+        ++stats_.constraints;
+    }
     state_.assign(l);
     const SampledTimer::Scope timing(propagate_timer_);
     propagate();
@@ -74,6 +78,57 @@ Var Search::pick_var() const {
     while (state_.value(v) != Value::Unassigned) ++v;
     MSOLVER_CHECK(v < state_.num_vars());
     return v;
+}
+
+double Search::jeroslow_wang(Lit l) const {
+    double j = 0.0;
+    for (ClauseId c : state_.occurrences(l)) {
+        if (inst_.hard[c] || state_.num_true(c) > 0) continue;
+        j += static_cast<double>(inst_.weight[c]) * inverse_powers_[state_.num_open(c)];
+    }
+    return j;
+}
+
+Lit Search::preferred_literal(Var v) const {
+    const Lit positive = make_lit(v, false);
+    const Lit negative = make_lit(v, true);
+    if (opt_.value == ValueOrder::False) return negative;
+    return jeroslow_wang(negative) > jeroslow_wang(positive) ? negative : positive;
+}
+
+bool Search::make_constraint(Lit preferred) {
+    const Lit other = negate(preferred);
+    terms_.clear();
+    Weight rhs = -1;  // strict: the flip must lose at least weight 1
+    Weight total = 0;  // the weight of the terms
+    for (ClauseId c : state_.occurrences(other)) {
+        if (state_.num_true(c) > 0) continue;
+        if (inst_.hard[c]) {
+            ++stats_.skipped_hard;
+            return false;
+        }
+        const Weight w = inst_.weight[c];
+        rhs += w;
+        if (state_.num_open(c) > 1) {
+            terms_.push_back({c, TermKind::TwoTrue, w});
+            total += w;
+        }
+    }
+    rhs -= state_.unit_weight(preferred);
+    for (ClauseId c : state_.occurrences(preferred)) {
+        if (inst_.hard[c] || state_.num_true(c) > 0 || state_.num_open(c) == 1) continue;
+        terms_.push_back({c, TermKind::Falsified, inst_.weight[c]});
+        total += inst_.weight[c];
+    }
+    if (total <= rhs) {
+        ++stats_.skipped_satisfied;
+        return false;
+    }
+    // A negative right-hand side empties the branch, as in unit clause
+    // domination; the terms are not needed for that.
+    if (rhs < 0) terms_.clear();
+    constraint_rhs_ = rhs;
+    return true;
 }
 
 ClauseId Search::simulate(std::size_t from) {
@@ -272,6 +327,8 @@ SearchResult Search::run(const std::function<void(Weight cost)>& on_improve) {
         bool prune = true;
         if (!root_ok || state_.hard_violated()) {
             ++stats_.prunes_hard;
+        } else if (state_.num_violated() > 0) {
+            ++stats_.prunes_constraint;
         } else if (lb >= 0) {
             const SampledTimer::Scope timing(ub_timer_);
             Weight ub = state_.satisfied_weight() + state_.open_weight();
@@ -298,9 +355,10 @@ SearchResult Search::run(const std::function<void(Weight cost)>& on_improve) {
                 if (on_improve) on_improve(total - lb);
             } else {
                 const Var v = pick_var();
-                stack_.push_back({v, false});
+                const Lit first = preferred_literal(v);
+                stack_.push_back({v, first, false});
                 ++stats_.internal;
-                decide(make_lit(v, true));
+                decide(first);
                 continue;
             }
         }
@@ -314,7 +372,9 @@ SearchResult Search::run(const std::function<void(Weight cost)>& on_improve) {
         frame.second_tried = true;
         state_.backtrack(static_cast<int>(stack_.size()) - 1);
         qhead_ = state_.trail().size();
-        decide(make_lit(frame.var, false));
+        // C(v) comes from the node's state, before the second value is set.
+        const bool constrain = opt_.prune && make_constraint(frame.first);
+        decide(negate(frame.first), constrain);
     }
     state_.backtrack(0);
     stats_.time_ub = ub_timer_.seconds();

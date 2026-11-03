@@ -24,6 +24,7 @@ ParseResult parse_options(const std::vector<std::string>& args) {
     const std::string seed_prefix = "--ls-seed=";
     const std::string ub_prefix = "--ub=";
     const std::string gate_prefix = "--ub-gate=";
+    const std::string value_prefix = "--value=";
     for (const std::string& arg : args) {
         if (arg == "-h" || arg == "--help") {
             opt.help = true;
@@ -69,6 +70,18 @@ ParseResult parse_options(const std::vector<std::string>& args) {
                 return result;
             }
             opt.search.ub_gate = static_cast<Weight>(gate);
+        } else if (arg.starts_with(value_prefix)) {
+            const std::string value = arg.substr(value_prefix.size());
+            if (value == "false") {
+                opt.search.value = ValueOrder::False;
+            } else if (value == "jw") {
+                opt.search.value = ValueOrder::JeroslowWang;
+            } else {
+                result.error = "unknown value order: " + value;
+                return result;
+            }
+        } else if (arg == "--prune") {
+            opt.search.prune = true;
         } else if (arg.starts_with(format_prefix)) {
             const std::string value = arg.substr(format_prefix.size());
             if (value == "auto") {
@@ -117,7 +130,11 @@ std::string usage_text() {
            "  --ub=MODE         the UB: trivial, units (default: with unit\n"
            "                    cancellation), subsets (plus inconsistent subsets from\n"
            "                    simulated unit propagation), or failed (plus failed literals)\n"
-           "  --ub-gate=W       look for subsets only if UB - LB <= W (default 0: always)\n";
+           "  --ub-gate=W       look for subsets only if UB - LB <= W (default 0: always)\n"
+           "  --value=ORDER     the value tried first, called preferred: false (default)\n"
+           "                    or jw (the larger weighted Jeroslow-Wang score; ties: true)\n"
+           "  --prune           add the pruning constraint C(v) on the branch of the\n"
+           "                    nonpreferred value\n";
 }
 
 }  // namespace msolver

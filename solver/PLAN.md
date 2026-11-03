@@ -50,10 +50,8 @@ Status: open, in progress, or closed. "Discuss" means the design is not settled 
 | T10 | Statistics and machine-readable output | closed | T06 | |
 | T22 | Hardening by the bound | open | T08 | |
 | T23 | Choosing the variables for failed literals | open | T08 | |
-
-Order of work (3 Nov): the basics come first, in this order: T10, T11–T14, then T16–T18. The more advanced tickets come later: T09, T15, T19–T23.
 | T11 | Constraint store with counters | closed | T05 | |
-| T12 | C(v) on the nonpreferred branch | open | T11 | yes |
+| T12 | C(v) on the nonpreferred branch | closed | T11 | done |
 | T13 | Constraint propagation | open | T12 | |
 | T14 | Running sum check | open | T12 | |
 | T15 | Partial constraints and orientation modes | open | T13 | yes |
@@ -63,6 +61,8 @@ Order of work (3 Nov): the basics come first, in this order: T10, T11–T14, the
 | T19 | Strength of C(v) on application instances | open | T03 | yes |
 | T20 | External baselines | open | T16, T17 | |
 | T21 | UB from the pruning constraints | open | T08, T13, T14 | yes |
+
+Order of work (3 Nov): the basics come first, in this order: T10, T11–T14, then T16–T18. The more advanced tickets come later: T09, T15, T19–T23.
 
 ## Milestone 0: foundations
 
@@ -136,7 +136,7 @@ Order of work (3 Nov): the basics come first, in this order: T10, T11–T14, the
 
 **T09 Branching heuristics (discuss first).**
 - Variable choice: weighted occurrences, a MaxSatz-style score, or Jeroslow–Wang.
-- Value choice: the Jeroslow–Wang preference, which takes the literal with the larger J.
+- Value choice: done in T12 (`--value=jw`, the literal with the larger J). Further value rules become further values of that switch.
 - Every choice gets a switch.
 - Done when T04 passes for each switch.
 
@@ -172,12 +172,21 @@ Order of work (3 Nov): the basics come first, in this order: T10, T11–T14, the
 - Clauses and constraints are linked through arrays. No watched literals, no hash maps.
 - Done when, after random assign/undo sequences, the counters equal a recomputation from scratch.
 
-**T12 C(v) on the nonpreferred branch (discuss first).**
-- Generate C(v) from the residual formula at the node, in the weighted form for any clause length (design notes, Section 1).
-- The preferred value comes from Jeroslow–Wang. T12 implements this value choice itself; the variable order stays the index order until T09. The constraint is strict, so ties go to the preferred branch. Switch `--prune`.
-- The unit counts d₁ come from the unit weights of T08. Unit cancellation leaves C(v) unchanged, because it changes no flip gain.
-- Before coding, settle the weighted k-CNF details.
+**T12 C(v) on the nonpreferred branch (settled 3 Nov).**
+- The value tried first is the preferred one.
+  - `--value=jw` takes the literal with the larger weighted Jeroslow–Wang score J(ℓ) = Σ w·2^−(unassigned literals), summed over the open soft clauses that contain ℓ. Ties go to v = 1.
+  - The default `--value=false` keeps the old order. The variable order stays the index order until T09.
+- `--prune` adds C(v) on entering the second branch. Let p be the preferred literal and n = ¬p. C(v) is built from the residual formula at the node, in the weighted form for any clause length (design notes, Section 1):
+  Σ w·[D false] over the open soft clauses (p ∨ D) + Σ w·[E true] over the open soft clauses (n ∨ E) ≤ (weight of the open soft clauses with n) − (weight of the soft units on p) − 1.
+  - The soft units on p are the unit weights of T08; they move to the right-hand side. Units on n get no term.
+  - The constraint is strict, so ties go to the preferred branch.
+- C(v) is not added in two cases:
+  - an open hard clause contains n. Flipping v could then falsify it, and the dominance argument fails (see T15);
+  - its terms cannot exceed the right-hand side, so no completion violates it.
+- A node that violates a constraint is pruned and counted as `prunes_constraint`. Propagation is T13.
+- Soundness with per-node preferences: the first optimal assignment in depth-first order, with the preferred branches first, survives every constraint on its path.
 - Done when T04 passes with weights and hard clauses, with node counts compared with Milestone 1 on random Max 2-SAT.
+- Closed 3 Nov. The fuzz gate passes with six new configurations (2000 × 14 on Release, 500 × 14 on Debug). The node counts are in `notes/results.md`.
 
 **T13 Constraint propagation.**
 - Slack below 0 is a conflict.
@@ -193,6 +202,9 @@ Order of work (3 Nov): the basics come first, in this order: T10, T11–T14, the
 **T15 Partial constraints and orientation modes (discuss first).**
 - Dropping terms: drop long D-terms, and keep only a subset of the literals of each E-term. Both have parameters.
 - Orientation modes: the preferred value chosen per node (the default), or a fixed global orientation π, which later learning will need.
+- Hard clauses. T12 skips C(v) when an open hard clause contains the nonpreferred literal n. Two ways to keep the constraint:
+  - orient v so that n has no open hard clause;
+  - add, for each such hard clause (n ∨ E), the term [E true] with a weight M ≥ (term weight) − (right-hand side), and raise the right-hand side by M per clause. The constraint then acts only on the completions in which the flip keeps every hard clause satisfied.
 - Every option gets a switch.
 - Done when T04 passes for all combinations.
 
