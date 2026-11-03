@@ -24,6 +24,10 @@ tmp/
 # Solver build folders (CMake presets in solver/)
 solver/build/
 
+# Raw output of the experiment runner (solver/tools/run.py); the CSV files
+# in solver/results/ are committed
+solver/results/raw/
+
 # Downloaded datasets (see data/README.md): the subfolders of data/ are
 # ignored; only files directly in data/ with these extensions are committed
 data/*

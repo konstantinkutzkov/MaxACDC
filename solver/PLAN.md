@@ -55,7 +55,7 @@ Status: open, in progress, or closed. "Discuss" means the design is not settled 
 | T13 | Constraint propagation | closed | T12 | |
 | T14 | Running sum check | closed | T12 | |
 | T15 | Partial constraints and orientation modes | open | T13 | yes |
-| T16 | Experiment runner | open | T10 | |
+| T16 | Experiment runner | closed | T10 | |
 | T17 | Benchmark sets | open | T03 | yes |
 | T18 | Ablation study 1 | open | T14, T16, T17 | |
 | T19 | Strength of C(v) on application instances | open | T03 | yes |
@@ -223,6 +223,11 @@ Order of work (3 Nov): the basics come first, in this order: T10, T11–T14, the
 - `tools/run.py` runs configurations × instance sets × seeds, with timeouts.
 - It collects the JSON lines into CSV files in `results/`, recording the commit, the build type and the machine.
 - Done when a small grid runs end to end.
+- Closed 3 Nov. Grids are TOML files in `tools/grids/`, with configurations, instance sets (glob patterns with extra switches), seeds for the configurations with `--ls`, a timeout and optional known optima.
+  - Rows carry every field of the `c stats` line. The raw output stays in the ignored `results/raw/`.
+  - Each instance's cost is checked across all configurations and against the known optima.
+  - The summary gives solved runs, timeouts, PAR-2, and nodes and time on the instances that every configuration solved.
+  - `tools/grids/smoke.toml` runs in ctest (`tools_run_smoke`).
 
 **T17 Benchmark sets (discuss first; ask before downloading).**
 - Downloads: step 1 of the order in `data/README.md`: Biq Mac (9.6 MB), Gset (10.6 MB), Borchers–Furman, and the MaxSAT Lib family `maxcut` (0.8 MB).

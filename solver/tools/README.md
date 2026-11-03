@@ -1,6 +1,6 @@
 # tools
 
-The Python tooling for the solver. It needs only the standard library, and Python 3.10 or newer.
+The Python tooling for the solver. It needs only the standard library, and Python 3.11 or newer (for `tomllib`).
 
 - `wcnf.py` reads WCNF (both formats), CNF and Max-Cut edge lists. It is independent of the C++ reader, so the tools can cross-check the solver. It also writes WCNF and evaluates assignments.
 - `gen.py` generates instances from a seed:
@@ -15,6 +15,11 @@ The Python tooling for the solver. It needs only the standard library, and Pytho
   - It shrinks each failing instance and saves it to `tests/regressions/`. Later runs replay the saved files first.
   - A ticket that adds a switch adds its combinations to `fuzz_configs.txt`.
   - `tests/fake_solver.py` stands in for msolver in the harness's own tests, and can inject faults.
+- `run.py` is the experiment runner (T16).
+  - A grid file in `grids/` names the configurations (msolver switches), the instance sets (glob patterns, with extra switches such as `--format=maxcut`), the local-search seeds, the timeout and, optionally, a CSV of known optima.
+  - Each run's `c stats` line becomes one row of `results/NAME.csv`, with the set, the configuration, the seed, the status (TIMEOUT for runs it killed), the wall time, the CPU and the OS. The raw output goes to `results/raw/NAME/`, which git ignores.
+  - It checks that all runs agree on each instance's cost and match the known optima, and prints a summary per set and configuration: solved runs, timeouts, PAR-2, and nodes and time on the instances that every configuration solved.
+  - It refuses a solver that is not a Release build unless `--any-build` is given. `--jobs` runs in parallel, which makes the times noisier.
 
 Examples, run in `solver/`:
 
@@ -24,7 +29,9 @@ python3 tools/brute.py /tmp/a.wcnf
 build/release/msolver /tmp/a.wcnf > /tmp/a.out; python3 tools/check.py /tmp/a.wcnf /tmp/a.out --brute
 python3 tools/fuzz.py                                        # the gate: 200 instances, all configurations
 python3 tools/fuzz.py --solver build/debug/msolver --count 50  # with sanitizers
+python3 tools/run.py tools/grids/smoke.toml --dry-run            # list the runs of a grid
+python3 tools/run.py tools/grids/smoke.toml --jobs 4             # run it; writes results/smoke.csv
 python3 -m unittest discover -s tools/tests
 ```
 
-`ctest` also runs the tests (test `tools_python`). Its test `fuzz` runs the harness on each build's msolver; it stays disabled until msolver solves (T06). The experiment runner (T16) will also live here.
+`ctest` also runs the tests (test `tools_python`). Its test `fuzz` runs the harness on each build's msolver, and `tools_run_smoke` runs the small grid end to end.

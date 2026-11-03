@@ -1,0 +1,17 @@
+# A grid that runs in a second: the runner's end-to-end test in ctest (T16).
+name = "smoke"
+timeout = 20
+seeds = [1, 2]
+optima = "tools/grids/smoke_optima.csv"
+
+[configs]
+baseline = "--ls"
+constraints = "--ls --value=jw --prune --propagate --sum-check"
+failed = "--ub=failed"
+
+[sets.examples]
+files = ["tests/data/*.wcnf", "tests/data/*.cnf"]
+
+[sets.maxcut]
+files = ["tests/data/triangle.mc"]
+options = "--format=maxcut"

@@ -1,0 +1,5 @@
+instance,field,value
+../../tests/data/example.wcnf,cost,0
+../../tests/data/example_old.wcnf,cost,0
+../../tests/data/headerless.cnf,cost,0
+../../tests/data/triangle.mc,cut,5

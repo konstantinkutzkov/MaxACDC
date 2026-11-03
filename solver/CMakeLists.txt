@@ -100,6 +100,11 @@ if(Python3_Interpreter_FOUND)
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/tests/check_stats_line.py
             $<TARGET_FILE:msolver> ${TEST_DATA}/triangle.mc --format=maxcut --prune --value=jw --sum-check
             --propagate)
+  # The experiment runner on a small grid, end to end (T16).
+  add_test(NAME tools_run_smoke
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/run.py
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/grids/smoke.toml --solver $<TARGET_FILE:msolver> --any-build
+            --quiet --out ${CMAKE_CURRENT_BINARY_DIR}/smoke.csv --raw ${CMAKE_CURRENT_BINARY_DIR}/smoke_raw)
   # The exactness harness on this build's msolver, without saving failures.
   add_test(NAME fuzz
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/fuzz.py
