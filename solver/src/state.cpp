@@ -13,7 +13,8 @@ State::State(const Instance& instance)
       num_true_(instance.num_clauses(), 0),
       num_false_(instance.num_clauses(), 0),
       open_sum_(instance.num_clauses(), 0),
-      unit_weight_(2 * static_cast<std::size_t>(instance.num_vars), 0) {
+      unit_weight_(2 * static_cast<std::size_t>(instance.num_vars), 0),
+      feed_head_(instance.num_clauses(), kNoFeed) {
     const std::size_t m = inst_.num_clauses();
     size_.resize(m);
     // Occurrence lists in two passes: count, then fill.
@@ -52,6 +53,7 @@ void State::assign(Lit l) {
     values_[v] = is_negative(l) ? Value::False : Value::True;
     level_[v] = decision_level();
     trail_.push_back(l);
+    const bool terms = !feeds_.empty();  // whether any clause feeds a constraint
     for (ClauseId c : occurrences(l)) {
         const Lit unit_before = unit_literal(c);
         // The clause was open: it contains the unassigned literal l.
@@ -61,6 +63,7 @@ void State::assign(Lit l) {
         }
         open_sum_[c] -= l;
         update_unit(c, unit_before);
+        if (terms && feed_head_[c] != kNoFeed) update_terms(c, num_true_[c] - 1, num_false_[c]);
         MSOLVER_CHECK(num_true_[c] + num_false_[c] <= size_[c]);
     }
     const Lit nl = negate(l);
@@ -76,6 +79,7 @@ void State::assign(Lit l) {
         }
         open_sum_[c] -= nl;
         update_unit(c, unit_before);
+        if (terms && feed_head_[c] != kNoFeed) update_terms(c, num_true_[c], num_false_[c] - 1);
         MSOLVER_CHECK(num_true_[c] + num_false_[c] <= size_[c]);
     }
 }
@@ -83,6 +87,7 @@ void State::assign(Lit l) {
 void State::unassign(Lit l) {
     const Var v = var_of(l);
     MSOLVER_CHECK(lit_value(l) == Value::True);
+    const bool terms = !feeds_.empty();  // whether any clause feeds a constraint
     for (ClauseId c : occurrences(l)) {
         MSOLVER_CHECK(num_true_[c] > 0);
         const Lit unit_before = unit_literal(c);
@@ -92,6 +97,7 @@ void State::unassign(Lit l) {
         }
         open_sum_[c] += l;
         update_unit(c, unit_before);
+        if (terms && feed_head_[c] != kNoFeed) update_terms(c, num_true_[c] + 1, num_false_[c]);
     }
     const Lit nl = negate(l);
     for (ClauseId c : occurrences(nl)) {
@@ -107,12 +113,70 @@ void State::unassign(Lit l) {
         }
         open_sum_[c] += nl;
         update_unit(c, unit_before);
+        if (terms && feed_head_[c] != kNoFeed) update_terms(c, num_true_[c], num_false_[c] + 1);
     }
     values_[v] = Value::Unassigned;
 }
 
+void State::update_terms(ClauseId c, std::uint32_t true_before, std::uint32_t false_before) {
+    const std::uint32_t t = num_true_[c];
+    const std::uint32_t f = num_false_[c];
+    for (std::uint32_t k = feed_head_[c]; k != kNoFeed; k = feeds_[k].next) {
+        const Feed& feed = feeds_[k];
+        const TermState before = term_state(feed.kind, true_before, false_before, size_[c]);
+        const TermState after = term_state(feed.kind, t, f, size_[c]);
+        if (before == after) continue;
+        MSOLVER_CHECK(before == TermState::Open || after == TermState::Open);
+        Constraint& con = constraints_[feed.constraint];
+        const bool was_violated = con.slack < 0;
+        if (before == TermState::True) con.slack += feed.weight;
+        if (after == TermState::True) con.slack -= feed.weight;
+        if (before == TermState::Open) con.open -= feed.weight;
+        if (after == TermState::Open) con.open += feed.weight;
+        const bool violated = con.slack < 0;
+        if (violated && !was_violated) ++num_violated_;
+        if (!violated && was_violated) --num_violated_;
+    }
+}
+
+ConstraintId State::add_constraint(Weight rhs, std::span<const Term> terms) {
+    const auto id = static_cast<ConstraintId>(constraints_.size());
+    Constraint con{rhs, rhs, 0, static_cast<std::uint32_t>(feeds_.size()), decision_level()};
+    for (const Term& term : terms) {
+        MSOLVER_CHECK(term.weight > 0 && term.clause < num_clauses());
+        const ClauseId c = term.clause;
+        feeds_.push_back({c, id, term.weight, term.kind, feed_head_[c]});
+        feed_head_[c] = static_cast<std::uint32_t>(feeds_.size() - 1);
+        switch (term_state(term.kind, num_true_[c], num_false_[c], size_[c])) {
+            case TermState::True: con.slack -= term.weight; break;
+            case TermState::Open: con.open += term.weight; break;
+            case TermState::False: break;
+        }
+    }
+    if (con.slack < 0) ++num_violated_;
+    constraints_.push_back(con);
+    return id;
+}
+
+void State::remove_last_constraint() {
+    const Constraint& con = constraints_.back();
+    if (con.slack < 0) --num_violated_;
+    // The constraints form a stack, so its feeds are the most recent ones of
+    // their clauses.
+    for (std::size_t k = feeds_.size(); k-- > con.first_feed;) {
+        const Feed& feed = feeds_[k];
+        MSOLVER_CHECK(feed_head_[feed.clause] == k);
+        feed_head_[feed.clause] = feed.next;
+    }
+    feeds_.resize(con.first_feed);
+    constraints_.pop_back();
+}
+
 void State::backtrack(int level) {
     MSOLVER_CHECK(level >= 0 && level <= decision_level());
+    // Remove the constraints of the closed levels first, so that undoing the
+    // assignments does not update them.
+    while (!constraints_.empty() && constraints_.back().level > level) remove_last_constraint();
     if (level == decision_level()) return;
     const std::uint32_t target = trail_lim_[static_cast<std::size_t>(level)];
     while (trail_.size() > target) {
@@ -183,6 +247,39 @@ bool State::consistent() const {
         cancelled += std::min(unit_weight[2 * y], unit_weight[2 * y + 1]);
     }
     if (cancelled != cancelled_) ok = false;
+
+    // The constraints, recomputed from the clause counters.
+    std::uint32_t violated = 0;
+    for (std::size_t i = 0; i < constraints_.size(); ++i) {
+        const Constraint& con = constraints_[i];
+        const std::size_t end = i + 1 < constraints_.size() ? constraints_[i + 1].first_feed : feeds_.size();
+        Weight slack = con.rhs;
+        Weight open_weight = 0;
+        for (std::size_t k = con.first_feed; k < end; ++k) {
+            const Feed& feed = feeds_[k];
+            if (feed.constraint != i) ok = false;
+            const ClauseId c = feed.clause;
+            switch (term_state(feed.kind, num_true_[c], num_false_[c], size_[c])) {
+                case TermState::True: slack -= feed.weight; break;
+                case TermState::Open: open_weight += feed.weight; break;
+                case TermState::False: break;
+            }
+        }
+        if (slack != con.slack || open_weight != con.open) ok = false;
+        if (con.level > decision_level() || (i > 0 && constraints_[i - 1].level > con.level)) ok = false;
+        if (con.slack < 0) ++violated;
+    }
+    if (violated != num_violated_) ok = false;
+    // Every feed is on its clause's list, newest first.
+    std::size_t listed = 0;
+    for (ClauseId c = 0; c < num_clauses(); ++c) {
+        for (std::uint32_t k = feed_head_[c]; k != kNoFeed; k = feeds_[k].next) {
+            if (k >= feeds_.size() || feeds_[k].clause != c) return false;
+            if (feeds_[k].next != kNoFeed && feeds_[k].next >= k) return false;
+            ++listed;
+        }
+    }
+    if (listed != feeds_.size()) ok = false;
     return ok;
 }
 

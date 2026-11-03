@@ -52,7 +52,7 @@ Status: open, in progress, or closed. "Discuss" means the design is not settled 
 | T23 | Choosing the variables for failed literals | open | T08 | |
 
 Order of work (3 Nov): the basics come first, in this order: T10, T11–T14, then T16–T18. The more advanced tickets come later: T09, T15, T19–T23.
-| T11 | Constraint store with counters | open | T05 | |
+| T11 | Constraint store with counters | closed | T05 | |
 | T12 | C(v) on the nonpreferred branch | open | T11 | yes |
 | T13 | Constraint propagation | open | T12 | |
 | T14 | Running sum check | open | T12 | |

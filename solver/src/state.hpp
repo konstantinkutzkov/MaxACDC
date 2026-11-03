@@ -11,15 +11,41 @@
 namespace msolver {
 
 using ClauseId = std::uint32_t;
+using ConstraintId = std::uint32_t;
 
 // The value of a variable or a literal under the current partial assignment.
 enum class Value : std::uint8_t { False = 0, True = 1, Unassigned = 2 };
+
+// A term of a pruning constraint (T11). It is read off the counters of one
+// clause:
+//  - Falsified: true when the clause is falsified, false when it is
+//    satisfied. For a clause (v | D) on the branch v = 0 this is [D false].
+//  - TwoTrue: true when at least two literals of the clause are true, false
+//    when exactly one is true and all others are false. For a clause
+//    (-v | E) on the branch v = 0 this is [E true].
+// A term changes between true and false only through open, one literal at a
+// time.
+enum class TermKind : std::uint8_t { Falsified, TwoTrue };
+
+struct Term {
+    ClauseId clause;
+    TermKind kind;
+    Weight weight;  // positive
+};
 
 // The search state: a partial assignment on a trail with decision levels and,
 // for every clause, the numbers of its true and false literals. From these
 // counters it keeps the satisfied, falsified and open soft weight, and the
 // number of falsified hard clauses. Assigning or undoing a literal costs
 // O(occurrences of its variable).
+//
+// The state also holds the pruning constraints sum of weight * term <= rhs.
+// Each keeps its slack, the current right-hand side (rhs minus the weight of
+// its true terms), and the weight of its open terms. The constraints live on
+// a stack: each belongs to the decision level at which it was added, and
+// backtracking below that level removes it. Each clause heads a list of the
+// terms it feeds, so the counter updates run inside the clause loops of
+// assign and undo, in O(1) per term.
 //
 // The state refers to the instance, which must outlive it. Every clause of a
 // normalized instance has distinct variables, so assigning a variable changes
@@ -83,12 +109,55 @@ public:
     Lit open_literal(ClauseId c) const { return static_cast<Lit>(open_sum_[c]); }
     std::uint32_t num_open(ClauseId c) const { return size_[c] - num_true_[c] - num_false_[c]; }
 
-    // Recomputes every counter and weight, and checks the trail. For tests
-    // and Debug checks: it costs O(size of the instance).
+    // Adds the constraint sum of weight * term <= rhs at the current decision
+    // level, and returns its index on the stack.
+    ConstraintId add_constraint(Weight rhs, std::span<const Term> terms);
+    std::size_t num_constraints() const { return constraints_.size(); }
+    // The current right-hand side: rhs minus the weight of the true terms.
+    Weight slack(ConstraintId k) const { return constraints_[k].slack; }
+    // The weight of the terms that are neither true nor false.
+    Weight open_term_weight(ConstraintId k) const { return constraints_[k].open; }
+    // The number of constraints with a negative slack.
+    std::uint32_t num_violated() const { return num_violated_; }
+
+    // Recomputes every counter, weight and constraint, and checks the trail.
+    // For tests and Debug checks: it costs O(size of the instance).
     bool consistent() const;
 
 private:
     void unassign(Lit l);
+
+    enum class TermState : std::uint8_t { Open, True, False };
+    static TermState term_state(TermKind kind, std::uint32_t num_true, std::uint32_t num_false,
+                                std::uint32_t size) {
+        if (kind == TermKind::Falsified) {
+            if (num_true > 0) return TermState::False;
+            return num_false == size ? TermState::True : TermState::Open;
+        }
+        if (num_true >= 2) return TermState::True;
+        return num_true == 1 && num_false + 1 == size ? TermState::False : TermState::Open;
+    }
+    // Updates the constraints fed by clause c after its counters changed from
+    // (num_true, num_false) = (true_before, false_before).
+    void update_terms(ClauseId c, std::uint32_t true_before, std::uint32_t false_before);
+    void remove_last_constraint();
+
+    // A term of a constraint, in the list of the terms of its clause.
+    struct Feed {
+        ClauseId clause;
+        ConstraintId constraint;
+        Weight weight;
+        TermKind kind;
+        std::uint32_t next;  // the clause's previous feed, or kNoFeed
+    };
+    struct Constraint {
+        Weight rhs;
+        Weight slack;
+        Weight open;
+        std::uint32_t first_feed;  // its feeds are feeds_[first_feed ..] up to the next constraint's
+        int level;
+    };
+    static constexpr std::uint32_t kNoFeed = ~std::uint32_t{0};
     // The literal a soft clause is a unit on, or kNoLit.
     Lit unit_literal(ClauseId c) const {
         return !inst_.hard[c] && num_true_[c] == 0 && num_false_[c] + 1 == size_[c]
@@ -128,6 +197,12 @@ private:
     std::vector<std::uint64_t> open_sum_;
     std::vector<Weight> unit_weight_;
     Weight cancelled_ = 0;
+
+    // The constraint stack. feed_head_[c] is the most recent feed of clause c.
+    std::vector<Constraint> constraints_;
+    std::vector<Feed> feeds_;
+    std::vector<std::uint32_t> feed_head_;
+    std::uint32_t num_violated_ = 0;
 };
 
 }  // namespace msolver

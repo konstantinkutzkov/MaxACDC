@@ -50,6 +50,7 @@ enable_testing()
 set(TEST_DATA ${CMAKE_CURRENT_SOURCE_DIR}/tests/data)
 add_executable(msolver_tests
   tests/test_main.cpp
+  tests/test_constraints.cpp
   tests/test_instance.cpp
   tests/test_local_search.cpp
   tests/test_options.cpp
