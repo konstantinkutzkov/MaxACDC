@@ -156,7 +156,9 @@ int main(int argc, char** argv) {
     if (opt.search.prune) {
         std::cout << "c pruning constraints " << st.constraints << " (not added: " << st.skipped_hard
                   << " for hard clauses, " << st.skipped_satisfied << " never violated), "
-                  << st.prunes_constraint << " prunes\n";
+                  << st.prunes_constraint << " prunes";
+        if (opt.search.sum_check) std::cout << ", " << st.prunes_sum << " by the sum check";
+        std::cout << "\n";
     }
     std::cout << "c time " << elapsed << " s\n";
     if (opt.ls && ls.found && result.status == msolver::Status::Optimum) {
@@ -177,6 +179,7 @@ int main(int argc, char** argv) {
         .add_uint("internal", st.internal)
         .add_uint("prunes_hard", st.prunes_hard)
         .add_uint("prunes_constraint", st.prunes_constraint)
+        .add_uint("prunes_sum", st.prunes_sum)
         .add_uint("prunes_ub", st.prunes_ub)
         .add_uint("prunes_subsets", st.prunes_subsets)
         .add_uint("improvements", st.improvements)

@@ -82,6 +82,8 @@ ParseResult parse_options(const std::vector<std::string>& args) {
             }
         } else if (arg == "--prune") {
             opt.search.prune = true;
+        } else if (arg == "--sum-check") {
+            opt.search.sum_check = true;
         } else if (arg.starts_with(format_prefix)) {
             const std::string value = arg.substr(format_prefix.size());
             if (value == "auto") {
@@ -134,7 +136,9 @@ std::string usage_text() {
            "  --value=ORDER     the value tried first, called preferred: false (default)\n"
            "                    or jw (the larger weighted Jeroslow-Wang score; ties: true)\n"
            "  --prune           add the pruning constraint C(v) on the branch of the\n"
-           "                    nonpreferred value\n";
+           "                    nonpreferred value\n"
+           "  --sum-check       with --prune: also prune when the sum of the constraints\n"
+           "                    cannot be satisfied\n";
 }
 
 }  // namespace msolver

@@ -18,3 +18,7 @@
 --prune --value=jw --no-preprocess --ub=trivial
 --prune --value=jw --ls --ub=failed
 --prune --ls --ub=subsets --ub-gate=3
+# T14: the running sum check.
+--prune --value=jw --sum-check
+--prune --sum-check --no-preprocess --ub=trivial
+--prune --value=jw --sum-check --ls --ub=failed

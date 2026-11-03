@@ -72,11 +72,47 @@ TEST(constraint_weights_and_initial_state) {
     CHECK(s.consistent());
 }
 
+TEST(sum_check_refutes_complementary_constraints) {
+    // With x1 true, the clause (x1 | l) has two true literals exactly when l
+    // is true, so its TwoTrue term equals the literal l.
+    const Instance inst =
+        read_instance("1 1 2 0\n1 1 3 0\n1 1 4 0\n1 1 -2 0\n1 1 -3 0\n1 1 -4 0\n", InputFormat::Auto).instance;
+    State s(inst);
+    s.enable_sum_check();
+    s.assign(from_dimacs(1));
+    // x2 + x3 + x4 <= 1 and -x2 + -x3 + -x4 <= 1 at the root. Neither is
+    // violated, but their sum cancels to 3 <= 2.
+    std::vector<Term> positive;
+    std::vector<Term> negative;
+    for (int i = 0; i < 3; ++i) {
+        positive.push_back({static_cast<ClauseId>(i), TermKind::TwoTrue, 1, from_dimacs(2 + i)});
+        negative.push_back({static_cast<ClauseId>(3 + i), TermKind::TwoTrue, 1, from_dimacs(-2 - i)});
+    }
+    s.add_constraint(1, positive);
+    s.add_constraint(1, negative);
+    CHECK(s.num_violated() == 0);
+    CHECK(s.sum_slack() == 2 && s.sum_cancelled() == 3 && s.sum_violated());
+    // A constraint whose slack covers its open weight stays out of the sum.
+    s.add_constraint(5, std::vector<Term>{{0, TermKind::TwoTrue, 2, from_dimacs(2)}});
+    CHECK(s.sum_slack() == 2 && s.sum_cancelled() == 3 && s.consistent());
+
+    s.new_decision_level();
+    s.assign(from_dimacs(2));  // slacks 0 and 1; x3 and x4 still cancel
+    CHECK(s.sum_slack() == 1 && s.sum_cancelled() == 2 && s.sum_violated());
+    s.assign(from_dimacs(3));  // the first constraint is violated, the second leaves the sum
+    CHECK(s.num_violated() == 1);
+    CHECK(s.sum_slack() == -1 && s.sum_cancelled() == 0 && s.consistent());
+    s.backtrack(0);
+    CHECK(s.sum_slack() == 2 && s.sum_cancelled() == 3 && s.consistent());
+}
+
 TEST(constraints_stay_consistent_under_random_operations) {
     std::mt19937_64 rng(2718);
     for (int round = 0; round < 300; ++round) {
         const Instance inst = random_instance(rng);
         State s(inst);
+        const bool sum = round % 2 == 1;  // with the running sum check
+        if (sum) s.enable_sum_check();
         for (int step = 0; step < 80; ++step) {
             std::vector<Var> free;
             for (Var v = 0; v < s.num_vars(); ++v) {
@@ -97,9 +133,11 @@ TEST(constraints_stay_consistent_under_random_operations) {
                 std::vector<Term> terms;
                 const int t = static_cast<int>(rng() % 6);
                 for (int j = 0; j < t && s.num_clauses() > 0; ++j) {
+                    // Any literal keeps the bookkeeping of the sum exact.
+                    const Lit lit = rng() % 2 == 0 ? kNoLit : static_cast<Lit>(rng() % (2 * s.num_vars()));
                     terms.push_back({static_cast<ClauseId>(rng() % s.num_clauses()),
                                      rng() % 2 == 0 ? TermKind::Falsified : TermKind::TwoTrue,
-                                     1 + static_cast<Weight>(rng() % 5)});
+                                     1 + static_cast<Weight>(rng() % 5), lit});
                 }
                 s.add_constraint(static_cast<Weight>(rng() % 12) - 2, terms);
             } else {
@@ -110,6 +148,7 @@ TEST(constraints_stay_consistent_under_random_operations) {
         s.backtrack(0);
         CHECK(s.num_constraints() == 0);
         CHECK(s.num_violated() == 0);
+        CHECK(s.sum_slack() == 0 && s.sum_cancelled() == 0);
         CHECK(s.consistent());
     }
 }

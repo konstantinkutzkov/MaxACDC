@@ -34,17 +34,20 @@ struct SearchOptions {
     ValueOrder value = ValueOrder::False;
     // Add the pruning constraint C(v) on the branch of the nonpreferred value.
     bool prune = false;
+    // Also prune when the sum of the constraints cannot be satisfied (T14).
+    bool sum_check = false;
 };
 
 // Counters of one search (T10). Every node is either internal (it branches
 // into two children) or terminal (a hard conflict, a violated pruning
-// constraint, a prune by the UB, or a leaf that improves the incumbent), so
-// terminal = internal + 1.
+// constraint, the sum check, a prune by the UB, or a leaf that improves the
+// incumbent), so terminal = internal + 1.
 struct SearchStats {
     std::uint64_t nodes = 0;              // search nodes, the root included
     std::uint64_t internal = 0;           // nodes that branched
     std::uint64_t prunes_hard = 0;        // nodes with a falsified hard clause
     std::uint64_t prunes_constraint = 0;  // nodes that violate a pruning constraint
+    std::uint64_t prunes_sum = 0;         // nodes pruned by the sum check
     std::uint64_t prunes_ub = 0;          // nodes pruned by the UB before the subset search
     std::uint64_t prunes_subsets = 0;     // nodes pruned only after the subset search
     std::uint64_t improvements = 0;       // leaves that improved the incumbent
@@ -88,7 +91,10 @@ struct SearchResult {
 // the preferred branches first. If it violated some C(v), flipping v would
 // give an optimal assignment that follows the same path down to v and then
 // takes the preferred branch, so it would come earlier. The flip must keep
-// the hard clauses satisfied, which make_constraint checks.
+// the hard clauses satisfied, which make_constraint checks. With
+// SearchOptions::sum_check, a node is also pruned when the sum of the
+// constraints shows that no completion satisfies all of them
+// (State::sum_violated).
 class Search {
 public:
     explicit Search(const Instance& instance, const SearchOptions& options = {});
@@ -139,7 +145,9 @@ private:
     //      - (weight of the soft units on p) - 1,
     // which says that flipping v to the preferred value loses weight. Terms
     // decided at the node are left out: a unit on p moves to the right-hand
-    // side, and a unit on n has [E true] = 0. Returns false if the constraint
+    // side, and a unit on n has [E true] = 0. A term whose clause has exactly
+    // one more unassigned literal x equals a literal for the sum check: -x for
+    // a D-term, x for an E-term. Returns false if the constraint
     // is not worth adding: when an open hard clause contains n, flipping v
     // could falsify it and the argument above fails, and when the terms
     // cannot exceed the right-hand side, no completion violates it.

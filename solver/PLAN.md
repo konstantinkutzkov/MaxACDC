@@ -53,7 +53,7 @@ Status: open, in progress, or closed. "Discuss" means the design is not settled 
 | T11 | Constraint store with counters | closed | T05 | |
 | T12 | C(v) on the nonpreferred branch | closed | T11 | done |
 | T13 | Constraint propagation | open | T12 | |
-| T14 | Running sum check | open | T12 | |
+| T14 | Running sum check | closed | T12 | |
 | T15 | Partial constraints and orientation modes | open | T13 | yes |
 | T16 | Experiment runner | open | T10 | |
 | T17 | Benchmark sets | open | T03 | yes |
@@ -62,7 +62,7 @@ Status: open, in progress, or closed. "Discuss" means the design is not settled 
 | T20 | External baselines | open | T16, T17 | |
 | T21 | UB from the pruning constraints | open | T08, T13, T14 | yes |
 
-Order of work (3 Nov): the basics come first, in this order: T10, T11–T14, then T16–T18. The more advanced tickets come later: T09, T15, T19–T23.
+Order of work (3 Nov): the basics come first, in this order: T10, T11–T14, then T16–T18. The more advanced tickets come later: T09, T15, T19–T23. T14 went before T13, to test the sum of the constraints, the mechanism of the paper's dense case, first.
 
 ## Milestone 0: foundations
 
@@ -196,8 +196,11 @@ Order of work (3 Nov): the basics come first, in this order: T10, T11–T14, the
 - Done when T04 passes and the statistics count forced literals and constraint conflicts.
 
 **T14 Running sum check.**
-- Keep the total slack S and P = Σₓ min(weight of open terms x, weight of open terms ¬x), both in O(1) per event. Prune when S − P < 0. Switch.
+- Keep the total slack S and P = Σₓ min(weight of open terms x, weight of open terms ¬x), both in O(1) per event. Prune when S − P < 0. Switch `--sum-check`, used with `--prune`.
+- The sum covers the constraints whose slack is below their open weight. The others can never be violated, and they could only weaken the sum. A constraint that enters or leaves the sum costs O(its terms), at most once per path.
+- Only terms that equal a literal enter P. A term equals a literal when its clause has exactly one more unassigned literal where C(v) is added. Longer terms count only through S.
 - Done when T04 passes and a unit test refutes x+y+z ≤ 1 together with ¬x+¬y+¬z ≤ 1 at the root.
+- Closed 3 Nov. The fuzz gate passes with three new configurations (2000 × 17 on Release, 500 × 17 on Debug). Results are in `notes/results.md`.
 
 **T15 Partial constraints and orientation modes (discuss first).**
 - Dropping terms: drop long D-terms, and keep only a subset of the literals of each E-term. Both have parameters.
@@ -264,6 +267,7 @@ Order of work (3 Nov): the basics come first, in this order: T10, T11–T14, the
 
 ## Backlog (not ticketed yet; discuss first)
 
+- Choosing the constraints for the sum check: T14 sums every constraint that can still be violated. A subset with more cancellation and less slack may be stronger.
 - Branching by constraint strength: choose the variable whose C(v) would be strongest.
 - Branching inside a constraint: enumerate the allowed patterns when the open terms clearly outnumber the slack.
 - Clause learning in the style of MaxCDCL (soft conflicts), with a global orientation so that it stays sound.

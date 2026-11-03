@@ -31,6 +31,9 @@ struct Term {
     ClauseId clause;
     TermKind kind;
     Weight weight;  // positive
+    // The literal that the term equals as long as the constraint exists, or
+    // kNoLit. The sum check cancels such terms against their negations.
+    Lit lit = kNoLit;
 };
 
 // The search state: a partial assignment on a trail with decision levels and,
@@ -46,6 +49,9 @@ struct Term {
 // backtracking below that level removes it. Each clause heads a list of the
 // terms it feeds, so the counter updates run inside the clause loops of
 // assign and undo, in O(1) per term.
+//
+// On request, the state also keeps the running sum check of the constraints
+// (T14, see enable_sum_check).
 //
 // The state refers to the instance, which must outlive it. Every clause of a
 // normalized instance has distinct variables, so assigning a variable changes
@@ -107,6 +113,8 @@ public:
     Weight cancelled_weight() const { return cancelled_; }
     // The unassigned literal of a clause that has exactly one.
     Lit open_literal(ClauseId c) const { return static_cast<Lit>(open_sum_[c]); }
+    // For a clause with exactly two unassigned literals, l and another: the other.
+    Lit other_open_literal(ClauseId c, Lit l) const { return static_cast<Lit>(open_sum_[c] - l); }
     std::uint32_t num_open(ClauseId c) const { return size_[c] - num_true_[c] - num_false_[c]; }
 
     // Adds the constraint sum of weight * term <= rhs at the current decision
@@ -119,6 +127,21 @@ public:
     Weight open_term_weight(ConstraintId k) const { return constraints_[k].open; }
     // The number of constraints with a negative slack.
     std::uint32_t num_violated() const { return num_violated_; }
+
+    // The running sum check (T14). A sum of constraints is a constraint that
+    // every completion must satisfy too. The check sums the constraints whose
+    // slack is below their open weight; the others can never be violated,
+    // and adding them could only weaken the sum. S is the total slack of the
+    // summed constraints, and c(x) the weight of their open terms that equal
+    // the literal x (Term::lit). Since x + -x = 1, these terms weigh at least
+    // P = sum over the variables y of min(c(y), c(-y)) in every completion,
+    // so S < P means that no completion satisfies all constraints. S and P
+    // change in O(1) per term event; a constraint that enters or leaves the
+    // sum costs O(its terms). Call enable_sum_check before adding constraints.
+    void enable_sum_check();
+    Weight sum_slack() const { return sum_slack_; }
+    Weight sum_cancelled() const { return sum_cancelled_; }
+    bool sum_violated() const { return sum_slack_ < sum_cancelled_; }
 
     // Recomputes every counter, weight and constraint, and checks the trail.
     // For tests and Debug checks: it costs O(size of the instance).
@@ -141,6 +164,10 @@ private:
     // (num_true, num_false) = (true_before, false_before).
     void update_terms(ClauseId c, std::uint32_t true_before, std::uint32_t false_before);
     void remove_last_constraint();
+    // Adds constraint k to the running sum, with its current slack and open
+    // literal terms, or removes it with what it contributes.
+    void sum_constraint(ConstraintId k, bool add);
+    void add_term_weight(Lit l, Weight delta);
 
     // A term of a constraint, in the list of the terms of its clause.
     struct Feed {
@@ -149,6 +176,10 @@ private:
         Weight weight;
         TermKind kind;
         std::uint32_t next;  // the clause's previous feed, or kNoFeed
+        Lit lit;             // as in Term
+        // Whether c(lit) counts the term. One event can change several terms
+        // of a constraint on the same clause, so this is kept per term.
+        bool in_sum;
     };
     struct Constraint {
         Weight rhs;
@@ -172,8 +203,6 @@ private:
         if (before != kNoLit) add_unit_weight(before, -inst_.weight[c]);
         if (after != kNoLit) add_unit_weight(after, inst_.weight[c]);
     }
-
-    static constexpr Lit kNoLit = ~Lit{0};
 
     const Instance& inst_;
     std::vector<std::uint32_t> size_;
@@ -203,6 +232,12 @@ private:
     std::vector<Feed> feeds_;
     std::vector<std::uint32_t> feed_head_;
     std::uint32_t num_violated_ = 0;
+
+    // The running sum check: c(x) for every literal x, S and P.
+    bool sum_check_ = false;
+    std::vector<Weight> term_weight_;
+    Weight sum_slack_ = 0;
+    Weight sum_cancelled_ = 0;
 };
 
 }  // namespace msolver

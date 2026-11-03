@@ -15,6 +15,7 @@ Search::Search(const Instance& instance, const SearchOptions& options)
       reason_(instance.num_vars, kNoClause),
       mark_(instance.num_clauses(), 0),
       inverse_powers_(static_cast<std::size_t>(instance.num_vars) + 1) {
+    if (opt_.sum_check) state_.enable_sum_check();
     for (std::size_t d = 0; d < inverse_powers_.size(); ++d) {
         inverse_powers_[d] = std::ldexp(1.0, -static_cast<int>(std::min<std::size_t>(d, 2000)));
     }
@@ -110,14 +111,16 @@ bool Search::make_constraint(Lit preferred) {
         const Weight w = inst_.weight[c];
         rhs += w;
         if (state_.num_open(c) > 1) {
-            terms_.push_back({c, TermKind::TwoTrue, w});
+            const Lit lit = state_.num_open(c) == 2 ? state_.other_open_literal(c, other) : kNoLit;
+            terms_.push_back({c, TermKind::TwoTrue, w, lit});
             total += w;
         }
     }
     rhs -= state_.unit_weight(preferred);
     for (ClauseId c : state_.occurrences(preferred)) {
         if (inst_.hard[c] || state_.num_true(c) > 0 || state_.num_open(c) == 1) continue;
-        terms_.push_back({c, TermKind::Falsified, inst_.weight[c]});
+        const Lit lit = state_.num_open(c) == 2 ? negate(state_.other_open_literal(c, preferred)) : kNoLit;
+        terms_.push_back({c, TermKind::Falsified, inst_.weight[c], lit});
         total += inst_.weight[c];
     }
     if (total <= rhs) {
@@ -329,6 +332,8 @@ SearchResult Search::run(const std::function<void(Weight cost)>& on_improve) {
             ++stats_.prunes_hard;
         } else if (state_.num_violated() > 0) {
             ++stats_.prunes_constraint;
+        } else if (opt_.sum_check && state_.sum_violated()) {
+            ++stats_.prunes_sum;
         } else if (lb >= 0) {
             const SampledTimer::Scope timing(ub_timer_);
             Weight ub = state_.satisfied_weight() + state_.open_weight();

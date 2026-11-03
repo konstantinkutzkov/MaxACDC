@@ -15,6 +15,9 @@ inline constexpr Var var_of(Lit l) { return l >> 1; }
 inline constexpr bool is_negative(Lit l) { return (l & 1u) != 0; }
 inline constexpr Lit negate(Lit l) { return l ^ 1u; }
 
+// No literal, for fields that may be empty.
+inline constexpr Lit kNoLit = ~Lit{0};
+
 // The largest DIMACS variable index; larger ones would overflow a Lit.
 inline constexpr std::int64_t kMaxDimacsVar = (std::int64_t{1} << 31) - 1;
 

@@ -14,11 +14,12 @@ namespace {
 
 Instance parse(const char* text) { return read_instance(text, InputFormat::Auto).instance; }
 
-SearchOptions options(UbMode ub, ValueOrder value, bool prune) {
+SearchOptions options(UbMode ub, ValueOrder value, bool prune, bool sum_check = false) {
     SearchOptions opt;
     opt.ub = ub;
     opt.value = value;
     opt.prune = prune;
+    opt.sum_check = sum_check;
     return opt;
 }
 
@@ -99,6 +100,7 @@ TEST(jeroslow_wang_prefers_the_better_value) {
 TEST(prune_is_exact) {
     std::mt19937_64 rng(1212);
     std::uint64_t prunes = 0;
+    std::uint64_t sum_prunes = 0;
     for (int round = 0; round < 300; ++round) {
         const Instance inst = random_instance(rng, round % 3 == 0 ? 4 : 2, round % 2 == 0 ? 3 : 10);
         const Weight best = enumerate_optimum(inst);
@@ -106,8 +108,11 @@ TEST(prune_is_exact) {
         for (const UbMode mode : kModes) {
             for (const ValueOrder value : {ValueOrder::False, ValueOrder::JeroslowWang}) {
                 for (const Instance* work : {&inst, &pre}) {
-                    const SearchResult r = Search(*work, options(mode, value, true)).run();
+                    const bool sum = (round + static_cast<int>(mode)) % 2 == 0;
+                    const SearchResult r = Search(*work, options(mode, value, true, sum)).run();
                     prunes += r.stats.prunes_constraint;
+                    sum_prunes += r.stats.prunes_sum;
+                    if (!sum) CHECK(r.stats.prunes_sum == 0);
                     if (best < 0) {
                         CHECK(r.status == Status::Unsatisfiable);
                         continue;
@@ -120,12 +125,12 @@ TEST(prune_is_exact) {
             }
         }
     }
-    CHECK(prunes > 0);
+    CHECK(prunes > 0 && sum_prunes > 0);
 }
 
 TEST(prune_only_removes_nodes_given_the_optimum) {
-    // With an optimal incumbent the LB never changes, so the constraints can
-    // only cut subtrees out of the same tree.
+    // With an optimal incumbent the LB never changes, so the constraints, and
+    // then the sum check, can only cut subtrees out of the same tree.
     std::mt19937_64 rng(3434);
     for (int round = 0; round < 300; ++round) {
         const Instance inst = random_instance(rng, round % 2 == 0 ? 2 : 3, 6);
@@ -138,22 +143,27 @@ TEST(prune_only_removes_nodes_given_the_optimum) {
                 plain.set_incumbent(optimum, best);
                 Search pruned(inst, options(mode, value, true));
                 pruned.set_incumbent(optimum, best);
+                Search summed(inst, options(mode, value, true, true));
+                summed.set_incumbent(optimum, best);
                 const SearchResult a = plain.run();
                 const SearchResult b = pruned.run();
-                CHECK(a.score == best && b.score == best);
+                const SearchResult c = summed.run();
+                CHECK(a.score == best && b.score == best && c.score == best);
                 CHECK(b.stats.nodes <= a.stats.nodes);
+                CHECK(c.stats.nodes <= b.stats.nodes);
             }
         }
     }
 }
 
 TEST(parses_value_and_prune_options) {
-    const auto r = parse_options({"--value=jw", "--prune", "x.wcnf"});
+    const auto r = parse_options({"--value=jw", "--prune", "--sum-check", "x.wcnf"});
     CHECK(r.error.empty());
     CHECK(r.options.search.value == ValueOrder::JeroslowWang);
-    CHECK(r.options.search.prune);
+    CHECK(r.options.search.prune && r.options.search.sum_check);
     const auto defaults = parse_options({"x"});
     CHECK(defaults.options.search.value == ValueOrder::False && !defaults.options.search.prune);
+    CHECK(!defaults.options.search.sum_check);
     CHECK(parse_options({"--value=false"}).options.search.value == ValueOrder::False);
     CHECK(!parse_options({"--value=true"}).error.empty());
 }

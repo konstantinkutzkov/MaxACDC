@@ -13,8 +13,9 @@ import sys
 
 REQUIRED = ["solver", "version", "commit", "build", "instance", "options", "vars", "clauses", "hard",
             "status", "time", "time_search", "time_ub", "time_propagate", "nodes", "internal",
-            "prunes_hard", "prunes_constraint", "prunes_ub", "prunes_subsets", "improvements", "forced",
-            "subsets", "max_depth", "constraints", "skipped_hard", "skipped_satisfied", "progress"]
+            "prunes_hard", "prunes_constraint", "prunes_sum", "prunes_ub", "prunes_subsets",
+            "improvements", "forced", "subsets", "max_depth", "constraints", "skipped_hard",
+            "skipped_satisfied", "progress"]
 
 
 def main() -> int:
@@ -27,8 +28,8 @@ def main() -> int:
     stats = json.loads(lines[0][len("c stats "):])
     errors = [f"missing field {key}" for key in REQUIRED if key not in stats]
     if not errors:
-        terminal = (stats["prunes_hard"] + stats["prunes_constraint"] + stats["prunes_ub"] +
-                    stats["prunes_subsets"] + stats["improvements"])
+        terminal = (stats["prunes_hard"] + stats["prunes_constraint"] + stats["prunes_sum"] +
+                    stats["prunes_ub"] + stats["prunes_subsets"] + stats["improvements"])
         if terminal != stats["internal"] + 1 or stats["nodes"] != stats["internal"] + terminal:
             errors.append("node counts are inconsistent")
         if abs(stats["progress"] - 1.0) > 1e-9:

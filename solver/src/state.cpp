@@ -122,13 +122,15 @@ void State::update_terms(ClauseId c, std::uint32_t true_before, std::uint32_t fa
     const std::uint32_t t = num_true_[c];
     const std::uint32_t f = num_false_[c];
     for (std::uint32_t k = feed_head_[c]; k != kNoFeed; k = feeds_[k].next) {
-        const Feed& feed = feeds_[k];
+        Feed& feed = feeds_[k];
         const TermState before = term_state(feed.kind, true_before, false_before, size_[c]);
         const TermState after = term_state(feed.kind, t, f, size_[c]);
         if (before == after) continue;
         MSOLVER_CHECK(before == TermState::Open || after == TermState::Open);
         Constraint& con = constraints_[feed.constraint];
         const bool was_violated = con.slack < 0;
+        const bool was_summed = con.slack < con.open;
+        const Weight slack_before = con.slack;
         if (before == TermState::True) con.slack += feed.weight;
         if (after == TermState::True) con.slack -= feed.weight;
         if (before == TermState::Open) con.open -= feed.weight;
@@ -136,6 +138,51 @@ void State::update_terms(ClauseId c, std::uint32_t true_before, std::uint32_t fa
         const bool violated = con.slack < 0;
         if (violated && !was_violated) ++num_violated_;
         if (!violated && was_violated) --num_violated_;
+        if (!sum_check_) continue;
+        if (was_summed) sum_slack_ += con.slack - slack_before;
+        if (feed.in_sum && after != TermState::Open) {
+            add_term_weight(feed.lit, -feed.weight);
+            feed.in_sum = false;
+        } else if (!feed.in_sum && was_summed && after == TermState::Open && feed.lit != kNoLit) {
+            add_term_weight(feed.lit, feed.weight);
+            feed.in_sum = true;
+        }
+        // A false term raises slack - open, and undoing it lowers it again,
+        // so a constraint leaves the sum at most once on the way down.
+        const bool summed = con.slack < con.open;
+        if (summed != was_summed) sum_constraint(feed.constraint, summed);
+    }
+}
+
+void State::enable_sum_check() {
+    MSOLVER_CHECK(constraints_.empty());
+    sum_check_ = true;
+    term_weight_.assign(2 * static_cast<std::size_t>(inst_.num_vars), 0);
+}
+
+void State::add_term_weight(Lit l, Weight delta) {
+    const Var y = var_of(l);
+    const Weight before = std::min(term_weight_[2 * y], term_weight_[2 * y + 1]);
+    term_weight_[l] += delta;
+    sum_cancelled_ += std::min(term_weight_[2 * y], term_weight_[2 * y + 1]) - before;
+}
+
+void State::sum_constraint(ConstraintId k, bool add) {
+    const Constraint& con = constraints_[k];
+    sum_slack_ += add ? con.slack : -con.slack;
+    const std::size_t end = k + 1 < constraints_.size() ? constraints_[k + 1].first_feed : feeds_.size();
+    for (std::size_t i = con.first_feed; i < end; ++i) {
+        Feed& feed = feeds_[i];
+        const ClauseId c = feed.clause;
+        if (!add && feed.in_sum) {
+            add_term_weight(feed.lit, -feed.weight);
+            feed.in_sum = false;
+        } else if (add && feed.lit != kNoLit &&
+                   term_state(feed.kind, num_true_[c], num_false_[c], size_[c]) == TermState::Open) {
+            MSOLVER_CHECK(!feed.in_sum);
+            add_term_weight(feed.lit, feed.weight);
+            feed.in_sum = true;
+        }
     }
 }
 
@@ -145,7 +192,8 @@ ConstraintId State::add_constraint(Weight rhs, std::span<const Term> terms) {
     for (const Term& term : terms) {
         MSOLVER_CHECK(term.weight > 0 && term.clause < num_clauses());
         const ClauseId c = term.clause;
-        feeds_.push_back({c, id, term.weight, term.kind, feed_head_[c]});
+        MSOLVER_CHECK(term.lit == kNoLit || var_of(term.lit) < inst_.num_vars);
+        feeds_.push_back({c, id, term.weight, term.kind, feed_head_[c], term.lit, false});
         feed_head_[c] = static_cast<std::uint32_t>(feeds_.size() - 1);
         switch (term_state(term.kind, num_true_[c], num_false_[c], size_[c])) {
             case TermState::True: con.slack -= term.weight; break;
@@ -155,12 +203,14 @@ ConstraintId State::add_constraint(Weight rhs, std::span<const Term> terms) {
     }
     if (con.slack < 0) ++num_violated_;
     constraints_.push_back(con);
+    if (sum_check_ && con.slack < con.open) sum_constraint(id, true);
     return id;
 }
 
 void State::remove_last_constraint() {
     const Constraint& con = constraints_.back();
     if (con.slack < 0) --num_violated_;
+    if (sum_check_ && con.slack < con.open) sum_constraint(static_cast<ConstraintId>(constraints_.size() - 1), false);
     // The constraints form a stack, so its feeds are the most recent ones of
     // their clauses.
     for (std::size_t k = feeds_.size(); k-- > con.first_feed;) {
@@ -248,8 +298,10 @@ bool State::consistent() const {
     }
     if (cancelled != cancelled_) ok = false;
 
-    // The constraints, recomputed from the clause counters.
+    // The constraints and the running sum, recomputed from the clause counters.
     std::uint32_t violated = 0;
+    Weight sum_slack = 0;
+    std::vector<Weight> term_weight(term_weight_.size(), 0);
     for (std::size_t i = 0; i < constraints_.size(); ++i) {
         const Constraint& con = constraints_[i];
         const std::size_t end = i + 1 < constraints_.size() ? constraints_[i + 1].first_feed : feeds_.size();
@@ -266,10 +318,25 @@ bool State::consistent() const {
             }
         }
         if (slack != con.slack || open_weight != con.open) ok = false;
+        const bool summed = sum_check_ && slack < open_weight;
+        if (summed) sum_slack += slack;
+        for (std::size_t k = con.first_feed; k < end; ++k) {
+            const Feed& feed = feeds_[k];
+            const ClauseId c = feed.clause;
+            const bool in_sum = summed && feed.lit != kNoLit &&
+                                term_state(feed.kind, num_true_[c], num_false_[c], size_[c]) == TermState::Open;
+            if (in_sum) term_weight[feed.lit] += feed.weight;
+            if (in_sum != feed.in_sum) ok = false;
+        }
         if (con.level > decision_level() || (i > 0 && constraints_[i - 1].level > con.level)) ok = false;
         if (con.slack < 0) ++violated;
     }
     if (violated != num_violated_) ok = false;
+    Weight sum_cancelled = 0;
+    for (std::size_t y = 0; 2 * y < term_weight.size(); ++y) {
+        sum_cancelled += std::min(term_weight[2 * y], term_weight[2 * y + 1]);
+    }
+    if (sum_slack != sum_slack_ || term_weight != term_weight_ || sum_cancelled != sum_cancelled_) ok = false;
     // Every feed is on its clause's list, newest first.
     std::size_t listed = 0;
     for (ClauseId c = 0; c < num_clauses(); ++c) {

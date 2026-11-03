@@ -49,3 +49,35 @@ Nodes and times cover the solved runs only.
 - Search time falls less than the nodes on the dense families, because a node costs about 60% more with the constraints. On Max-Cut, for example, there are 1.9 times fewer nodes but only 1.2 times less time.
 - With C(v), the Jeroslow–Wang orientation needs fewer nodes than v = 0 on every family.
 - With failed literals, C(v) still cuts the sparse trees 3–10 times and solves all three gnp n=200 d=4 seeds, against one without it. On the dense families (the paper's model, and Max-Cut with d = 10), it removes almost no nodes and costs about 10% time.
+
+## T14: the running sum check (3 November)
+
+Setup:
+- The instances and the setup are the ones of T12.
+- Every run uses `--ls --value=jw --prune`, and "+ sum" adds `--sum-check`.
+- Nodes are summed over seeds 1–3.
+
+| family | units | units + sum | failed | failed + sum |
+|---|---:|---:|---:|---:|
+| gnp n=40 d=4 | 4,769 | 3,857 | 3 | 3 |
+| gnp n=60 d=4 | 88,959 | 79,429 | 519 | 519 |
+| gnp n=50 d=6 | 98,651 | 76,007 | 65 | 65 |
+| gnp n=30 d=10 | 27,839 | 18,255 | 131 | 131 |
+| gnp n=25 d=16 | 25,475 | 14,383 | 147 | 147 |
+| paper unbiased n=40 | 2,246,701 | 1,177,937 | 1,905 | 1,905 |
+| paper biased n=40 | 7,370,641 | 2,504,735 | 1,967 | 1,967 |
+| Max-Cut n=40 d=10 | 8,705,843 | 8,343,851 | 1,881 | 1,881 |
+
+Failed literals on the larger instances of T12:
+
+| family | failed | failed + sum |
+|---|---:|---:|
+| gnp n=150 d=4 | 57,431 | 57,061 |
+| gnp n=200 d=4 | 1,597,951 | 1,597,497 |
+| gnp n=110 d=6 | 33,589 | 33,541 |
+| paper unbiased n=50 | 23,777 | 23,741 |
+| Max-Cut n=70 d=10 | 88,739 | 88,733 |
+
+Summary:
+- With unit cancellation, the sum check removes the most on the dense families: 1.5–2.9 times fewer nodes. The paper's classes gain the most (biased: 2.9 times, with search time down from 3.04 s to 1.18 s), and Max-Cut gains least (1.04 times, slightly slower).
+- With failed literals, it removes under 1% of the nodes on every family, and the times are unchanged within noise.

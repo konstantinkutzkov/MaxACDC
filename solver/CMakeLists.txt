@@ -98,7 +98,7 @@ if(Python3_Interpreter_FOUND)
             $<TARGET_FILE:msolver> ${TEST_DATA}/triangle.mc --format=maxcut)
   add_test(NAME cli_stats_json_prune
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/tests/check_stats_line.py
-            $<TARGET_FILE:msolver> ${TEST_DATA}/triangle.mc --format=maxcut --prune --value=jw)
+            $<TARGET_FILE:msolver> ${TEST_DATA}/triangle.mc --format=maxcut --prune --value=jw --sum-check)
   # The exactness harness on this build's msolver, without saving failures.
   add_test(NAME fuzz
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/fuzz.py
