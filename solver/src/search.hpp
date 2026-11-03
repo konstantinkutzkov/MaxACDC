@@ -8,6 +8,7 @@
 #include "instance.hpp"
 #include "output.hpp"
 #include "state.hpp"
+#include "timer.hpp"
 
 namespace msolver {
 
@@ -26,12 +27,32 @@ struct SearchOptions {
     Weight ub_gate = 0;
 };
 
+// Counters of one search (T10). Every node is either internal (it branches
+// into two children) or terminal (a hard conflict, a prune by the UB, or a
+// leaf that improves the incumbent), so terminal = internal + 1.
+struct SearchStats {
+    std::uint64_t nodes = 0;           // search nodes, the root included
+    std::uint64_t internal = 0;        // nodes that branched
+    std::uint64_t prunes_hard = 0;     // nodes with a falsified hard clause
+    std::uint64_t prunes_ub = 0;       // nodes pruned by the UB before the subset search
+    std::uint64_t prunes_subsets = 0;  // nodes pruned only after the subset search
+    std::uint64_t improvements = 0;    // leaves that improved the incumbent
+    std::uint64_t forced = 0;          // literals forced by hard-clause propagation
+    std::uint64_t subsets = 0;         // inconsistent subsets found for the UB
+    std::uint64_t max_depth = 0;       // the deepest decision level
+    // The closed fraction of the 2^n assignments: a terminal node at depth d
+    // closes 2^-d of them. It reaches 1 when the search ends.
+    double progress = 0.0;
+    // Estimated seconds in the UB computation and in hard-clause propagation.
+    double time_ub = 0.0;
+    double time_propagate = 0.0;
+};
+
 struct SearchResult {
     Status status = Status::Unknown;  // Optimum or Unsatisfiable when the search ends
     Assignment assignment;            // an optimal assignment, for Optimum
     Weight score = 0;                 // its score
-    std::uint64_t nodes = 0;          // search nodes, the root included
-    std::uint64_t subsets = 0;        // inconsistent subsets found for the UB
+    SearchStats stats;
 };
 
 // Exact branch and bound, iterative, with chronological backtracking.
@@ -116,7 +137,11 @@ private:
     std::uint32_t stamp_ = 0;
     std::vector<ClauseId> subset_;
     std::vector<std::pair<Lit, ClauseId>> units_;
-    std::uint64_t subsets_found_ = 0;
+
+    SearchStats stats_;
+    SampledTimer ub_timer_;
+    SampledTimer propagate_timer_;
+    std::vector<double> inverse_powers_;  // 2^-d for every possible depth d
 };
 
 }  // namespace msolver

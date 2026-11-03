@@ -1,6 +1,7 @@
 #include "search.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 #include "check.hpp"
 
@@ -12,7 +13,12 @@ Search::Search(const Instance& instance, const SearchOptions& options)
       state_(instance),
       residual_(instance.weight),
       reason_(instance.num_vars, kNoClause),
-      mark_(instance.num_clauses(), 0) {}
+      mark_(instance.num_clauses(), 0),
+      inverse_powers_(static_cast<std::size_t>(instance.num_vars) + 1) {
+    for (std::size_t d = 0; d < inverse_powers_.size(); ++d) {
+        inverse_powers_[d] = std::ldexp(1.0, -static_cast<int>(std::min<std::size_t>(d, 2000)));
+    }
+}
 
 void Search::set_incumbent(const Assignment& assignment, Weight score) {
     MSOLVER_CHECK(score >= 0);
@@ -27,7 +33,10 @@ bool Search::propagate() {
             if (!inst_.hard[c] || state_.num_true(c) > 0) continue;
             const std::uint32_t open = state_.num_open(c);
             if (open == 0) return false;
-            if (open == 1) state_.assign(state_.open_literal(c));
+            if (open == 1) {
+                state_.assign(state_.open_literal(c));
+                ++stats_.forced;
+            }
         }
     }
     return !state_.hard_violated();
@@ -54,6 +63,7 @@ bool Search::propagate_root() {
 void Search::decide(Lit l) {
     state_.new_decision_level();
     state_.assign(l);
+    const SampledTimer::Scope timing(propagate_timer_);
     propagate();
 }
 
@@ -127,7 +137,7 @@ Weight Search::split_subset() {
     for (ClauseId c : subset_) {
         if (!inst_.hard[c]) reduce(c, m);
     }
-    ++subsets_found_;
+    ++stats_.subsets;
     return m;
 }
 
@@ -252,16 +262,31 @@ SearchResult Search::run(const std::function<void(Weight cost)>& on_improve) {
     Weight lb = initial_score_;  // the incumbent's score; -1 while there is none
     result.assignment = initial_assignment_;
     const Weight total = inst_.total_soft_weight();
-    if (!propagate_root()) {
-        result.status = Status::Unsatisfiable;
-        result.nodes = 1;
-        return result;
-    }
-    for (;;) {
-        ++result.nodes;
+    const bool root_ok = propagate_root();
+    for (bool first = true; root_ok || first; first = false) {
+        ++stats_.nodes;
+        const int depth = state_.decision_level();
+        stats_.max_depth = std::max(stats_.max_depth, static_cast<std::uint64_t>(depth));
         // The current node: prune it, record a leaf, or branch. Without an
         // incumbent (lb < 0) no bound can prune.
-        const bool prune = state_.hard_violated() || (lb >= 0 && node_ub(lb) <= lb);
+        bool prune = true;
+        if (!root_ok || state_.hard_violated()) {
+            ++stats_.prunes_hard;
+        } else if (lb >= 0) {
+            const SampledTimer::Scope timing(ub_timer_);
+            Weight ub = state_.satisfied_weight() + state_.open_weight();
+            if (opt_.ub >= UbMode::Units) ub -= state_.cancelled_weight();
+            if (ub <= lb) {
+                ++stats_.prunes_ub;
+            } else if (opt_.ub >= UbMode::Subsets && (opt_.ub_gate == 0 || ub - lb <= opt_.ub_gate) &&
+                       ub - subset_reduction(ub - lb) <= lb) {
+                ++stats_.prunes_subsets;
+            } else {
+                prune = false;
+            }
+        } else {
+            prune = false;
+        }
         if (!prune) {
             if (state_.trail().size() == state_.num_vars()) {
                 lb = state_.satisfied_weight();
@@ -269,14 +294,19 @@ SearchResult Search::run(const std::function<void(Weight cost)>& on_improve) {
                 for (Var v = 0; v < state_.num_vars(); ++v) {
                     result.assignment[v] = state_.value(v) == Value::True ? 1 : 0;
                 }
+                ++stats_.improvements;
                 if (on_improve) on_improve(total - lb);
             } else {
                 const Var v = pick_var();
                 stack_.push_back({v, false});
+                ++stats_.internal;
                 decide(make_lit(v, true));
                 continue;
             }
         }
+        // A terminal node at depth d closes 2^-d of the assignments.
+        stats_.progress += inverse_powers_[static_cast<std::size_t>(depth)];
+        if (!root_ok) break;
         // Backtrack to the deepest decision whose second value is untried.
         while (!stack_.empty() && stack_.back().second_tried) stack_.pop_back();
         if (stack_.empty()) break;
@@ -287,7 +317,9 @@ SearchResult Search::run(const std::function<void(Weight cost)>& on_improve) {
         decide(make_lit(frame.var, false));
     }
     state_.backtrack(0);
-    result.subsets = subsets_found_;
+    stats_.time_ub = ub_timer_.seconds();
+    stats_.time_propagate = propagate_timer_.seconds();
+    result.stats = stats_;
     if (lb >= 0) {
         result.status = Status::Optimum;
         result.score = lb;

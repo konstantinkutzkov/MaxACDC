@@ -25,6 +25,7 @@ configure_file(src/version.hpp.in ${CMAKE_CURRENT_BINARY_DIR}/generated/version.
 
 add_library(msolver_core STATIC
   src/instance.cpp
+  src/json.cpp
   src/local_search.cpp
   src/options.cpp
   src/output.cpp
@@ -34,8 +35,16 @@ add_library(msolver_core STATIC
   src/state.cpp)
 target_include_directories(msolver_core PUBLIC src ${CMAKE_CURRENT_BINARY_DIR}/generated)
 
+# The git commit, recorded at every build in generated/git_commit.hpp.
+add_custom_target(git_commit
+  COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_CURRENT_SOURCE_DIR}
+          -DOUT=${CMAKE_CURRENT_BINARY_DIR}/generated/git_commit.hpp
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/git_commit.cmake
+  BYPRODUCTS ${CMAKE_CURRENT_BINARY_DIR}/generated/git_commit.hpp)
+
 add_executable(msolver src/main.cpp)
 target_link_libraries(msolver PRIVATE msolver_core)
+add_dependencies(msolver git_commit)
 
 enable_testing()
 set(TEST_DATA ${CMAKE_CURRENT_SOURCE_DIR}/tests/data)
@@ -49,6 +58,7 @@ add_executable(msolver_tests
   tests/test_reader.cpp
   tests/test_search.cpp
   tests/test_state.cpp
+  tests/test_stats.cpp
   tests/test_ub.cpp)
 target_include_directories(msolver_tests PRIVATE tests)
 target_compile_definitions(msolver_tests PRIVATE MSOLVER_TEST_DATA_DIR="${TEST_DATA}")
@@ -77,6 +87,13 @@ find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
   add_test(NAME tools_python
     COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/tools/tests)
+  # The JSON statistics line, as the experiment runner (T16) will read it.
+  add_test(NAME cli_stats_json
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/tests/check_stats_line.py
+            $<TARGET_FILE:msolver> ${TEST_DATA}/example.wcnf --ls --ub=failed)
+  add_test(NAME cli_stats_json_maxcut
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/tests/check_stats_line.py
+            $<TARGET_FILE:msolver> ${TEST_DATA}/triangle.mc --format=maxcut)
   # The exactness harness on this build's msolver, without saving failures.
   add_test(NAME fuzz
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/fuzz.py

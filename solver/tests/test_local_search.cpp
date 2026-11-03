@@ -131,7 +131,7 @@ TEST(local_search_scores_and_search_with_incumbent_agree) {
         CHECK(evaluate(inst, r.assignment).score == best);
         // A higher starting LB only prunes more: the static order keeps the
         // seeded tree inside the plain one.
-        CHECK(r.nodes <= plain.nodes);
+        CHECK(r.stats.nodes <= plain.stats.nodes);
     }
 }
 

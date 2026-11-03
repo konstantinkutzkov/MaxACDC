@@ -102,8 +102,8 @@ TEST(stronger_ub_prunes_more) {
     for (const UbMode mode : kModes) {
         const SearchResult r = Search(inst, SearchOptions{mode, 0}).run();
         CHECK(r.status == Status::Optimum && r.score - inst.cut_offset == 5);
-        if (previous > 0) CHECK(r.nodes <= previous);
-        previous = r.nodes;
+        if (previous > 0) CHECK(r.stats.nodes <= previous);
+        previous = r.stats.nodes;
     }
 }
 

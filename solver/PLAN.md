@@ -47,10 +47,13 @@ Status: open, in progress, or closed. "Discuss" means the design is not settled 
 | T07 | Initial incumbent by local search | closed | T06 | |
 | T08 | UB: unit cancellation and inconsistent subsets | closed | T06 | done |
 | T09 | Branching heuristics | open | T06 | yes |
-| T10 | Statistics and machine-readable output | open | T06 | |
+| T10 | Statistics and machine-readable output | closed | T06 | |
 | T22 | Hardening by the bound | open | T08 | |
+| T23 | Choosing the variables for failed literals | open | T08 | |
+
+Order of work (3 Nov): the basics come first, in this order: T10, T11–T14, then T16–T18. The more advanced tickets come later: T09, T15, T19–T23.
 | T11 | Constraint store with counters | open | T05 | |
-| T12 | C(v) on the nonpreferred branch | open | T11, T09 | yes |
+| T12 | C(v) on the nonpreferred branch | open | T11 | yes |
 | T13 | Constraint propagation | open | T12 | |
 | T14 | Running sum check | open | T12 | |
 | T15 | Partial constraints and orientation modes | open | T13 | yes |
@@ -142,13 +145,23 @@ Status: open, in progress, or closed. "Discuss" means the design is not settled 
 - Measure the time spent in the UB computation and in propagation, because a stronger UB pays only if it saves more time than it costs.
 - Track the progress metric: each closed subtree with k open variables adds 2^k.
 - Print one JSON line per run, with the git commit and the build type.
-- Done when the runner of T16 parses the output.
+- Done when the runner of T16 parses the output. Until T16 exists, `tools/tests/check_stats_line.py` parses the line and checks its fields in ctest.
 
 **T22 Hardening by the bound.**
 - Suppose a soft clause outside the inconsistent subsets found at a node has residual weight at least UB − LB. Falsifying it would bring the UB down to LB, so it must be satisfied below the node. Treat it as hard there and propagate it.
 - This is MaxCDCL's hardening (CP 2021, Section 4.3). Without it, their solver solved 664 instances instead of 734 out of 1000.
 - Behind a switch.
 - Done when T04 passes, with nodes and time compared with T08.
+
+**T23 Choosing the variables for failed literals.**
+- Now `--ub=failed` tests every free variable in index order.
+- Exact filter: test x only if both x and ¬x occur in active clauses that have exactly two open literals and no true literal. Otherwise one of the two values forces nothing and cannot lead to a conflict. So the filter finds the same subsets with fewer tests.
+- Orders, each behind a switch:
+  - most such two-literal occurrences first;
+  - the variables of the subsets found at the parent node first, as MaxCDCL orders its lookahead;
+  - after T13, the variables of tight constraints first.
+- Optionally, a budget of K tested variables per node.
+- Done when T04 passes, the filter leaves every node count unchanged, and the orders are compared by nodes and time on the T17 sets.
 
 ## Milestone 2: pruning constraints
 
@@ -161,7 +174,7 @@ Status: open, in progress, or closed. "Discuss" means the design is not settled 
 
 **T12 C(v) on the nonpreferred branch (discuss first).**
 - Generate C(v) from the residual formula at the node, in the weighted form for any clause length (design notes, Section 1).
-- The preferred value comes from Jeroslow–Wang. The constraint is strict, so ties go to the preferred branch. Switch `--prune`.
+- The preferred value comes from Jeroslow–Wang. T12 implements this value choice itself; the variable order stays the index order until T09. The constraint is strict, so ties go to the preferred branch. Switch `--prune`.
 - The unit counts d₁ come from the unit weights of T08. Unit cancellation leaves C(v) unchanged, because it changes no flip gain.
 - Before coding, settle the weighted k-CNF details.
 - Done when T04 passes with weights and hard clauses, with node counts compared with Milestone 1 on random Max 2-SAT.
@@ -206,6 +219,7 @@ Status: open, in progress, or closed. "Discuss" means the design is not settled 
   - with propagation added;
   - with the sum check added.
 - Measure nodes and time on the T17 sets.
+- Also choose the default UB mode (units, subsets or failed) on these sets. Until then the default stays units.
 - Done when there is a results table and a short note in `notes/results.md`.
 
 **T19 Strength of C(v) on application instances (discuss first; ask before downloading).**

@@ -4,7 +4,9 @@
 #include <vector>
 
 #include "check.hpp"
+#include "git_commit.hpp"
 #include "instance.hpp"
+#include "json.hpp"
 #include "local_search.hpp"
 #include "options.hpp"
 #include "output.hpp"
@@ -14,6 +16,12 @@
 #include "version.hpp"
 
 namespace {
+
+using Clock = std::chrono::steady_clock;
+
+double seconds_since(Clock::time_point start) {
+    return std::chrono::duration<double>(Clock::now() - start).count();
+}
 
 void print_statistics(std::ostream& out, const msolver::Instance& inst) {
     const std::size_t hard = inst.num_hard();
@@ -27,6 +35,21 @@ void print_statistics(std::ostream& out, const msolver::Instance& inst) {
     if (inst.from_maxcut) {
         out << "c Max-Cut input: cut value = score - " << inst.cut_offset << "\n";
     }
+}
+
+const char* status_name(msolver::Status status) {
+    switch (status) {
+        case msolver::Status::Optimum: return "OPTIMUM FOUND";
+        case msolver::Status::Unsatisfiable: return "UNSATISFIABLE";
+        case msolver::Status::Unknown: return "UNKNOWN";
+    }
+    return "UNKNOWN";
+}
+
+std::string build_description() {
+    std::string s = std::string(msolver::kBuildType) + ", commit " + msolver::kGitCommit;
+    if (msolver::kInvariantChecks) s += ", invariant checks on";
+    return s;
 }
 
 }  // namespace
@@ -45,9 +68,7 @@ int main(int argc, char** argv) {
         return 0;
     }
     if (opt.version) {
-        std::cout << "msolver " << msolver::kVersion << " (" << msolver::kBuildType
-                  << (msolver::kInvariantChecks ? ", invariant checks on" : "")
-                  << ")\n";
+        std::cout << "msolver " << msolver::kVersion << " (" << build_description() << ")\n";
         return 0;
     }
     if (opt.input.empty()) {
@@ -61,18 +82,40 @@ int main(int argc, char** argv) {
         return 1;
     }
     const msolver::Instance& inst = read.instance;
-    std::cout << "c msolver " << msolver::kVersion << " (" << msolver::kBuildType << ")\n";
+    std::cout << "c msolver " << msolver::kVersion << " (" << build_description() << ")\n";
     print_statistics(std::cout, inst);
     if (opt.parse_only) return 0;
 
-    using Clock = std::chrono::steady_clock;
+    // The run's statistics, printed at the end as one JSON line.
+    msolver::JsonObject json;
+    std::string options;
+    for (const std::string& arg : args) {
+        if (arg == opt.input) continue;
+        if (!options.empty()) options += " ";
+        options += arg;
+    }
+    json.add_string("solver", "msolver")
+        .add_string("version", msolver::kVersion)
+        .add_string("commit", msolver::kGitCommit)
+        .add_string("build", msolver::kBuildType)
+        .add_string("instance", opt.input)
+        .add_string("options", options)
+        .add_uint("vars", inst.num_vars)
+        .add_uint("clauses", inst.num_clauses())
+        .add_uint("hard", inst.num_hard());
+
     const auto start = Clock::now();
     // The search works on the preprocessed instance, which gives every
     // assignment the same score and cost; the output uses the input instance.
     msolver::Instance work;
     if (opt.preprocess) {
         msolver::PreprocessStats stats;
+        const auto pre_start = Clock::now();
         work = msolver::preprocess(inst, &stats);
+        json.add_real("time_preprocess", seconds_since(pre_start))
+            .add_uint("pre_merged", stats.merged)
+            .add_uint("pre_resolved", stats.resolved)
+            .add_uint("pre_clauses", work.num_clauses());
         std::cout << "c preprocess: " << stats.merged << " soft clauses merged, " << stats.resolved
                   << " resolutions, " << work.num_clauses() << " clauses left\n";
     } else {
@@ -81,33 +124,62 @@ int main(int argc, char** argv) {
     msolver::Search search(work, opt.search);
     msolver::LocalSearchResult ls;
     if (opt.ls) {
+        const auto ls_start = Clock::now();
         ls = msolver::local_search(work, opt.ls_restarts, opt.ls_seed);
-        const std::chrono::duration<double> ls_time = Clock::now() - start;
+        const double ls_time = seconds_since(ls_start);
+        json.add_real("time_ls", ls_time).add_bool("ls_found", ls.found).add_uint("ls_flips", ls.flips);
         if (ls.found) {
+            json.add_int("ls_score", ls.score);
             msolver::write_cost_line(std::cout, inst.total_soft_weight() - ls.score);
             search.set_incumbent(ls.assignment, ls.score);
             std::cout << "c ls score " << ls.score;
         } else {
             std::cout << "c ls found no assignment that satisfies the hard clauses";
         }
-        std::cout << " (" << opt.ls_restarts << " restarts, " << ls.flips << " flips, "
-                  << ls_time.count() << " s)\n";
+        std::cout << " (" << opt.ls_restarts << " restarts, " << ls.flips << " flips, " << ls_time
+                  << " s)\n";
         std::cout.flush();
     }
+    const auto search_start = Clock::now();
     const msolver::SearchResult result = search.run([](msolver::Weight cost) {
         msolver::write_cost_line(std::cout, cost);
         std::cout.flush();
     });
-    const std::chrono::duration<double> elapsed = Clock::now() - start;
-    std::cout << "c nodes " << result.nodes << "\n";
+    const double search_time = seconds_since(search_start);
+    const double elapsed = seconds_since(start);
+    const msolver::SearchStats& st = result.stats;
+
+    std::cout << "c nodes " << st.nodes << "\n";
     if (opt.search.ub >= msolver::UbMode::Subsets) {
-        std::cout << "c inconsistent subsets " << result.subsets << "\n";
+        std::cout << "c inconsistent subsets " << st.subsets << "\n";
     }
-    std::cout << "c time " << elapsed.count() << " s\n";
+    std::cout << "c time " << elapsed << " s\n";
     if (opt.ls && ls.found && result.status == msolver::Status::Optimum) {
         std::cout << "c ls gap " << result.score - ls.score << " (optimum " << result.score
                   << ", local search " << ls.score << ")\n";
     }
+
+    json.add_string("status", status_name(result.status));
+    if (result.status == msolver::Status::Optimum) {
+        json.add_int("score", result.score).add_int("cost", inst.total_soft_weight() - result.score);
+        if (inst.from_maxcut) json.add_int("cut", result.score - inst.cut_offset);
+    }
+    json.add_real("time", elapsed)
+        .add_real("time_search", search_time)
+        .add_real("time_ub", st.time_ub)
+        .add_real("time_propagate", st.time_propagate)
+        .add_uint("nodes", st.nodes)
+        .add_uint("internal", st.internal)
+        .add_uint("prunes_hard", st.prunes_hard)
+        .add_uint("prunes_ub", st.prunes_ub)
+        .add_uint("prunes_subsets", st.prunes_subsets)
+        .add_uint("improvements", st.improvements)
+        .add_uint("forced", st.forced)
+        .add_uint("subsets", st.subsets)
+        .add_uint("max_depth", st.max_depth)
+        .add_real("progress", st.progress);
+    std::cout << "c stats " << json.str() << "\n";
+
     msolver::write_result(std::cout, inst, result.status,
                           result.status == msolver::Status::Optimum ? &result.assignment : nullptr);
     return 0;

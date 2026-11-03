@@ -54,7 +54,7 @@ TEST(search_solves_example) {
     CHECK(r.status == Status::Optimum);
     CHECK(r.score == 6);
     CHECK((r.assignment == Assignment{0, 1, 1, 1}));
-    CHECK(r.nodes >= 1);
+    CHECK(r.stats.nodes >= 1);
 }
 
 TEST(search_detects_unsatisfiable_hard_clauses) {
@@ -101,7 +101,7 @@ TEST(search_prunes_with_the_bound) {
     }
     const SearchResult r = Search(inst).run();
     CHECK(r.score == 10);
-    CHECK(r.nodes < 200);
+    CHECK(r.stats.nodes < 200);
 }
 
 TEST(search_matches_enumeration) {
