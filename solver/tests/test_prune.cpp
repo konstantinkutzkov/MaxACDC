@@ -14,12 +14,13 @@ namespace {
 
 Instance parse(const char* text) { return read_instance(text, InputFormat::Auto).instance; }
 
-SearchOptions options(UbMode ub, ValueOrder value, bool prune, bool sum_check = false) {
+SearchOptions options(UbMode ub, ValueOrder value, bool prune, bool sum_check = false, bool propagate = false) {
     SearchOptions opt;
     opt.ub = ub;
     opt.value = value;
     opt.prune = prune;
     opt.sum_check = sum_check;
+    opt.propagate = propagate;
     return opt;
 }
 
@@ -101,6 +102,7 @@ TEST(prune_is_exact) {
     std::mt19937_64 rng(1212);
     std::uint64_t prunes = 0;
     std::uint64_t sum_prunes = 0;
+    std::uint64_t forced = 0;
     for (int round = 0; round < 300; ++round) {
         const Instance inst = random_instance(rng, round % 3 == 0 ? 4 : 2, round % 2 == 0 ? 3 : 10);
         const Weight best = enumerate_optimum(inst);
@@ -109,10 +111,13 @@ TEST(prune_is_exact) {
             for (const ValueOrder value : {ValueOrder::False, ValueOrder::JeroslowWang}) {
                 for (const Instance* work : {&inst, &pre}) {
                     const bool sum = (round + static_cast<int>(mode)) % 2 == 0;
-                    const SearchResult r = Search(*work, options(mode, value, true, sum)).run();
+                    const bool propagate = (round / 2 + static_cast<int>(mode)) % 2 == 0;
+                    const SearchResult r = Search(*work, options(mode, value, true, sum, propagate)).run();
                     prunes += r.stats.prunes_constraint;
                     sum_prunes += r.stats.prunes_sum;
+                    forced += r.stats.forced_constraint;
                     if (!sum) CHECK(r.stats.prunes_sum == 0);
+                    if (!propagate) CHECK(r.stats.forced_constraint == 0);
                     if (best < 0) {
                         CHECK(r.status == Status::Unsatisfiable);
                         continue;
@@ -125,7 +130,7 @@ TEST(prune_is_exact) {
             }
         }
     }
-    CHECK(prunes > 0 && sum_prunes > 0);
+    CHECK(prunes > 0 && sum_prunes > 0 && forced > 0);
 }
 
 TEST(prune_only_removes_nodes_given_the_optimum) {
@@ -157,13 +162,13 @@ TEST(prune_only_removes_nodes_given_the_optimum) {
 }
 
 TEST(parses_value_and_prune_options) {
-    const auto r = parse_options({"--value=jw", "--prune", "--sum-check", "x.wcnf"});
+    const auto r = parse_options({"--value=jw", "--prune", "--sum-check", "--propagate", "x.wcnf"});
     CHECK(r.error.empty());
     CHECK(r.options.search.value == ValueOrder::JeroslowWang);
-    CHECK(r.options.search.prune && r.options.search.sum_check);
+    CHECK(r.options.search.prune && r.options.search.sum_check && r.options.search.propagate);
     const auto defaults = parse_options({"x"});
     CHECK(defaults.options.search.value == ValueOrder::False && !defaults.options.search.prune);
-    CHECK(!defaults.options.search.sum_check);
+    CHECK(!defaults.options.search.sum_check && !defaults.options.search.propagate);
     CHECK(parse_options({"--value=false"}).options.search.value == ValueOrder::False);
     CHECK(!parse_options({"--value=true"}).error.empty());
 }

@@ -16,6 +16,7 @@ Search::Search(const Instance& instance, const SearchOptions& options)
       mark_(instance.num_clauses(), 0),
       inverse_powers_(static_cast<std::size_t>(instance.num_vars) + 1) {
     if (opt_.sum_check) state_.enable_sum_check();
+    if (opt_.propagate) state_.enable_propagation();
     for (std::size_t d = 0; d < inverse_powers_.size(); ++d) {
         inverse_powers_[d] = std::ldexp(1.0, -static_cast<int>(std::min<std::size_t>(d, 2000)));
     }
@@ -28,17 +29,32 @@ void Search::set_incumbent(const Assignment& assignment, Weight score) {
 }
 
 bool Search::propagate() {
-    while (qhead_ < state_.trail().size()) {
-        const Lit l = state_.trail()[qhead_++];
-        for (ClauseId c : state_.occurrences(negate(l))) {
-            if (!inst_.hard[c] || state_.num_true(c) > 0) continue;
-            const std::uint32_t open = state_.num_open(c);
-            if (open == 0) return false;
-            if (open == 1) {
-                state_.assign(state_.open_literal(c));
-                ++stats_.forced;
+    while (true) {
+        while (qhead_ < state_.trail().size()) {
+            const Lit l = state_.trail()[qhead_++];
+            for (ClauseId c : state_.occurrences(negate(l))) {
+                if (!inst_.hard[c] || state_.num_true(c) > 0) continue;
+                const std::uint32_t open = state_.num_open(c);
+                if (open == 0) return false;
+                if (open == 1) {
+                    state_.assign(state_.open_literal(c));
+                    ++stats_.forced;
+                }
             }
         }
+        if (!opt_.propagate || state_.num_violated() > 0) break;
+        implied_.clear();
+        state_.implied_literals(implied_);
+        bool assigned = false;
+        for (Lit l : implied_) {
+            // A literal that is already false means that a constraint is
+            // violated now, which the node check sees.
+            if (state_.lit_value(l) != Value::Unassigned) continue;
+            state_.assign(l);
+            ++stats_.forced_constraint;
+            assigned = true;
+        }
+        if (!assigned) break;
     }
     return !state_.hard_violated();
 }
@@ -63,11 +79,11 @@ bool Search::propagate_root() {
 
 void Search::decide(Lit l, bool constrain) {
     state_.new_decision_level();
+    state_.assign(l);
     if (constrain) {
         state_.add_constraint(constraint_rhs_, terms_);
         ++stats_.constraints;
     }
-    state_.assign(l);
     const SampledTimer::Scope timing(propagate_timer_);
     propagate();
 }

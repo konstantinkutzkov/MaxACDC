@@ -81,3 +81,40 @@ Failed literals on the larger instances of T12:
 Summary:
 - With unit cancellation, the sum check removes the most on the dense families: 1.5–2.9 times fewer nodes. The paper's classes gain the most (biased: 2.9 times, with search time down from 3.04 s to 1.18 s), and Max-Cut gains least (1.04 times, slightly slower).
 - With failed literals, it removes under 1% of the nodes on every family, and the times are unchanged within noise.
+
+## T13: constraint propagation (3 November)
+
+Setup:
+- The instances and the setup are the ones of T12.
+- Every run uses `--ls --value=jw --prune`. "+ prop" adds `--propagate`, and "+ prop + sum" adds `--sum-check` as well.
+- Nodes and search times are summed over seeds 1–3.
+
+Unit cancellation:
+
+| family | nodes | + prop | + prop + sum | time | + prop time | + prop + sum time |
+|---|---:|---:|---:|---:|---:|---:|
+| gnp n=40 d=4 | 4,769 | 1,535 | 1,535 | 0.00 | 0.00 | 0.00 |
+| gnp n=60 d=4 | 88,959 | 8,617 | 8,617 | 0.01 | 0.00 | 0.00 |
+| gnp n=50 d=6 | 98,651 | 15,669 | 15,543 | 0.01 | 0.00 | 0.00 |
+| gnp n=30 d=10 | 27,839 | 7,503 | 6,805 | 0.00 | 0.00 | 0.00 |
+| gnp n=25 d=16 | 25,475 | 14,195 | 10,129 | 0.01 | 0.01 | 0.01 |
+| paper unbiased n=40 | 2,246,701 | 872,151 | 644,429 | 0.68 | 1.00 | 0.70 |
+| paper biased n=40 | 7,370,641 | 2,394,691 | 1,250,419 | 2.59 | 3.85 | 1.85 |
+| Max-Cut n=40 d=10 | 8,705,843 | 1,906,595 | 1,901,699 | 2.52 | 2.01 | 2.19 |
+
+Failed literals on the larger instances of T12:
+
+| family | nodes | + prop | + prop + sum | time | + prop time | + prop + sum time |
+|---|---:|---:|---:|---:|---:|---:|
+| gnp n=150 d=4 | 57,431 | 12,311 | 12,311 | 1.09 | 0.26 | 0.26 |
+| gnp n=200 d=4 | 1,597,951 | 93,915 | 93,915 | 29.29 | 2.35 | 2.38 |
+| gnp n=110 d=6 | 33,589 | 12,583 | 12,583 | 1.40 | 0.54 | 0.55 |
+| paper unbiased n=50 | 23,777 | 23,739 | 23,703 | 13.01 | 13.17 | 14.70 |
+| Max-Cut n=70 d=10 | 88,739 | 71,675 | 71,675 | 58.75 | 48.05 | 48.87 |
+
+On the small instances, failed literals leave trees of 3 to 1,967 nodes, and propagation changes them by at most 2 times (gnp n=50 d=6: 65 to 37 nodes).
+
+Summary:
+- Propagation is the strongest addition so far on the sparse families. With failed literals it cuts the trees 2.7–17 times and the time 2.6–12 times. Compared with the failed-literal search without C(v) in T12, gnp n=200 d=4 goes from one seed solved in 300 s to all three in 2.4 s.
+- On the paper's classes with unit cancellation, propagation saves nodes (2.6–3.1 times) but makes each node 4–5 times as expensive, so on its own it is slower. With the sum check added, the biased class is 1.4 times faster than with C(v) alone, and the unbiased class takes about the same time. With failed literals, neither changes the paper's class.
+- On Max-Cut, propagation cuts the nodes 4.6 times with unit cancellation and 1.24 times with failed literals.

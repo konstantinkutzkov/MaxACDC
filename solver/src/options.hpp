@@ -20,8 +20,8 @@ struct Options {
     bool ls = false;
     int ls_restarts = 20;
     std::uint64_t ls_seed = 1;
-    // Root preprocessing (T08), and the UB, value order, pruning constraints
-    // and sum check (T08, T12, T14).
+    // Root preprocessing (T08), and the UB, value order, pruning constraints,
+    // their propagation and the sum check (T08, T12, T13, T14).
     bool preprocess = true;
     SearchOptions search;
     std::string input;  // instance file, "-" for standard input; empty if none

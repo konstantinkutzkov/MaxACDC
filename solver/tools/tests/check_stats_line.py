@@ -14,8 +14,8 @@ import sys
 REQUIRED = ["solver", "version", "commit", "build", "instance", "options", "vars", "clauses", "hard",
             "status", "time", "time_search", "time_ub", "time_propagate", "nodes", "internal",
             "prunes_hard", "prunes_constraint", "prunes_sum", "prunes_ub", "prunes_subsets",
-            "improvements", "forced", "subsets", "max_depth", "constraints", "skipped_hard",
-            "skipped_satisfied", "progress"]
+            "improvements", "forced", "forced_constraint", "subsets", "max_depth", "constraints",
+            "skipped_hard", "skipped_satisfied", "progress"]
 
 
 def main() -> int:

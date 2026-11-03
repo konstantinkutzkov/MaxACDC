@@ -52,7 +52,7 @@ Status: open, in progress, or closed. "Discuss" means the design is not settled 
 | T23 | Choosing the variables for failed literals | open | T08 | |
 | T11 | Constraint store with counters | closed | T05 | |
 | T12 | C(v) on the nonpreferred branch | closed | T11 | done |
-| T13 | Constraint propagation | open | T12 | |
+| T13 | Constraint propagation | closed | T12 | |
 | T14 | Running sum check | closed | T12 | |
 | T15 | Partial constraints and orientation modes | open | T13 | yes |
 | T16 | Experiment runner | open | T10 | |
@@ -194,6 +194,12 @@ Order of work (3 Nov): the basics come first, in this order: T10, T11–T14, the
 - Exclude any value that would trigger more weight than the slack allows.
 - Deactivate a constraint once its slack reaches its open weight.
 - Done when T04 passes and the statistics count forced literals and constraint conflicts.
+- As built (switch `--propagate`, used with `--prune`):
+  - Setting a literal x true makes some open terms true at once: the E-terms whose clause contains x, and the D-terms whose clause has ¬x as its last unassigned literal. If their weight exceeds the slack, ¬x is forced. At slack 0 this forces every literal term false, and a D-term acts as a hard clause: its last literal is forced.
+  - A constraint is scanned only after its slack falls or a D-term's clause gets down to one unassigned literal. It must also have a slack below both its open weight and the most weight one literal can make true in it, which is fixed when the constraint is added. So a constraint whose slack reaches its open weight is not scanned again on that path. Its feeds stay in place.
+  - The search alternates hard-clause propagation and constraint propagation until nothing changes. C(v) is now added after the branch literal is set.
+  - The statistics count `forced_constraint`. Conflicts show up as `prunes_constraint`.
+- Closed 3 Nov. The fuzz gate passes with four new configurations (2000 × 21 on Release, 500 × 21 on Debug). Results are in `notes/results.md`.
 
 **T14 Running sum check.**
 - Keep the total slack S and P = Σₓ min(weight of open terms x, weight of open terms ¬x), both in O(1) per event. Prune when S − P < 0. Switch `--sum-check`, used with `--prune`.
@@ -268,6 +274,7 @@ Order of work (3 Nov): the basics come first, in this order: T10, T11–T14, the
 ## Backlog (not ticketed yet; discuss first)
 
 - Choosing the constraints for the sum check: T14 sums every constraint that can still be violated. A subset with more cancellation and less slack may be stronger.
+- Cheaper propagation: T13 rescans a constraint after each event, which makes a node 4–5 times as expensive on the paper's dense classes. Per-literal trigger weights kept up to date would avoid the rescans.
 - Branching by constraint strength: choose the variable whose C(v) would be strongest.
 - Branching inside a constraint: enumerate the allowed patterns when the open terms clearly outnumber the slack.
 - Clause learning in the style of MaxCDCL (soft conflicts), with a global orientation so that it stays sound.

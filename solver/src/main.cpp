@@ -158,6 +158,7 @@ int main(int argc, char** argv) {
                   << " for hard clauses, " << st.skipped_satisfied << " never violated), "
                   << st.prunes_constraint << " prunes";
         if (opt.search.sum_check) std::cout << ", " << st.prunes_sum << " by the sum check";
+        if (opt.search.propagate) std::cout << ", " << st.forced_constraint << " forced literals";
         std::cout << "\n";
     }
     std::cout << "c time " << elapsed << " s\n";
@@ -184,6 +185,7 @@ int main(int argc, char** argv) {
         .add_uint("prunes_subsets", st.prunes_subsets)
         .add_uint("improvements", st.improvements)
         .add_uint("forced", st.forced)
+        .add_uint("forced_constraint", st.forced_constraint)
         .add_uint("subsets", st.subsets)
         .add_uint("max_depth", st.max_depth)
         .add_uint("constraints", st.constraints)

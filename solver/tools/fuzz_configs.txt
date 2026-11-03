@@ -22,3 +22,8 @@
 --prune --value=jw --sum-check
 --prune --sum-check --no-preprocess --ub=trivial
 --prune --value=jw --sum-check --ls --ub=failed
+# T13: constraint propagation.
+--prune --propagate
+--prune --value=jw --propagate
+--prune --propagate --no-preprocess --ub=trivial
+--prune --value=jw --propagate --sum-check --ls --ub=failed

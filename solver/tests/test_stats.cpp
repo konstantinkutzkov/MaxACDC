@@ -38,7 +38,9 @@ TEST(stats_count_a_full_binary_tree) {
             // The default branching, and the pruning constraints with Jeroslow-Wang.
             const bool prune = round % 2 == 1;
             const bool sum = round % 4 == 3;
-            const SearchOptions opt{mode, 0, prune ? ValueOrder::JeroslowWang : ValueOrder::False, prune, sum};
+            const bool propagate = prune && round % 8 < 4;
+            const SearchOptions opt{mode, 0, prune ? ValueOrder::JeroslowWang : ValueOrder::False, prune, sum,
+                                    propagate};
             const SearchStats s = Search(inst, opt).run().stats;
             const std::uint64_t terminal = s.prunes_hard + s.prunes_constraint + s.prunes_sum + s.prunes_ub +
                                            s.prunes_subsets + s.improvements;
@@ -51,6 +53,7 @@ TEST(stats_count_a_full_binary_tree) {
             if (mode < UbMode::Subsets) CHECK(s.subsets == 0 && s.prunes_subsets == 0);
             if (!prune) CHECK(s.constraints == 0 && s.prunes_constraint == 0);
             if (!sum) CHECK(s.prunes_sum == 0);
+            if (!propagate) CHECK(s.forced_constraint == 0);
             CHECK(s.time_ub >= 0.0 && s.time_propagate >= 0.0);
         }
     }

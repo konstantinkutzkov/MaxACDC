@@ -51,7 +51,8 @@ struct Term {
 // assign and undo, in O(1) per term.
 //
 // On request, the state also keeps the running sum check of the constraints
-// (T14, see enable_sum_check).
+// (T14, see enable_sum_check) and finds the literals they imply (T13, see
+// enable_propagation).
 //
 // The state refers to the instance, which must outlive it. Every clause of a
 // normalized instance has distinct variables, so assigning a variable changes
@@ -143,6 +144,23 @@ public:
     Weight sum_cancelled() const { return sum_cancelled_; }
     bool sum_violated() const { return sum_slack_ < sum_cancelled_; }
 
+    // Constraint propagation (T13). Setting an unassigned literal x true makes
+    // some open terms true at once: the TwoTrue terms whose clause has one
+    // true literal and contains x, and the Falsified terms whose clause has -x
+    // as its only unassigned literal. If their weight exceeds the slack, x
+    // must be false. The state queues a constraint when this may have become
+    // possible: when its slack falls, or when a Falsified term's clause gets
+    // down to one unassigned literal. It does so only while the slack is
+    // below the most weight that one literal can make true in the constraint,
+    // fixed when the constraint is added, and below its open weight; a
+    // constraint whose slack covers its open weight is never queued again on
+    // that path. Backtracking empties the queue. Call enable_propagation
+    // before adding constraints.
+    void enable_propagation();
+    // Scans the queued constraints, appends -x to `implied` for every x found
+    // as above, and empties the queue. A violated constraint is not scanned.
+    void implied_literals(std::vector<Lit>& implied);
+
     // Recomputes every counter, weight and constraint, and checks the trail.
     // For tests and Debug checks: it costs O(size of the instance).
     bool consistent() const;
@@ -168,6 +186,13 @@ private:
     // literal terms, or removes it with what it contributes.
     void sum_constraint(ConstraintId k, bool add);
     void add_term_weight(Lit l, Weight delta);
+    // Queues constraint k for propagation if it may imply a literal.
+    void enqueue(ConstraintId k);
+    // Adds weight w to the trigger weight of literal x, in the scratch arrays.
+    void add_trigger(Lit x, Weight w) {
+        if (trigger_weight_[x] == 0) triggers_.push_back(x);
+        trigger_weight_[x] += w;
+    }
 
     // A term of a constraint, in the list of the terms of its clause.
     struct Feed {
@@ -187,6 +212,8 @@ private:
         Weight open;
         std::uint32_t first_feed;  // its feeds are feeds_[first_feed ..] up to the next constraint's
         int level;
+        Weight max_trigger;  // the most weight one literal can make true in it
+        bool queued;         // whether it is in queue_
     };
     static constexpr std::uint32_t kNoFeed = ~std::uint32_t{0};
     // The literal a soft clause is a unit on, or kNoLit.
@@ -238,6 +265,13 @@ private:
     std::vector<Weight> term_weight_;
     Weight sum_slack_ = 0;
     Weight sum_cancelled_ = 0;
+
+    // Constraint propagation: the queue, and scratch arrays for the weight
+    // each literal would make true.
+    bool propagate_ = false;
+    std::vector<ConstraintId> queue_;
+    std::vector<Weight> trigger_weight_;
+    std::vector<Lit> triggers_;
 };
 
 }  // namespace msolver

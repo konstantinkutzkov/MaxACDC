@@ -125,7 +125,15 @@ void State::update_terms(ClauseId c, std::uint32_t true_before, std::uint32_t fa
         Feed& feed = feeds_[k];
         const TermState before = term_state(feed.kind, true_before, false_before, size_[c]);
         const TermState after = term_state(feed.kind, t, f, size_[c]);
-        if (before == after) continue;
+        if (before == after) {
+            // A Falsified term whose clause is down to one unassigned literal
+            // can now be made true by a single literal.
+            if (propagate_ && feed.kind == TermKind::Falsified && after == TermState::Open && t == 0 &&
+                f == false_before + 1 && size_[c] - f == 1) {
+                enqueue(feed.constraint);
+            }
+            continue;
+        }
         MSOLVER_CHECK(before == TermState::Open || after == TermState::Open);
         Constraint& con = constraints_[feed.constraint];
         const bool was_violated = con.slack < 0;
@@ -138,6 +146,7 @@ void State::update_terms(ClauseId c, std::uint32_t true_before, std::uint32_t fa
         const bool violated = con.slack < 0;
         if (violated && !was_violated) ++num_violated_;
         if (!violated && was_violated) --num_violated_;
+        if (propagate_ && after == TermState::True) enqueue(feed.constraint);
         if (!sum_check_) continue;
         if (was_summed) sum_slack_ += con.slack - slack_before;
         if (feed.in_sum && after != TermState::Open) {
@@ -151,6 +160,48 @@ void State::update_terms(ClauseId c, std::uint32_t true_before, std::uint32_t fa
         // so a constraint leaves the sum at most once on the way down.
         const bool summed = con.slack < con.open;
         if (summed != was_summed) sum_constraint(feed.constraint, summed);
+    }
+}
+
+void State::enable_propagation() {
+    MSOLVER_CHECK(constraints_.empty());
+    propagate_ = true;
+    trigger_weight_.assign(2 * static_cast<std::size_t>(inst_.num_vars), 0);
+}
+
+void State::enqueue(ConstraintId k) {
+    Constraint& con = constraints_[k];
+    if (con.queued || con.slack < 0 || con.slack >= con.max_trigger || con.slack >= con.open) return;
+    con.queued = true;
+    queue_.push_back(k);
+}
+
+void State::implied_literals(std::vector<Lit>& implied) {
+    while (!queue_.empty()) {
+        const ConstraintId k = queue_.back();
+        queue_.pop_back();
+        Constraint& con = constraints_[k];
+        con.queued = false;
+        if (con.slack < 0 || con.slack >= con.open) continue;
+        const std::size_t end = k + 1 < constraints_.size() ? constraints_[k + 1].first_feed : feeds_.size();
+        for (std::size_t i = con.first_feed; i < end; ++i) {
+            const Feed& feed = feeds_[i];
+            const ClauseId c = feed.clause;
+            if (term_state(feed.kind, num_true_[c], num_false_[c], size_[c]) != TermState::Open) continue;
+            if (feed.kind == TermKind::TwoTrue) {
+                if (num_true_[c] != 1) continue;
+                for (Lit x : inst_.clause(c)) {
+                    if (lit_value(x) == Value::Unassigned) add_trigger(x, feed.weight);
+                }
+            } else if (num_true_[c] == 0 && num_open(c) == 1) {
+                add_trigger(negate(open_literal(c)), feed.weight);
+            }
+        }
+        for (Lit x : triggers_) {
+            if (trigger_weight_[x] > con.slack) implied.push_back(negate(x));
+            trigger_weight_[x] = 0;
+        }
+        triggers_.clear();
     }
 }
 
@@ -188,7 +239,7 @@ void State::sum_constraint(ConstraintId k, bool add) {
 
 ConstraintId State::add_constraint(Weight rhs, std::span<const Term> terms) {
     const auto id = static_cast<ConstraintId>(constraints_.size());
-    Constraint con{rhs, rhs, 0, static_cast<std::uint32_t>(feeds_.size()), decision_level()};
+    Constraint con{rhs, rhs, 0, static_cast<std::uint32_t>(feeds_.size()), decision_level(), 0, false};
     for (const Term& term : terms) {
         MSOLVER_CHECK(term.weight > 0 && term.clause < num_clauses());
         const ClauseId c = term.clause;
@@ -201,9 +252,29 @@ ConstraintId State::add_constraint(Weight rhs, std::span<const Term> terms) {
             case TermState::False: break;
         }
     }
+    if (propagate_) {
+        // Below this point a term can only be made true by a literal that is
+        // unassigned now: a TwoTrue term by one of its clause's literals, a
+        // Falsified term by the negation of the last one.
+        for (const Term& term : terms) {
+            const ClauseId c = term.clause;
+            if (term_state(term.kind, num_true_[c], num_false_[c], size_[c]) != TermState::Open) continue;
+            for (Lit x : inst_.clause(c)) {
+                if (lit_value(x) == Value::Unassigned) {
+                    add_trigger(term.kind == TermKind::TwoTrue ? x : negate(x), term.weight);
+                }
+            }
+        }
+        for (Lit x : triggers_) {
+            con.max_trigger = std::max(con.max_trigger, trigger_weight_[x]);
+            trigger_weight_[x] = 0;
+        }
+        triggers_.clear();
+    }
     if (con.slack < 0) ++num_violated_;
     constraints_.push_back(con);
     if (sum_check_ && con.slack < con.open) sum_constraint(id, true);
+    if (propagate_) enqueue(id);
     return id;
 }
 
@@ -234,6 +305,12 @@ void State::backtrack(int level) {
         trail_.pop_back();
     }
     trail_lim_.resize(static_cast<std::size_t>(level));
+    // The queued work belonged to the undone assignments; the state at this
+    // level was propagated before the search went deeper.
+    for (ConstraintId k : queue_) {
+        if (k < constraints_.size()) constraints_[k].queued = false;
+    }
+    queue_.clear();
 }
 
 bool State::consistent() const {
@@ -329,6 +406,7 @@ bool State::consistent() const {
             if (in_sum != feed.in_sum) ok = false;
         }
         if (con.level > decision_level() || (i > 0 && constraints_[i - 1].level > con.level)) ok = false;
+        if (con.queued != (std::find(queue_.begin(), queue_.end(), i) != queue_.end())) ok = false;
         if (con.slack < 0) ++violated;
     }
     if (violated != num_violated_) ok = false;

@@ -84,6 +84,8 @@ ParseResult parse_options(const std::vector<std::string>& args) {
             opt.search.prune = true;
         } else if (arg == "--sum-check") {
             opt.search.sum_check = true;
+        } else if (arg == "--propagate") {
+            opt.search.propagate = true;
         } else if (arg.starts_with(format_prefix)) {
             const std::string value = arg.substr(format_prefix.size());
             if (value == "auto") {
@@ -138,7 +140,8 @@ std::string usage_text() {
            "  --prune           add the pruning constraint C(v) on the branch of the\n"
            "                    nonpreferred value\n"
            "  --sum-check       with --prune: also prune when the sum of the constraints\n"
-           "                    cannot be satisfied\n";
+           "                    cannot be satisfied\n"
+           "  --propagate       with --prune: assign the literals the constraints imply\n";
 }
 
 }  // namespace msolver

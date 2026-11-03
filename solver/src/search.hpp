@@ -36,6 +36,8 @@ struct SearchOptions {
     bool prune = false;
     // Also prune when the sum of the constraints cannot be satisfied (T14).
     bool sum_check = false;
+    // Assign the literals that the constraints imply (T13).
+    bool propagate = false;
 };
 
 // Counters of one search (T10). Every node is either internal (it branches
@@ -52,6 +54,7 @@ struct SearchStats {
     std::uint64_t prunes_subsets = 0;     // nodes pruned only after the subset search
     std::uint64_t improvements = 0;       // leaves that improved the incumbent
     std::uint64_t forced = 0;             // literals forced by hard-clause propagation
+    std::uint64_t forced_constraint = 0;  // literals forced by the pruning constraints
     std::uint64_t subsets = 0;            // inconsistent subsets found for the UB
     std::uint64_t max_depth = 0;          // the deepest decision level
     // Pruning constraints added, and the ones not added because the flip
@@ -94,7 +97,10 @@ struct SearchResult {
 // the hard clauses satisfied, which make_constraint checks. With
 // SearchOptions::sum_check, a node is also pruned when the sum of the
 // constraints shows that no completion satisfies all of them
-// (State::sum_violated).
+// (State::sum_violated). With SearchOptions::propagate, the literals that the
+// constraints imply are assigned along with the hard-clause propagation
+// (State::implied_literals). A completion that disagrees with such a literal
+// violates a constraint on its path, so the argument above still applies.
 class Search {
 public:
     explicit Search(const Instance& instance, const SearchOptions& options = {});
@@ -120,14 +126,18 @@ private:
     };
     static constexpr ClauseId kNoClause = ~ClauseId{0};
 
-    // Unit-propagates the hard clauses from trail position qhead_. Returns
-    // false on a falsified hard clause.
+    // Unit-propagates the hard clauses from trail position qhead_ and, with
+    // SearchOptions::propagate, assigns the literals the constraints imply,
+    // until nothing changes. Returns false on a falsified hard clause; a
+    // violated constraint just ends the propagation.
     bool propagate();
     // Sets the variables that occur in no clause, assigns the unit hard
     // clauses, and propagates.
     bool propagate_root();
-    // Opens a decision level, adds the pruning constraint prepared by
-    // make_constraint if constrain is set, assigns l and propagates.
+    // Opens a decision level, assigns l, adds the pruning constraint prepared
+    // by make_constraint if constrain is set, and propagates. The constraint
+    // comes after l, so that the literals that can still trigger its terms
+    // are known when it is added.
     void decide(Lit l, bool constrain = false);
     Var pick_var() const;
     // The literal of v that is tried first.
@@ -198,6 +208,7 @@ private:
     // The pruning constraint prepared by make_constraint.
     std::vector<Term> terms_;
     Weight constraint_rhs_ = 0;
+    std::vector<Lit> implied_;  // scratch for constraint propagation
 
     SearchStats stats_;
     SampledTimer ub_timer_;
