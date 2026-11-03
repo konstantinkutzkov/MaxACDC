@@ -35,7 +35,8 @@ Checks: on each instance, every run that reports an optimum must report the
 same cost, and every run that finishes must agree on whether the hard clauses
 are satisfiable. The optima file, a CSV with the columns instance, field and
 value, gives known values: for example the field "cut" of a Max-Cut instance.
-Its instance paths are relative to the folder of the optima file.
+Its instance paths are relative to the folder of the optima file, and rows
+with an empty value are skipped, so the list of sets data/sets.csv serves.
 The runner prints a summary per set and configuration and exits with 1 if a
 check fails or a run ends with an error.
 
@@ -171,6 +172,8 @@ def read_optima(path: Path) -> dict[str, tuple[str, int]]:
     optima = {}
     with open(path, newline="") as f:
         for record in csv.DictReader(f):
+            if not record.get("value"):
+                continue
             instance = display_path(os.path.normpath(os.path.join(path.parent, record["instance"])))
             optima[instance] = (record["field"], int(record["value"]))
     return optima

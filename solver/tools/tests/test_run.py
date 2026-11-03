@@ -75,7 +75,7 @@ class RunnerTest(unittest.TestCase):
         self.assertIn("costs differ", text)
 
     def test_known_optimum_is_checked(self):
-        (self.dir / "optima.csv").write_text("instance,field,value\nsmall.wcnf,cost,5\n")
+        (self.dir / "optima.csv").write_text("instance,field,value\nsmall.wcnf,cost,5\nfour.wcnf,,\n")
         grid = self.grid('plain = ""\n', extra=f'optima = "{self.dir}/optima.csv"', files="small.wcnf")
         code, _, text = self.run_grid(grid)
         self.assertEqual(code, 1)

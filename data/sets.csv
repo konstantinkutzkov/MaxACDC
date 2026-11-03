@@ -1,0 +1,561 @@
+set,instance,format,sha256,field,value,source
+biqmac-rudy,biqmac/all/mac/rudy/g05_100.0,maxcut,a6081a37a76f02d252c98aec833c622dcbaed67086cea2e4bb224f011f58552b,cut,1430,"biqmaclib.pdf, Table 6"
+biqmac-rudy,biqmac/all/mac/rudy/g05_100.1,maxcut,e6ee06e11a16a9610044535a3b32a0be44a70170547ed3c45b88b487f5fb3d96,cut,1425,"biqmaclib.pdf, Table 6"
+biqmac-rudy,biqmac/all/mac/rudy/g05_100.2,maxcut,a22da6cf97c4c327df1839b7ca3c9455f92ba99a15bedc49d162499cc5fd1ce5,cut,1432,"biqmaclib.pdf, Table 6"
+biqmac-rudy,biqmac/all/mac/rudy/g05_100.3,maxcut,33e53803a7d9a16698f1215cddde0065aeaf94fab29177d9ef4a9b42ceadf4af,cut,1424,"biqmaclib.pdf, Table 6"
+biqmac-rudy,biqmac/all/mac/rudy/g05_100.4,maxcut,cf4e279b55775d6d9ac1a5066971795cbf7dd12a004e1eec52689641036c2e3c,cut,1440,"biqmaclib.pdf, Table 6"
+biqmac-rudy,biqmac/all/mac/rudy/g05_100.5,maxcut,0d4075fe6f3022079c08331f038118d61a57785cef1c5bef86ecaf229da24ed2,cut,1436,"biqmaclib.pdf, Table 6"
+biqmac-rudy,biqmac/all/mac/rudy/g05_100.6,maxcut,ff5a17df239f7ecf942ebab0bb865778f094832b594fd50b9998a68d0312cb3f,cut,1434,"biqmaclib.pdf, Table 6"
+biqmac-rudy,biqmac/all/mac/rudy/g05_100.7,maxcut,42d93a57ee8bd4647ebf67da1601eb5821ed4dfbe2cec98ecb3183859522a4e5,cut,1431,"biqmaclib.pdf, Table 6"
+biqmac-rudy,biqmac/all/mac/rudy/g05_100.8,maxcut,8bf8bd709be9bf97c23a336681fabf6747cc0d6fd2f135adcb44ebc04ea9a912,cut,1432,"biqmaclib.pdf, Table 6"
+biqmac-rudy,biqmac/all/mac/rudy/g05_100.9,maxcut,d04e1e000011f88fd55466b45975ee48602018a9747ebce67cfaa35b2610073f,cut,1430,"biqmaclib.pdf, Table 6"
+biqmac-rudy,biqmac/all/mac/rudy/g05_60.0,maxcut,209cfc55022fc504c38dce41de8f7138e5c8210611f37cd84308c79154e2653c,cut,536,"biqmaclib.pdf, Table 6"
+biqmac-rudy,biqmac/all/mac/rudy/g05_60.1,maxcut,fb6b11be21567ef459719750be9a01ef593921eea86efbcccf1feaf2fd548478,cut,532,"biqmaclib.pdf, Table 6"
+biqmac-rudy,biqmac/all/mac/rudy/g05_60.2,maxcut,10769c6ca6e18fc86f9d6844b3382f52f8aba20fcf224b94084ad3f4e6623c56,cut,529,"biqmaclib.pdf, Table 6"
+biqmac-rudy,biqmac/all/mac/rudy/g05_60.3,maxcut,b04e37c11550c9a8054a603dc22c7da1e91e01f2187b0cbc8f217837b2fddf0e,cut,538,"biqmaclib.pdf, Table 6"
+biqmac-rudy,biqmac/all/mac/rudy/g05_60.4,maxcut,43591fea0228131237c0238b8a2a7565b9bda768f69fbd8df09b2367f38a2e0a,cut,527,"biqmaclib.pdf, Table 6"
+biqmac-rudy,biqmac/all/mac/rudy/g05_60.5,maxcut,55f27d82eeb5558b67f156d4848d9ad3218e83b4d7f5d7020e7113f594e88c7b,cut,533,"biqmaclib.pdf, Table 6"
+biqmac-rudy,biqmac/all/mac/rudy/g05_60.6,maxcut,f3a05732b07c296ec16198814c587a60f909c551e4a3b2070ffb48c7633ffff1,cut,531,"biqmaclib.pdf, Table 6"
+biqmac-rudy,biqmac/all/mac/rudy/g05_60.7,maxcut,d6f34c2fdd1a33146312045365a96408b1a3261cddef8fd5ae19f72b490b8de7,cut,535,"biqmaclib.pdf, Table 6"
+biqmac-rudy,biqmac/all/mac/rudy/g05_60.8,maxcut,070d3966db24188c5d6244800260447f9dda0394478096104be448ca06e1e366,cut,530,"biqmaclib.pdf, Table 6"
+biqmac-rudy,biqmac/all/mac/rudy/g05_60.9,maxcut,c4a1edb1d15ce3042860a090f6ba81700c1f5d7bf41deab0a282614cf6a3b494,cut,533,"biqmaclib.pdf, Table 6"
+biqmac-rudy,biqmac/all/mac/rudy/g05_80.0,maxcut,243246b21af6cc2c8c0414dc561431350e9e2ece34d8e14b969b3fea9a2d1278,cut,929,"biqmaclib.pdf, Table 6"
+biqmac-rudy,biqmac/all/mac/rudy/g05_80.1,maxcut,f2ba190651c8710b8201b3c7e20d6d1e69965e3538d42f8a6ba325fa1176aadd,cut,941,"biqmaclib.pdf, Table 6"
+biqmac-rudy,biqmac/all/mac/rudy/g05_80.2,maxcut,9362b06f8b94fb56184009080f444ac26ceb32ecf1e8366a0d538c1ef59183d3,cut,934,"biqmaclib.pdf, Table 6"
+biqmac-rudy,biqmac/all/mac/rudy/g05_80.3,maxcut,88f578bdf08a389addeb76511a63150d9cabfc0ce934e34b2129724e63a9f7d5,cut,923,"biqmaclib.pdf, Table 6"
+biqmac-rudy,biqmac/all/mac/rudy/g05_80.4,maxcut,7e54f89dc6aba675cbc641a990552205aa10cc71c8be7ee8a7d4f1db5f8b288b,cut,932,"biqmaclib.pdf, Table 6"
+biqmac-rudy,biqmac/all/mac/rudy/g05_80.5,maxcut,77e934301bf3183cd1fed6749d9205eebae944620d92bafa65fcfba11f22bbc4,cut,926,"biqmaclib.pdf, Table 6"
+biqmac-rudy,biqmac/all/mac/rudy/g05_80.6,maxcut,ec504b415bdc1646d4b7eac07c764f40a83cf9577f9c3a8c498d39f49500b444,cut,929,"biqmaclib.pdf, Table 6"
+biqmac-rudy,biqmac/all/mac/rudy/g05_80.7,maxcut,91d9ab16ff076bb1e22ddcd01bc7f91d21ad3b155cf04a2d4825df6ab451cad9,cut,929,"biqmaclib.pdf, Table 6"
+biqmac-rudy,biqmac/all/mac/rudy/g05_80.8,maxcut,f6ee4f782019dd1fb4d75ecd35f315a4c4c8268ac73b7b55bc8fe6735940a478,cut,925,"biqmaclib.pdf, Table 6"
+biqmac-rudy,biqmac/all/mac/rudy/g05_80.9,maxcut,5f255df5d70378ffb203ca4f6c2b7a8a7a260f3498cd3f5b1ee5a63bc4a3d5f8,cut,923,"biqmaclib.pdf, Table 6"
+biqmac-rudy,biqmac/all/mac/rudy/pm1d_100.0,maxcut,b9d2e3a3deb80ffdab17419577fe79f5b6aefb16600cf6d4a9d3db7ed68c6b35,cut,340,"biqmaclib.pdf, Table 7"
+biqmac-rudy,biqmac/all/mac/rudy/pm1d_100.1,maxcut,59dde9afcbeccf21203110f519f31597256f0c06fe69df2b3d7dbd686ec10312,cut,324,"biqmaclib.pdf, Table 7"
+biqmac-rudy,biqmac/all/mac/rudy/pm1d_100.2,maxcut,93d49eface78ae19663fdd491248e41bf1afbe365830c98d5ebf370b1856e9da,cut,389,"biqmaclib.pdf, Table 7"
+biqmac-rudy,biqmac/all/mac/rudy/pm1d_100.3,maxcut,bd61471ad78b432f9c7da504198a82c6ecc574bb5e332285a9c1d17048a27f0a,cut,400,"biqmaclib.pdf, Table 7"
+biqmac-rudy,biqmac/all/mac/rudy/pm1d_100.4,maxcut,e3d6ca414ab31df0929b181f1f9be182d291b47013ff3b4de4bfff47d0385e2f,cut,363,"biqmaclib.pdf, Table 7"
+biqmac-rudy,biqmac/all/mac/rudy/pm1d_100.5,maxcut,ce6d91eebbc53a1fe53bc7a4ac26718f8b2c75601221c4f610b282033ac6a9b7,cut,441,"biqmaclib.pdf, Table 7"
+biqmac-rudy,biqmac/all/mac/rudy/pm1d_100.6,maxcut,fb2dd4296c4c12c3d899f326aa8ff42097dee1a536f7dedfe29a449583e67f34,cut,367,"biqmaclib.pdf, Table 7"
+biqmac-rudy,biqmac/all/mac/rudy/pm1d_100.7,maxcut,97baa1bc717efb236962aa83d974363dc45612748a7c4d699d2f66fc490b2d80,cut,361,"biqmaclib.pdf, Table 7"
+biqmac-rudy,biqmac/all/mac/rudy/pm1d_100.8,maxcut,02ec5dcc5791a2d4186a5163b3a8124add724e16b73258ccdb8006f7b50d06e7,cut,385,"biqmaclib.pdf, Table 7"
+biqmac-rudy,biqmac/all/mac/rudy/pm1d_100.9,maxcut,0ed66b70d7cd49b81dfffee5b863cfbbada210fceb282a82a7109874055c1b83,cut,405,"biqmaclib.pdf, Table 7"
+biqmac-rudy,biqmac/all/mac/rudy/pm1d_80.0,maxcut,f71f8de3461d9f7adcfb2e61c050a6147157b00b3532f75d866d8609a3ebf868,cut,227,"biqmaclib.pdf, Table 7"
+biqmac-rudy,biqmac/all/mac/rudy/pm1d_80.1,maxcut,afb3b700f358d640b230b7a4021c98b35f15b3e123e672c19c2730ffb9f8984b,cut,245,"biqmaclib.pdf, Table 7"
+biqmac-rudy,biqmac/all/mac/rudy/pm1d_80.2,maxcut,a33d08ceea00c5a5f56b5b90748aef3328b4343e089233eb0e2d8b2dd53525a1,cut,284,"biqmaclib.pdf, Table 7"
+biqmac-rudy,biqmac/all/mac/rudy/pm1d_80.3,maxcut,4a66704720e0a48280c9b14fe85166b295bb5190f873e33dd2ba56764d62d651,cut,291,"biqmaclib.pdf, Table 7"
+biqmac-rudy,biqmac/all/mac/rudy/pm1d_80.4,maxcut,9807df676f82bf48a195dc0d04b362e28763284a88999f1403515defffecc911,cut,251,"biqmaclib.pdf, Table 7"
+biqmac-rudy,biqmac/all/mac/rudy/pm1d_80.5,maxcut,94ca5ae14ba1a46a2b259bfdb13aafe81cc08a852b32f342f4d24c18d11cd277,cut,242,"biqmaclib.pdf, Table 7"
+biqmac-rudy,biqmac/all/mac/rudy/pm1d_80.6,maxcut,b88a4cddacd2cb32dc8b9aed99ec08a3494a33d7c7d9535c6c2ce49b549667e7,cut,205,"biqmaclib.pdf, Table 7"
+biqmac-rudy,biqmac/all/mac/rudy/pm1d_80.7,maxcut,d72054994287b97bd1f43e2eb9d95f7e3e58584290820e506af921d7c81945b6,cut,249,"biqmaclib.pdf, Table 7"
+biqmac-rudy,biqmac/all/mac/rudy/pm1d_80.8,maxcut,c1ade763adb0d7d4062783ee1abdae32ec4ec202266f523810364a10a01dd64a,cut,293,"biqmaclib.pdf, Table 7"
+biqmac-rudy,biqmac/all/mac/rudy/pm1d_80.9,maxcut,8ff80c60424fc4c93eb5959a0747168cb0887a391b047844d8c6a98939c4b6dc,cut,258,"biqmaclib.pdf, Table 7"
+biqmac-rudy,biqmac/all/mac/rudy/pm1s_100.0,maxcut,6b2d67cc88ce5e4873df9e2b28a6c75a5bcbbc44884bae7250bb8283def844d6,cut,127,"biqmaclib.pdf, Table 7"
+biqmac-rudy,biqmac/all/mac/rudy/pm1s_100.1,maxcut,91df908765fe74cbac50fb1d0f81739f7f83459da23aa50d1f04d739dfa3822c,cut,126,"biqmaclib.pdf, Table 7"
+biqmac-rudy,biqmac/all/mac/rudy/pm1s_100.2,maxcut,a3ba7f7f7fc003aea1f0a3b683ca01b90e71a5df7ae4bce34a3220cde930b1b5,cut,125,"biqmaclib.pdf, Table 7"
+biqmac-rudy,biqmac/all/mac/rudy/pm1s_100.3,maxcut,28c9cd223138efca21ef58a2956dd9b546186227a09e452ef905ab5a12121a30,cut,111,"biqmaclib.pdf, Table 7"
+biqmac-rudy,biqmac/all/mac/rudy/pm1s_100.4,maxcut,10e5d6aeb685de717cb16c84d0415d1851a023dacfeb8341ce3219d4c37b278d,cut,128,"biqmaclib.pdf, Table 7"
+biqmac-rudy,biqmac/all/mac/rudy/pm1s_100.5,maxcut,c8e0edfbed2b7158bd8091177ded4f119201faa7051e977bd6e85279e4e62182,cut,128,"biqmaclib.pdf, Table 7"
+biqmac-rudy,biqmac/all/mac/rudy/pm1s_100.6,maxcut,ab15e8b11c7054d79ebe5c67a9f16899f36ac37a347956f3843ac2ca91e013dc,cut,122,"biqmaclib.pdf, Table 7"
+biqmac-rudy,biqmac/all/mac/rudy/pm1s_100.7,maxcut,8366b2facf6ff75eb20de8e0107717de3f21359429b10168ff64679f84a332ab,cut,112,"biqmaclib.pdf, Table 7"
+biqmac-rudy,biqmac/all/mac/rudy/pm1s_100.8,maxcut,122332391a390c7d250a97745d769866199b1bc4c314c4c016cfa3c285bb4e3b,cut,120,"biqmaclib.pdf, Table 7"
+biqmac-rudy,biqmac/all/mac/rudy/pm1s_100.9,maxcut,ec29c6b283bf4b60c64f97e51211c141d3fd411f21eb1c6711b2bbf6cd199d5d,cut,127,"biqmaclib.pdf, Table 7"
+biqmac-rudy,biqmac/all/mac/rudy/pm1s_80.0,maxcut,2739ef322129c87b46cb40746602f3e4c8a6093ba502a0e0199b5e6ad1459624,cut,79,"biqmaclib.pdf, Table 7"
+biqmac-rudy,biqmac/all/mac/rudy/pm1s_80.1,maxcut,a01c5eb37a530f805349165d76c021ea999cc9d61bb363d4be6d1159929885c4,cut,85,"biqmaclib.pdf, Table 7"
+biqmac-rudy,biqmac/all/mac/rudy/pm1s_80.2,maxcut,f190092a570808e8042078c1e29b3fe82ffd3901e1b516c6d60892ea816d226a,cut,82,"biqmaclib.pdf, Table 7"
+biqmac-rudy,biqmac/all/mac/rudy/pm1s_80.3,maxcut,e7dee8722e92f0b721da85c2254a25a7a12926ba76f8f90f21f24078fa14398c,cut,81,"biqmaclib.pdf, Table 7"
+biqmac-rudy,biqmac/all/mac/rudy/pm1s_80.4,maxcut,ed3a4b1e6aa2367ee4cc1ba2c50172fb0caebf624f1b4f7f04dc5e5898cf6563,cut,70,"biqmaclib.pdf, Table 7"
+biqmac-rudy,biqmac/all/mac/rudy/pm1s_80.5,maxcut,5a18b82dbbb61f8fd8a0e399dc14644e49b96256d5467d38ccae7b45c154fffd,cut,87,"biqmaclib.pdf, Table 7"
+biqmac-rudy,biqmac/all/mac/rudy/pm1s_80.6,maxcut,deaa299340d8dd2fb5d00adfbdd9f0967652bcec807947bee61d3995acc062e9,cut,73,"biqmaclib.pdf, Table 7"
+biqmac-rudy,biqmac/all/mac/rudy/pm1s_80.7,maxcut,02269997d925c292780c213a6920264bb3f2da589dd353fd9645aeaf99ce3a22,cut,83,"biqmaclib.pdf, Table 7"
+biqmac-rudy,biqmac/all/mac/rudy/pm1s_80.8,maxcut,d32377cd36072fe3c0d27538c8565cf638ed3e124e4c23c6b7aed81166363ed8,cut,81,"biqmaclib.pdf, Table 7"
+biqmac-rudy,biqmac/all/mac/rudy/pm1s_80.9,maxcut,d1c8957b170611abf01504795214f39e644ff8c3d10dc82df81d95f72a9a56c8,cut,70,"biqmaclib.pdf, Table 7"
+biqmac-rudy,biqmac/all/mac/rudy/pw01_100.0,maxcut,836cb9ea6b7e273675c9df967ccc2e07a80b27d4a2b1b28deae0f8934601224e,cut,2019,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/pw01_100.1,maxcut,25727ebfe5630312d8bb7e291934c0595cc44789e3bf1b66d08f67d246f91d46,cut,2060,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/pw01_100.2,maxcut,612a42002e77c143db7a8759c1f5fb25a277653a6b4f799ecbbcc82be9bf7462,cut,2032,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/pw01_100.3,maxcut,bea6fbf7ab4fb75d41380ae88ead0dc1eee2c86697438f5169e7b51d72e7d266,cut,2067,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/pw01_100.4,maxcut,bca836228d0a0306ac1eade49cb0cfb41fc37b25d6a40e4069c95a1a76b3009b,cut,2039,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/pw01_100.5,maxcut,5493094a91f1199e103a212435354810471b291d81339541e1f5146598b64707,cut,2108,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/pw01_100.6,maxcut,7b13df4ec0f7d5553524f44e59510f3da29e3e3221ac390f0cc4a2f136b3bcd7,cut,2032,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/pw01_100.7,maxcut,57ff5bc935b0af7c7a102d1585382b1ccc50e7ee933b1b3b3c0c20e337237e3e,cut,2074,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/pw01_100.8,maxcut,e2c78c16a193e22becc34546c138e10a1ce59e05febcd5482b45de3770860670,cut,2022,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/pw01_100.9,maxcut,686785c83c5f0d2208083f4b2d76bc125172b40ab4353bf94cc6a6f3c2175a82,cut,2005,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/pw05_100.0,maxcut,12ce767e84a775b08d026360ecff7ca79a7e9f1e4543aa7058fc93fa263bb12c,cut,8190,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/pw05_100.1,maxcut,bf023cfe127be3a5956cf2c1ebcbd6879149f33e4cf8b3fdbc8a47c86c738602,cut,8045,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/pw05_100.2,maxcut,ef6a7ce0fa4cfd15afa39f8ed8ca0b9a471d23d2d701e9d8165de4abd3df518d,cut,8039,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/pw05_100.3,maxcut,566e9b816e9dd05d1907b2019848b0c76a7935596568846196c6c124f581fd28,cut,8139,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/pw05_100.4,maxcut,5614b78117e445a970e0f6f76960682de7ac7f80b04a866b230c9b9a4e12573b,cut,8125,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/pw05_100.5,maxcut,25e42856e81e8566da5178647b33d65dec85b49f92c9682b5dfad346608c0f10,cut,8169,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/pw05_100.6,maxcut,75ba2c2c755d3b7fe2cd275dbc24ab017ee67e7af60cde4d4ec78f59b107a911,cut,8217,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/pw05_100.7,maxcut,c4bd4e4d921a2e3c30c4cec1547e3dd6bef4daa3af6571c31c0e07f5a874ac26,cut,8249,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/pw05_100.8,maxcut,d2019e8eb0161efcb2086de3da4295b749a1ad4ce225c7adc2a1b9fc91106de3,cut,8199,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/pw05_100.9,maxcut,b2332f2794c004ac80c3b228c2e661fb985589e867daeb7a21d9dba0b025575a,cut,8099,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/pw09_100.0,maxcut,979725b5cde56c746aa717c7d4976684060ca95fc2c40e1a341e305169cccb2d,cut,13585,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/pw09_100.1,maxcut,158df0d320e314c065d29a6a4a29535d240c67ad6028ff98deb283ce09ff84b4,cut,13417,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/pw09_100.2,maxcut,8210ce12b8ead5a5a70c22c823304aa5246b5151ed472ec97193d6ceea83d5b4,cut,13461,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/pw09_100.3,maxcut,d3a989a4f888bb209f91a8b6f42a18c111ce2c4d1ba0ccd54b7d17b69ed59675,cut,13656,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/pw09_100.4,maxcut,9643b2d0460d1f22950f4e9a7fb5fdf1a30e8f4476c7e1dfc901b2affc2cab0b,cut,13514,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/pw09_100.5,maxcut,30822f7f0410085183a0241c8b1935e56edf5b7d5a6e641d35a9579dde839536,cut,13574,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/pw09_100.6,maxcut,d52479123a84df2331bf5c2f193bfe21d1e93c567c889fe2f0d104d6d3d8aead,cut,13640,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/pw09_100.7,maxcut,0cd2a3b722bb3af3de06924bd1262a672a0e64d9107726d745986999926abed6,cut,13501,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/pw09_100.8,maxcut,dcc3568b4d5ff342d7b6a43e951eb826c8a017a0f44eac80586ae911fbb7b821,cut,13593,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/pw09_100.9,maxcut,297255e26afb9b51470b39d8410a3e490a81650f88eebdbd37a82fd4cda7bcec,cut,13658,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/w01_100.0,maxcut,3800aa7c2e6376f941ea7b74e29b89498563e22e6659090e73ef60ed41415a90,cut,651,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/w01_100.1,maxcut,08e9c35fc96ac9f49093ef42b1b0a47f4edfd9f069ad60a741f5e4fb7fe3965a,cut,719,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/w01_100.2,maxcut,93138e452a6de15ca538d40b194b8ea1e517e87277d9f7721c1422eeb0f2675e,cut,676,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/w01_100.3,maxcut,c9252264ce499ae6b7cb26acf9c525bb673ca596beb330454b05cfb0a762f84c,cut,813,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/w01_100.4,maxcut,a6407bb8b3bbcc7ef8c7d267e5edfef0106f42062706394c2b3202c05b98fc96,cut,668,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/w01_100.5,maxcut,a90c03a6fb7e909ff44b0923b159617db53665d14e5298a73daa43c5cc3d428c,cut,643,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/w01_100.6,maxcut,af7d3492911f3fa46477c9bd020c7846f8e9f776134372ca8b892c7d3fff6cd4,cut,654,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/w01_100.7,maxcut,c1369f2208836f67f4b0774e83018565cda5b938e1d990d8a874c2a9daffae4f,cut,725,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/w01_100.8,maxcut,e5fbfd2a0846fd26243728e61bbd661c50a298488b12051676aa7cf0c97d8ff0,cut,721,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/w01_100.9,maxcut,8bb8c9bc4d96f0ee32ad0d792ee6ff62d9b7e7c521e3c8971cfae2d84f00ce65,cut,729,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/w05_100.0,maxcut,d5df4d176e0583cd002e24064f27cf45d485e81edc01d5042f44781f066a9499,cut,1646,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/w05_100.1,maxcut,c11e8b1a90ca10cf1e1e17129727e1a7a252d72c9d463e7b1f38502e164e743a,cut,1606,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/w05_100.2,maxcut,6a819d4464eb9a0f424196876eac4acc7104cd3ad248d94dbdcc4c5e04129192,cut,1902,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/w05_100.3,maxcut,8071ec83e2cd659e1fc5a58ed4d97c2c41b744d92ea17fad56e467dd1eff41d1,cut,1627,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/w05_100.4,maxcut,f90a1defdbdcc4989552d29d55d6a6ad471a28484b167f3b58c287fe8d043a82,cut,1546,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/w05_100.5,maxcut,cf3f84c476ccd0bb7db241e8edf5170b3b3d2c1c3930a81822bac4dbcdb6307d,cut,1581,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/w05_100.6,maxcut,ddd4cde16316519b95ed674ef5286ac3e48537ec97ab0e6c123c6e74a16b7e64,cut,1479,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/w05_100.7,maxcut,c39400f7b0911f985c1322eee20584a1987d0b2f007a83e7aa85197afbb4b9aa,cut,1987,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/w05_100.8,maxcut,45b08502b9c463faeb3b5f8dea0cbc0ce0ce5c63739180614f52ab781e652fbe,cut,1311,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/w05_100.9,maxcut,9608820c392d10154ae2dae42132573ad4663dffe35e5a2349b1c3ecfed23b7b,cut,1752,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/w09_100.0,maxcut,dc489bdb6ec1f905a7a3210242af71edcc2cf8fc68b6bea05cf6c8457cea713d,cut,2121,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/w09_100.1,maxcut,8e1e05655550f6492c6fef141fff2f13a2b6653a40ce7dba8be7cbe4b33c519b,cut,2096,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/w09_100.2,maxcut,1a2c85dcaad787c43e244108062933d33d3b2dd4daee9db728ee556c3dcf8e82,cut,2738,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/w09_100.3,maxcut,b0190ee5b1a4283e8431a9d4c9130807641b07924c192d2ad01c47fa592b93c7,cut,1990,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/w09_100.4,maxcut,1789a65b2c8b846c10bb85bf4445e255a53e47febd1d1c4a7e6e467248a426e1,cut,2033,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/w09_100.5,maxcut,679e1bef91c9582c68791c55a66de3a06de5fb15dbf923454de405cb0f6e099b,cut,2433,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/w09_100.6,maxcut,291f878a48aa81a9d3a83c8f53ee219ee3cdece9af48e3e94add8ad85d00d530,cut,2220,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/w09_100.7,maxcut,f4c86b711beebad79fdde366ef483bd24827a1ad28a845bab0ec230969a5bada,cut,2252,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/w09_100.8,maxcut,6523d62fde490a253b621e502f3db75024624115f842c7dcdfd139a64765b52b,cut,1843,"biqmaclib.pdf, Table 8"
+biqmac-rudy,biqmac/all/mac/rudy/w09_100.9,maxcut,b98acd2c5d33d2091e1a0ecb2fbdc022e4afbee984d5e4b0f000019992213f93,cut,2043,"biqmaclib.pdf, Table 8"
+biqmac-ising,biqmac/all/mac/ising/ising2.5-100_5555,maxcut,c8fa3ce4df1997b89aad6199525a66e55699c259680483b62cc5fd3cfc1e316e,cut,2460049,"biqmaclib.pdf, Table 9"
+biqmac-ising,biqmac/all/mac/ising/ising2.5-100_6666,maxcut,647447f59b79efecda903732b5d2e9cada03226daf3d08871746787496b3f647,cut,2031217,"biqmaclib.pdf, Table 9"
+biqmac-ising,biqmac/all/mac/ising/ising2.5-100_7777,maxcut,109e1ed2edc71d5f43d623367410d9257a72662d665c7a0c71af4cdd8babaf99,cut,3363230,"biqmaclib.pdf, Table 9"
+biqmac-ising,biqmac/all/mac/ising/ising2.5-150_5555,maxcut,271d53c1b5ac8d890377ecc10799f83452b9422962a118bf1d8b3e04b3205d0f,cut,4363532,"biqmaclib.pdf, Table 9"
+biqmac-ising,biqmac/all/mac/ising/ising2.5-150_6666,maxcut,b86aab7f959c31e40a47f60d156a3e2136879a788de39b9a649c1ada153b0e0c,cut,4057153,"biqmaclib.pdf, Table 9"
+biqmac-ising,biqmac/all/mac/ising/ising2.5-150_7777,maxcut,78d31f2cd2bf689dbc68b784e99d30072111a8df3408bce2376270340b842ccf,cut,4243269,"biqmaclib.pdf, Table 9"
+biqmac-ising,biqmac/all/mac/ising/ising2.5-200_5555,maxcut,ecaf4b5292f1339b8f0e7fb337a3fc89c29b5f214a5490299cf16e51271b9568,cut,6294701,"biqmaclib.pdf, Table 9"
+biqmac-ising,biqmac/all/mac/ising/ising2.5-200_6666,maxcut,fdaa1d10a24b6ade9de590186479f92b64266b8a8c7eed8b31a7b423aced13bb,cut,6795365,"biqmaclib.pdf, Table 9"
+biqmac-ising,biqmac/all/mac/ising/ising2.5-200_7777,maxcut,73848937700f22bb2416f70b09c85c23723049bffcd8a140f7af20d85563d329,cut,5568272,"biqmaclib.pdf, Table 9"
+biqmac-ising,biqmac/all/mac/ising/ising2.5-250_5555,maxcut,441f3ffc0c9567e9c9fa67b6636e02442b528692ea4a11de850784b06078720f,cut,7919449,"biqmaclib.pdf, Table 9"
+biqmac-ising,biqmac/all/mac/ising/ising2.5-250_6666,maxcut,edfaa9c61f5bbc9f78ce1274a931fd09a7e8f1112a94f7b9405460dedc68c19f,cut,6925717,"biqmaclib.pdf, Table 9"
+biqmac-ising,biqmac/all/mac/ising/ising2.5-250_7777,maxcut,a894c30697659ebf9616a31433f6f890c5df5b42c036671003bd6e7d0c13805c,cut,6596797,"biqmaclib.pdf, Table 9"
+biqmac-ising,biqmac/all/mac/ising/ising2.5-300_5555,maxcut,41a0f2a90adc4b9e1984d75a0045bb28714c00d1ecd7e770beb46477390788fd,cut,8579363,"biqmaclib.pdf, Table 9"
+biqmac-ising,biqmac/all/mac/ising/ising2.5-300_6666,maxcut,cfd7c26fd32b308a9b3d5a3b8068b709ffae1f6256874020525f963d65528a9e,cut,9102033,"biqmaclib.pdf, Table 9"
+biqmac-ising,biqmac/all/mac/ising/ising2.5-300_7777,maxcut,dab91f3457159c547de062e57138b0cf785c5110ad4f4e433bec20e566eaca68,cut,8323804,"biqmaclib.pdf, Table 9"
+biqmac-ising,biqmac/all/mac/ising/ising3.0-100_5555,maxcut,9584d9a02421caa44286944eb8e03aeff40b35ea8d3ad7b0484f17da8a9cfb37,cut,2448189,"biqmaclib.pdf, Table 9"
+biqmac-ising,biqmac/all/mac/ising/ising3.0-100_6666,maxcut,d4fa356da87acba7d1a237aa5a60ea7abae29ae3e26ce7a40c40df3ed809829e,cut,1984099,"biqmaclib.pdf, Table 9"
+biqmac-ising,biqmac/all/mac/ising/ising3.0-100_7777,maxcut,6e754e909f469b623107d59e108b5affa57b3733bb8b1ee6a8c4ef1e3004d982,cut,3335814,"biqmaclib.pdf, Table 9"
+biqmac-ising,biqmac/all/mac/ising/ising3.0-150_5555,maxcut,e237148b7585d26b0923b8a3a11d506b68e2b8bfd55691450b59339a30d8e610,cut,4279261,"biqmaclib.pdf, Table 9"
+biqmac-ising,biqmac/all/mac/ising/ising3.0-150_6666,maxcut,e2d9b726cd1713732d7f4ba1d54a177e3abe13dc210ddf9e6709562a6b18efde,cut,3949317,"biqmaclib.pdf, Table 9"
+biqmac-ising,biqmac/all/mac/ising/ising3.0-150_7777,maxcut,f6707cb9b22090faf10a061e68e779d9d49cb24d9f3097420f97bf1124e64f6a,cut,4211158,"biqmaclib.pdf, Table 9"
+biqmac-ising,biqmac/all/mac/ising/ising3.0-200_5555,maxcut,6d00a513802bbf99b3bc2d5b85742f457d4ca9b9fe4032009f5d6c11838fd3d2,cut,6215531,"biqmaclib.pdf, Table 9"
+biqmac-ising,biqmac/all/mac/ising/ising3.0-200_6666,maxcut,61da34abc092316d9f628379f10e50e258834f4556f77c0aaca7e516b83fa848,cut,6756263,"biqmaclib.pdf, Table 9"
+biqmac-ising,biqmac/all/mac/ising/ising3.0-200_7777,maxcut,5bdd7f9b4d8653f8a472a96e1f770c0cce7b25224d4da52efb5ad79bd936d4b6,cut,5560824,"biqmaclib.pdf, Table 9"
+biqmac-ising,biqmac/all/mac/ising/ising3.0-250_5555,maxcut,ca7f35e33a3a8f5040112109977762de988605769a635bfd5e08a9120e431e7c,cut,7823791,"biqmaclib.pdf, Table 9"
+biqmac-ising,biqmac/all/mac/ising/ising3.0-250_6666,maxcut,be9008161d1e9a97eff2c1b74f50958d48ae2e76ffe997cc31ddf8662e6d9820,cut,6903351,"biqmaclib.pdf, Table 9"
+biqmac-ising,biqmac/all/mac/ising/ising3.0-250_7777,maxcut,34a7ca18876cfd93264f0d8b0504e84febe6341a83d57aa262869694314be9be,cut,6418276,"biqmaclib.pdf, Table 9"
+biqmac-ising,biqmac/all/mac/ising/ising3.0-300_5555,maxcut,1d1dd0e082545119de8988a5eacfb31fab4da3a31b199d6db5a06e3799089907,cut,8493173,"biqmaclib.pdf, Table 9"
+biqmac-ising,biqmac/all/mac/ising/ising3.0-300_6666,maxcut,dce06c2f8b3cd5c29940880573eb19415bf9e256c0aaec7ad290b1abf8071bc0,cut,8915110,"biqmaclib.pdf, Table 9"
+biqmac-ising,biqmac/all/mac/ising/ising3.0-300_7777,maxcut,fe69f2d9557fbcb5185b423e2a5677ed379b2bc72954adc80e21d5df350e38b4,cut,8242904,"biqmaclib.pdf, Table 9"
+biqmac-ising,biqmac/all/mac/ising/t2g10_5555,maxcut,c742b78ebdebb47ad7146bffd657d42fab814a7fa82c4a17942b37f2f7fa96cb,cut,6049461,"biqmaclib.pdf, Table 10"
+biqmac-ising,biqmac/all/mac/ising/t2g10_6666,maxcut,8e9f42291665df989bd5422343b3b4ddf845b5cad33e98c2d9250dc7aee8a4cc,cut,5757868,"biqmaclib.pdf, Table 10"
+biqmac-ising,biqmac/all/mac/ising/t2g10_7777,maxcut,8f7dc4e791eb4893f7b7114b6ac51d29f37f652645ba58a22e3cd29b709fd4ef,cut,6509837,"biqmaclib.pdf, Table 10"
+biqmac-ising,biqmac/all/mac/ising/t2g15_5555,maxcut,c46729f8f846c28dd0d745c793ce35831c1a9772eee0d34495e596774dcbf4fe,cut,15051133,"biqmaclib.pdf, Table 10"
+biqmac-ising,biqmac/all/mac/ising/t2g15_6666,maxcut,b10c353cffd9a3ce06b04c4c34a1a111ee5b84f8610598fe13b874674c87e502,cut,15763716,"biqmaclib.pdf, Table 10"
+biqmac-ising,biqmac/all/mac/ising/t2g15_7777,maxcut,bd02ab06e84d06c8bf822c6d2d42635349ada4618c16c68cb20a5a0de2890dce,cut,15269399,"biqmaclib.pdf, Table 10"
+biqmac-ising,biqmac/all/mac/ising/t2g20_5555,maxcut,27168d7e77bec4737085070b3636d04bbede063a3b06806732e7439789a1c5f7,cut,24838942,"biqmaclib.pdf, Table 10"
+biqmac-ising,biqmac/all/mac/ising/t2g20_6666,maxcut,44677f9c9b2472afda24aa1331f2954ecaf2413956259874e2ebef44edb720f4,cut,29290570,"biqmaclib.pdf, Table 10"
+biqmac-ising,biqmac/all/mac/ising/t2g20_7777,maxcut,3c960768b30e06d07fb38f92801c504aa6226bf523a1a339d4d15414e2b6cb64,cut,28349398,"biqmaclib.pdf, Table 10"
+biqmac-ising,biqmac/all/mac/ising/t3g5_5555,maxcut,51b11db80419fb1fabd32b07d9f9e6107b93fe7cb349c491070ad894c3ca3756,cut,10933215,"biqmaclib.pdf, Table 10"
+biqmac-ising,biqmac/all/mac/ising/t3g5_6666,maxcut,62a6b3b87f4c910f95186b6ab8b084c6002cff383a9bda29a9c09f81ae890cf1,cut,11582216,"biqmaclib.pdf, Table 10"
+biqmac-ising,biqmac/all/mac/ising/t3g5_7777,maxcut,a9a099d191e8f60c7578cdc3f0987817cc857c66d10143a8b6d2c0665a940765,cut,11552046,"biqmaclib.pdf, Table 10"
+biqmac-ising,biqmac/all/mac/ising/t3g6_5555,maxcut,9ed9c6c7922257c600d618058faff6fb7d0f2bf82705ead6a55189997ae7ad91,cut,17434469,"biqmaclib.pdf, Table 10"
+biqmac-ising,biqmac/all/mac/ising/t3g6_6666,maxcut,f994a6b00f487ee3d8e7f6232f1a451d6c8da186a4dd0eebe2a816fa37e1c6c2,cut,20217380,"biqmaclib.pdf, Table 10"
+biqmac-ising,biqmac/all/mac/ising/t3g6_7777,maxcut,924d052804376f7c6c1a5dfe996d9ec3e3486ac265f7fa00d3133c42f795d1b8,cut,19475011,"biqmaclib.pdf, Table 10"
+biqmac-ising,biqmac/all/mac/ising/t3g7_5555,maxcut,9d3c00427b233f72a5cad5a0c074bdbfb188ff7e4bec987de97a4dcf31e453de,cut,28302918,"biqmaclib.pdf, Table 10"
+biqmac-ising,biqmac/all/mac/ising/t3g7_6666,maxcut,0494e3e918631fb61d301931b6bfedae6689436710a5f406a71cf0b857371767,cut,33611981,"biqmaclib.pdf, Table 10"
+biqmac-ising,biqmac/all/mac/ising/t3g7_7777,maxcut,e581c50949ad516b6f5a971af2cae6c20de931b68d01371700b32ec9611c10c0,cut,29118445,"biqmaclib.pdf, Table 10"
+borchers-2sat,borchers/100varprobs/2satprobs/p2200.cnf,cnf,8a5a717a1d0a090fb2b7c2390b65e33b0e5573b966265016bc5a879c0fe7b522,,,
+borchers-2sat,borchers/100varprobs/2satprobs/p2300.cnf,cnf,c378cae742b3a6e8d0f2b99352e98b36e6a04fd0eaed3942c6c57bd5d86db671,,,
+borchers-2sat,borchers/100varprobs/2satprobs/p2400.cnf,cnf,2f273b17365a6651dd279bb0c3b3a96f9417543decef5ef25a39cae293f95cba,,,
+borchers-2sat,borchers/100varprobs/2satprobs/p2500.cnf,cnf,08f2b2798d05edb1651d4f3b083a63d4efca4ed843d009b788874d63ce0aa30a,,,
+borchers-2sat,borchers/100varprobs/2satprobs/p2600.cnf,cnf,280daf8785d979731e508726ce1a653b781608495a8bf2e1e529e39378a33004,,,
+borchers-2sat,borchers/150varprobs/2satprobs/p2300.cnf,cnf,331d5c69b41317a8393367b0f0e66cfc2220f796a03d8ef77f44ed6ccfa1e04d,,,
+borchers-2sat,borchers/150varprobs/2satprobs/p2450.cnf,cnf,120f70007414d17468ecfc8a83899d9a766bd475dd96028e58e2de40aeb8e97f,,,
+borchers-2sat,borchers/150varprobs/2satprobs/p2600.cnf,cnf,77d0d6688c4965ed388c2cf4ee8c7b4aabfc673124ded28477a75a95cd59eb7e,,,
+borchers-2sat,borchers/50varprobs/2satprobs/p100.cnf,cnf,e5934b2850468926635c4a904b8ecd3c0ab6ea9a796b0bc8407421d719435d76,,,
+borchers-2sat,borchers/50varprobs/2satprobs/p150.cnf,cnf,60b2554714991a3305d9aa7f0f6de2580cf4a5e04bec7161eda550a54b7f059c,,,
+borchers-2sat,borchers/50varprobs/2satprobs/p200.cnf,cnf,a5ec5e62cc581c6260cb53dc491a96da8fbf90b6b4da1bd6c02733f8990fad61,,,
+borchers-2sat,borchers/50varprobs/2satprobs/p250.cnf,cnf,7751cafead5e0e68a6bcd44898c4af9ac81de814bf3bee425c9b316dba4cae6c,,,
+borchers-2sat,borchers/50varprobs/2satprobs/p300.cnf,cnf,1ccae3c21933025473f1d404c50af508c0e89ca3a4ee0927daebb7585d1db473,,,
+borchers-2sat,borchers/50varprobs/2satprobs/p350.cnf,cnf,9c41a5a975574293e8f34e463771e1985a6eab98de3daf2deb3da9c947607f77,,,
+borchers-2sat,borchers/50varprobs/2satprobs/p400.cnf,cnf,044992718f1d3d5eb2fbefc10950649a1b3f1fdc3b39bf35b7a612226be73224,,,
+borchers-2sat,borchers/50varprobs/2satprobs/p450.cnf,cnf,43ed5f9c3986b4221415278afd0065a127d0d35d0629882fb39f4667e4cfb787,,,
+borchers-2sat,borchers/50varprobs/2satprobs/p500.cnf,cnf,59b660990ab6e0e27f2a93323a87ae5f65b4ca1ffc9b6a8bc987e6ec384ffe7c,,,
+borchers-3sat,borchers/100varprobs/3satprobs/p3500.cnf,cnf,b72f88cd9c489db97cbfa244b35cf79969d13e0469085895b62c1c9914123ce2,,,
+borchers-3sat,borchers/100varprobs/3satprobs/p3550.cnf,cnf,b7ffa378d88de38e634cdcb66fd0f55ebf8fd737af1ec5a63f1d675e77cad589,,,
+borchers-3sat,borchers/100varprobs/3satprobs/p3600.cnf,cnf,8d81a25ce3221c15141cbdc1a29a943b32af78f78dc17244d8a1d77ff18cdacf,,,
+borchers-3sat,borchers/150varprobs/3satprobs/p3675.cnf,cnf,1d9261356bcf4107aeea10b34fd8471c94a46218d444b777801150412fec4d6e,,,
+borchers-3sat,borchers/150varprobs/3satprobs/p3750.cnf,cnf,65ce54061275c131b6e5177333269c965b55da69273358d54cde1f3a5f47ce5c,,,
+borchers-3sat,borchers/50varprobs/3satprobs/p3250.cnf,cnf,be33f816514eae5f5d5ea94b79579041e51990989669e3d1aab1e0d26d5f2b8c,,,
+borchers-3sat,borchers/50varprobs/3satprobs/p3300.cnf,cnf,0ae9b5c44d866064d8850a8a01b09fd82cfedd82fd5b253158f85a7861332013,,,
+borchers-3sat,borchers/50varprobs/3satprobs/p3350.cnf,cnf,2f778acf4b6c029a27d4389ae6f2904c789d3e270c9ab3e4303bdbf50d86287d,,,
+borchers-3sat,borchers/50varprobs/3satprobs/p3400.cnf,cnf,8b7ee86fdf1886a09aabc20f6afb2a7cb082481593a3d1d2955e6bfa99e1b9a0,,,
+borchers-3sat,borchers/50varprobs/3satprobs/p3450.cnf,cnf,506c3e9a6a4c0a7fa64088035e7fb3df4565387f8122ee0944dba056b9a684fe,,,
+borchers-3sat,borchers/50varprobs/3satprobs/p3500.cnf,cnf,1f3dd6ac6d55e00b92f4d36f5df217b867d12b83a0954199ca466d8eb0e6a398,,,
+borchers-w2sat,borchers/wcnf/100varprobs/w2satprobs/wp2200.wcnf,wcnf,076258fa4a84dcaf64b979cf849d4408eb84e5e03220a66aea5e15a06450d785,,,
+borchers-w2sat,borchers/wcnf/100varprobs/w2satprobs/wp2300.wcnf,wcnf,9c2f6c44b4afb63d21d6747803480ec5393a7db8fb4db9e0b1c0a75866eec932,,,
+borchers-w2sat,borchers/wcnf/100varprobs/w2satprobs/wp2400.wcnf,wcnf,ce5ebcd6dbc7670b51babe806ea4ceff12e01865b45b514793e10dd11c30e849,,,
+borchers-w2sat,borchers/wcnf/100varprobs/w2satprobs/wp2500.wcnf,wcnf,8a49c363bbfecc1d0c6c0dbcdf7da7db0a8fb58daa9d6a91774dee733ff2760a,,,
+borchers-w2sat,borchers/wcnf/100varprobs/w2satprobs/wp2600.wcnf,wcnf,710649ec799ecafe4b5a368deba6a7a0e317d6289beb81317bae95c94a81ac39,,,
+borchers-w2sat,borchers/wcnf/150varprobs/w2satprobs/wp2300.wcnf,wcnf,9ee79a9e4818d4efc315acfd0db6d31ca45dc5ce0632de52c72a270da7506531,,,
+borchers-w2sat,borchers/wcnf/150varprobs/w2satprobs/wp2450.wcnf,wcnf,8626dcd224f26ec518a0717219b2f336fbf8a1fcdf43d2d579f048692ce15e5e,,,
+borchers-w2sat,borchers/wcnf/150varprobs/w2satprobs/wp2600.wcnf,wcnf,bfc5a7087d90772bbdae5ed9cb03928bfc49f01f35341c348405763afabc4bde,,,
+borchers-w2sat,borchers/wcnf/50varprobs/w2satprobs/wp2100.wcnf,wcnf,8254095764adf00336364e7bbcf8dab008354bc9ca728b39dd77d0367a98dd49,,,
+borchers-w2sat,borchers/wcnf/50varprobs/w2satprobs/wp2150.wcnf,wcnf,78b20292e53471ca19764aa2d17e099c9e6db84935db23dfad043c3c693e40ab,,,
+borchers-w2sat,borchers/wcnf/50varprobs/w2satprobs/wp2200.wcnf,wcnf,6bdc3f29c82b4bbc2b27f6831d8ca52d25248e3e0ffbc7ebabe710172c40424f,,,
+borchers-w2sat,borchers/wcnf/50varprobs/w2satprobs/wp2250.wcnf,wcnf,220b8bf2d0b73c6f8975d38ef16dda6e836b554734c9af282b48572b0603af72,,,
+borchers-w2sat,borchers/wcnf/50varprobs/w2satprobs/wp2300.wcnf,wcnf,b0c216654f622d3e412b86c65d3170e028056d8f33c6c85f9adc34e43b1c045b,,,
+borchers-w2sat,borchers/wcnf/50varprobs/w2satprobs/wp2350.wcnf,wcnf,86516a70f7d921355a6326c2e80851b705e9ca9e7a9b75189fefd08aeba67ff7,,,
+borchers-w2sat,borchers/wcnf/50varprobs/w2satprobs/wp2400.wcnf,wcnf,514cda6e22c4c15beffd63fe5b4b5af1c055a66d2ded72d8567d87466cd7de6b,,,
+borchers-w2sat,borchers/wcnf/50varprobs/w2satprobs/wp2450.wcnf,wcnf,a6d8143b5009e487dcab095e08d95b0d63f4802e9c40b414497610739fbae0af,,,
+borchers-w2sat,borchers/wcnf/50varprobs/w2satprobs/wp2500.wcnf,wcnf,5f1f0636826e93c0db7026533cfb414808cbf8c288e6af001addb3d6fad0ccbd,,,
+borchers-w3sat,borchers/wcnf/100varprobs/w3satprobs/wp3500.wcnf,wcnf,79479a130dcb17d298bc16ecc9557077d7d6f820bfb332150543ca4e81b3727d,,,
+borchers-w3sat,borchers/wcnf/100varprobs/w3satprobs/wp3600.wcnf,wcnf,0e4845f5ffee9ffffc09f888f729040d2f30bbd300c36c878427db3a798b2a24,,,
+borchers-w3sat,borchers/wcnf/150varprobs/w3satprobs/wp3675.wcnf,wcnf,e90ab0197a9efdfea4ca21804b3d361d9abac5c13e33425854d63ad94c77ea19,,,
+borchers-w3sat,borchers/wcnf/150varprobs/w3satprobs/wp3750.wcnf,wcnf,65ec2e203e7e71add3567f645bcf024c43cd8323b6956917a55738dd14fe181a,,,
+borchers-w3sat,borchers/wcnf/50varprobs/w3satprobs/wp3250.wcnf,wcnf,756bacfaed008d20556e65f7a86929858b434fec2fd4dcae5baf0f9592335ec6,,,
+borchers-w3sat,borchers/wcnf/50varprobs/w3satprobs/wp3300.wcnf,wcnf,f0de026dd2764d4e5cbce3147f704572adcda89521e5039ad5071e5f4cf6bffe,,,
+borchers-w3sat,borchers/wcnf/50varprobs/w3satprobs/wp3350.wcnf,wcnf,6be85c0cc02d687cfa0f4107cb2c00164db3016b9bfd963442b6842577ff7e3d,,,
+borchers-w3sat,borchers/wcnf/50varprobs/w3satprobs/wp3400.wcnf,wcnf,42d4df4566f1c223b8a8afcf24d7a10b61f1b8a75ad691d5fc66b382da2a7d91,,,
+borchers-w3sat,borchers/wcnf/50varprobs/w3satprobs/wp3450.wcnf,wcnf,460456880a0cd82294adf89db466233b5417333dfa0e626d933187c874723c94,,,
+borchers-w3sat,borchers/wcnf/50varprobs/w3satprobs/wp3500.wcnf,wcnf,2f297608657b8b0a4323a821af16a2a9fdff6a9fa3f8e8b0ab44ef4d49ec308c,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-1.wcnf,wcnf,e11f683561c044793888f358a04924b9e24c2fc3d0e489a5f8427656fb955d8d,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-10.wcnf,wcnf,5ba034b7c3d634bea560b060b1a322bd882aec234ced58a1d81d916c93f2bf22,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-11.wcnf,wcnf,5be3981af67e17d60173e5c0d935ac3e866db3f35057ac9e663dbbcd2fa34e1f,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-12.wcnf,wcnf,51ae41694476f4762f39d4928831007d7ee19e80ee05857f9ccf99f18682d5c7,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-13.wcnf,wcnf,4036be3e8606fd4696ea122ab30db30d00582a09de67ebfdf97c708136967238,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-14.wcnf,wcnf,b09bc9b010431154ddd35329b64e42b284044bd934ebbca08e83e9f4e9a10954,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-15.wcnf,wcnf,e6690aa815a51931ca72f1d3e2422d1077f0abb638b5a9dee7b97ec96973b0d9,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-16.wcnf,wcnf,7a29551ff730bd042f20c4c763aa8cda1ec0768e00ddaffedeb587c899fa27b1,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-17.wcnf,wcnf,2993cc123d51d781298d1d62de5c333d48a4b63121587b2c9de293a69fe67d62,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-18.wcnf,wcnf,c1616f4c2c7d0248da4830b0e51cdf4b1c90f522d8501c5d9edf18367d07c06a,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-19.wcnf,wcnf,9eadd6b14b3e7900f067891fab287852c84f083704961376852b827cae3aaa25,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-2.wcnf,wcnf,5b1dd28d12df47635a5baf1e19d670bf19c4adc487e1ae3a31803c3b992e9027,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-20.wcnf,wcnf,596c82d0b9d0186ff519b842bddc29c9258b7229512dbc9d553fbb4997e20390,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-21.wcnf,wcnf,cd3b4012dafa4c9e8719c94a2a10ec77b0f8408233dddb8b8aeb2c6dcd8cd9db,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-22.wcnf,wcnf,cb2ee9c95cafe9e47930038624c4d6e384424f3a78dba006daebee780a1320d5,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-23.wcnf,wcnf,112007a60869a9050f4121ffdf9794371dad04b2be79e2125cee54b405b39cf1,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-24.wcnf,wcnf,83f10ab72cdf8e0b4227e9a93d9cc2351d22e77fd03359909690bf00d3d1294e,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-25.wcnf,wcnf,78eaf1301d34152b41e3997d4a01a603c59c988ef451fd89c6b05c6c77e87839,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-26.wcnf,wcnf,7881daff0aba20a30249384aaffc886c348a15a00ddda014fa072b031b5e6d0e,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-27.wcnf,wcnf,dada71e57a555fd7d9fc6fc00c6913b477162755f08032c598c76f819a67e65b,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-28.wcnf,wcnf,3317f7f944255327c30bb1e1b60afcc8598f8473c2442a9531a782feabc2d09f,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-29.wcnf,wcnf,49eb67e5a85b8054cc22d6c9f383a9fdd8a03fda349bcedbfee08127442460b8,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-3.wcnf,wcnf,60d6b9981859edb6f898dc879bd8df43f83a0296fee29c36f93ac55b93fa4f93,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-30.wcnf,wcnf,bc272d39c7a246173d5696738c0c373b8f5e9cf08bc9838271b8c404667e80c3,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-31.wcnf,wcnf,d724320d9135690db80b221c94e103d7f934942d764227bb6772180c4939aecb,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-32.wcnf,wcnf,828066eb701a1a06d5972b5a5a4963e31618f1ee0a7c5b7bd1224436400eb0c3,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-33.wcnf,wcnf,828aaaedb376745903a888acc9cb2378eabfa0c53801c5949e17a0195d3b8ddc,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-34.wcnf,wcnf,269e44e8fe07e8ba13339e72ca78bd2878343882091d7ca0a87f96f4b8dfdc4f,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-35.wcnf,wcnf,15f62b691e3aa939c017891efe1ba93c2224e95eb1f0bf5671b4014cfde89d1f,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-36.wcnf,wcnf,1af116660e81402a8b2f07f62ba3e01e5727608bf9ba3016b6817b09c4309241,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-37.wcnf,wcnf,5073f40c17f7b008dd7cf5d9d50fda77b479596328097af16cc4e1571b701a0b,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-38.wcnf,wcnf,89b9463b01360105064be741d6909f2091f5aaff2fa62a33917080254a02d9f8,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-39.wcnf,wcnf,330dca7ccb4ecc82e5be7b715ba8a8461bb5787c5cc293be5c1a2988c899efe6,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-4.wcnf,wcnf,497e18a6014f1126dc4a2bb8618335b3661adecf94be825dfee69762a668fc6e,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-40.wcnf,wcnf,6131879372fa7a02a85beccc279b62c98cbcc5bdc1ad0fa2d20f6cd2ececd355,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-41.wcnf,wcnf,a950c17d11a90e0c7ef5156bbdbb67dc6e6cc09f0722c1777237543f5cd03442,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-42.wcnf,wcnf,a7e5dab8c96d846428567593ae028f5c7469b0a24ff5ca243ee22e8869911ca3,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-43.wcnf,wcnf,3a9e29c117ce12c19177c6f2ed2c70627b1fe88236716f6e8642f4c6895ec221,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-44.wcnf,wcnf,c37dbb71dd8fa094584dc7898cc86dce6f961b203b132752143220828f508e54,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-45.wcnf,wcnf,c16d9bcf08f6fe8e1983ff078e51ace68884b0dc8f02132ce1c94c093495c07d,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-46.wcnf,wcnf,b17800092060b31661ca3b21ddd466b20d13f394f21f1652514fff18240b68c3,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-47.wcnf,wcnf,9d4bdbb8512a289faaf63665f2d7bebe5181dfb580061aaac58b1b6742829986,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-48.wcnf,wcnf,d7a8cced96295004338a6020bc6faa5aa515687e9030377c9a4177ab5d5b0d62,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-49.wcnf,wcnf,152a63da9d028a730c8cac6c3b883fb115b0c1049a497cd71305f5460cb4d8af,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-5.wcnf,wcnf,4b8377dc35f947756cf93926ca7ecfbd2707bc53ad51693ad0dedeaa7d179fc1,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-50.wcnf,wcnf,9f4f0223987dbeeecafbd9d62bcafb01c2d967d5ee1aebc212e1fb992581109b,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-6.wcnf,wcnf,ed569c49b8a385e7f9cadfd816c4263fda33adee05260f74da2826c4d7d6171a,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-7.wcnf,wcnf,c4f9139a0048c4d55c9d32f4cad7d7b17e42a80f0d5c665ea0b4811bed3b9983,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-8.wcnf,wcnf,b110f80c01e54a3de92813e16c5d7cfd9def1e0a92f8d07d80911dd5c8036f03,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-9.wcnf,wcnf,dbb959fb1a95919c1954a3db883434d1e3f614b79469de33b877bb4d564b0865,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-1.wcnf,wcnf,d86ceb3a6817da4bf2b04789f7cee5046cf2c3551b1d8b3fbcf85bca2f97d000,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-10.wcnf,wcnf,4af4491642661e6434a12e9f90f6822163ce3792b1907008c06fbb40d36e9616,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-11.wcnf,wcnf,661fdac6cc6a97fa0fe654a1ee0bf5c9a98da3f8fd30ffda74d5c35b3fe46f86,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-12.wcnf,wcnf,bac6abeb83518e539560dfb45e6798f0725f8a3ad6f074042966318b91766029,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-13.wcnf,wcnf,9baeda844da74cc5ffd496cbfef1e20a25dbd7eb2d292b3ca97f3e6af4c44480,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-14.wcnf,wcnf,bb1606a85cbf9035c0505f645a816d9cf0842b557ca99e3e080d5e479ff94b26,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-15.wcnf,wcnf,6bc23767b4a8131f962c7673c1a8f8febd9d65d40a994126b9ab1bf38904e29e,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-16.wcnf,wcnf,59d4a16173250700bbda8ba44dc69c39f2cdb43b626c9a48ee8ff11df15ae955,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-17.wcnf,wcnf,83f924086bf3e1ac2a50984f430b4f06fdc98e7045aab4663b59bfa3fa9b1e58,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-18.wcnf,wcnf,3a4646c6f2472cb077d0dad3ad66350b95e7e59c4eef917cb483d76eb9264e37,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-19.wcnf,wcnf,9c78030bb624bd60f3495063d6c28a86751cd1d4ef0b98ab9bbdf91700943749,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-2.wcnf,wcnf,c26294849a3469a01917c824d57eff9cdeb277114745d0f054e7abad8853856a,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-20.wcnf,wcnf,b5dd23284e2a015b6898132c1da5322b9bcdb88711c43d77c5236160ddc74245,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-21.wcnf,wcnf,e202c8b8249680d42d3266e1d5f516e74ea45bb250f49094f42e4695923d1a32,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-22.wcnf,wcnf,e790fb423c52c9dd0ae8dd9a07047d20fd32692ec0461b3e5f1c2c3f37cc1931,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-23.wcnf,wcnf,e1cf6973b63123ed8666b1738f8725cd3fb71396a0a1a70c5402b3c8af08c4c4,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-24.wcnf,wcnf,f0c097323c87532351d27670592f70c9ca2a29dbb1cf568e7a4a2ecc9ed66a94,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-25.wcnf,wcnf,129cc2d05e12c6263634a7afaf94f9ad7af088f3d92b21554bd660f80cdebe92,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-26.wcnf,wcnf,1ee4a6f1ee0939d2d514b9277458bc930d29c374f26c7f57f463c0351e234962,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-27.wcnf,wcnf,8eb5f99a1920560caa30d980d4ebee0b7e50a34efa8adec1b73179a3270c8f8e,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-28.wcnf,wcnf,a5e67a0eeaa7736110c445138a60f983052548800591e18f4f55341c3d2a1d36,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-29.wcnf,wcnf,cd1fd46f8d8a60629f932b3ee84375f560eca9ed74225ee49b851ddecdd09f9b,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-3.wcnf,wcnf,6db146e8cef861cc849cf13940f56dac58a820c08ca879278af67ef9926dad09,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-30.wcnf,wcnf,db004a3e32f589a0621a451108380f46dd4f6d64ff19d7b3c3c4974228a6425d,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-31.wcnf,wcnf,df5b97292444fbe7ec4b9709a8aade51399aed5bf86d3912093a1531c9bc052a,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-32.wcnf,wcnf,2bdf2e260e26b494c24b593a2733abc1acfc93ac08a65d84d73cde0db69479bf,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-33.wcnf,wcnf,3d8983c694adad572389f9d68809377f4bedf4a9f013d832a104b91663ff87d4,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-34.wcnf,wcnf,5d5405005f4a89cfceeb7274e5d8ed67cea671ff3cd908fc56a6f726b85d0bcc,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-35.wcnf,wcnf,cc2fafed8e6b2b547f995cc12039850999e4682918d7166e9cf6a7257c377afb,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-36.wcnf,wcnf,ac1c79bf261cba9cf6bc40f58609e39f5640a0a141303b6497da364f343b7e2c,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-37.wcnf,wcnf,bbb349ca7bcbb8d2e8be492581ce2ef966e3deeb791f0cbad5df31f491e2f25b,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-38.wcnf,wcnf,5af3e329316413d77f6b582cda5a7ec6a3c902e44907190a6042bb6f819761c5,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-39.wcnf,wcnf,5cca55cdcd3994dd8824ee70469d6163e01a15c12a832f2f09870907501125d2,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-4.wcnf,wcnf,281875d82194938e248b725503c6b2a1801af04925ee0e2843cdb91c6e3e0e5f,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-40.wcnf,wcnf,9ee58ec0dcb92ac0e64c10a019b5033db3478bcbc2d46970eda69d466bdf71d0,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-41.wcnf,wcnf,3c4ee852900614b22a69565191ef741a06af85daf97cd42ee89ba989206bf60c,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-42.wcnf,wcnf,4fd1d85bca815986db4ad097b41af412117c3b5c3a636988e7a99edc74c8bda1,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-43.wcnf,wcnf,83b35dfea55fe1feee62b9988f9f53000bde25cc5209e87ba9ba024414da4953,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-44.wcnf,wcnf,91c333aea32e2de3b615c3798bcd996239742e78e280d94198f364ae4f8396b3,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-45.wcnf,wcnf,2fcdd11b3dc6fb82ee291601526c07920501a3b27448ebfe7a28e77ed3e904df,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-46.wcnf,wcnf,060745fe2396c20c2f68f14a6038acaf40307891a78b056430545f21466df51a,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-47.wcnf,wcnf,894bf31242afc40377ff3c13c00f236916893e8987ce1bb859104dd7f652b356,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-48.wcnf,wcnf,e80cb938fa77ecea56f83021beb9bced731b5f140fba71c6bef47fb3d1222f5f,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-49.wcnf,wcnf,41004df0004886721fa4afa5d4ed18ef1dcd59f8116cd20c4b2d2a7fe4ce9fb0,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-5.wcnf,wcnf,cfbc6016c748f6181eb712ef46ca0876fa5dfb7d5c3a882649e32bf5eaa58cad,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-50.wcnf,wcnf,a947305bb312cf90f428c8581051598c65c1b26a5ac99bd3b9dc15ae4a008c6b,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-6.wcnf,wcnf,8aa3475020c9fc88f9d07b85818bfc26fab81cb83923ad339b510014e30701c0,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-7.wcnf,wcnf,ccf50af042a09da5326a5022c8f3e6634c7d4a4ee8e8eaa5a3edc68cb87aeead,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-8.wcnf,wcnf,44260a4d33dbba006bd3c45a460ef2d96e4795796478c04b8af8c17aefea823c,,,
+mse-maxcut-bipartite,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-9.wcnf,wcnf,afc79756839fc796708554989a509c8620ff5a0fefaa419e8c2a54911917a0de,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/MANN_a27.clq.wcnf,wcnf,9ae2732b6cd0efef98dac97cf3c0a268f552972888ea6a3f95ec3b830c0151a9,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/MANN_a45.clq.wcnf,wcnf,26e42b7e22a0fe5b88bbabcce4fdb70c7d211445edc3424760efbb46581f71d6,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/MANN_a81.clq.wcnf,wcnf,d47a590895a2057d4dddc67ebb9156f97374454b62dde71ca82aabb5a4f2e5e9,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/MANN_a9.clq.wcnf,wcnf,9c588e481d03263e3baf8b5aefe1e21c49243a257ec1affdedebb23624a2e2ca,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/brock200_1.clq.wcnf,wcnf,e7a3ea561460c92eb6ecc8139bc20209b62e0468e7938271f9f1d16276dc35f3,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/brock200_2.clq.wcnf,wcnf,cb20b960a429fbc726919a76c58d49aae4846d572958db982c50e47366ccc7ee,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/brock200_3.clq.wcnf,wcnf,4434b7dbd37833d903828f7711757f70b3ac0dc783ac598b13593ed00057e80a,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/brock200_4.clq.wcnf,wcnf,adc9375eec39ef2d1cefb63fe1f81d7e7f0af6d6cd7d185567dc39df1522ba24,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/brock400_1.clq.wcnf,wcnf,6ca94d3e7982f46471885707b3b87e25d01177aea6232b48ccb61178614e4c3c,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/brock400_2.clq.wcnf,wcnf,a7cf0ad2cf568bfb71e544fe19ef3f8189924568aa61149ea3c959696ab4d19b,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/brock400_3.clq.wcnf,wcnf,cf340227ecb9f562ae5fe177996caa96a1ac7a4f5f10e4c66f89f66c759a1061,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/brock400_4.clq.wcnf,wcnf,5d7a93cc56d900df3ccb9a8c2ef614879bb2835b1e0b0f2c9b0ee008fd772834,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/brock800_1.clq.wcnf,wcnf,c95eb8bfeb7f00899f7986e7ee23ffce9ba07c8922cbb8f36b2771188a18c2ef,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/brock800_2.clq.wcnf,wcnf,9779a956b07e228cd722592cc7bfb3f392c4304d2038abee5a1a151e42a3d8b8,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/brock800_3.clq.wcnf,wcnf,775f81a90ccbc4de01076c0832935c93336aae2d42580a0052ad06186b0a1416,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/brock800_4.clq.wcnf,wcnf,d6db26356724c64c5b4fb314e51e3848016648331a737909ef6786f54f1d54c2,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/c-fat200-1.clq.wcnf,wcnf,af5be7c9b9aa63a0ffa71b47d05a37101309a982c7ae7232f60f6dd78df8a09a,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/c-fat200-2.clq.wcnf,wcnf,cf5a25abe87a4f301310f4a93b3e2c6152203c86183f3dc87f39f38fa0672a3d,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/c-fat200-5.clq.wcnf,wcnf,482419c885fab26d2bc7f78f834b90b0b5caf67b31c61f2b494ad6b7df52d7e2,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/c-fat500-1.clq.wcnf,wcnf,882a76e8b0b6379075e6118451fa1200af358323e27aa043485d27563c9cd4b9,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/c-fat500-10.clq.wcnf,wcnf,08507bfc227d2335de9cb552714fff095e3b8deb66193b3cd81efed7cac194ab,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/c-fat500-2.clq.wcnf,wcnf,a8fb964bf349b5a05de7e0e6827774530b8cd4b9a7e3d83067910a6008c3e064,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/c-fat500-5.clq.wcnf,wcnf,fcc6aefd221664d44881aaf6a2f12e96bf3e8fad830487186196d97d1c6ac39c,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/hamming10-2.clq.wcnf,wcnf,a72757ae376b276a2624c0ba997535623509019a00709befc68a5a58056e3347,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/hamming10-4.clq.wcnf,wcnf,890a02083ee1c03278590674a99252667e10c09ad2f47e7d5bc44806da1f61ed,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/hamming6-2.clq.wcnf,wcnf,39c8106872a789df3975562aa235a0052d0d83c3378a1ebb6c4d7c812b997e36,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/hamming6-4.clq.wcnf,wcnf,2088b39a852444aefade7f2c1d42893dccb7a20ae51ca681bc22f4a1523badde,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/hamming8-2.clq.wcnf,wcnf,a9dee2375239bf09562d81ccfde019afc97dd3d1d9ca4f4b09983697475d2487,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/hamming8-4.clq.wcnf,wcnf,a167ea78046160c79fa0791b4cfde39e4bd1677c33799ee472b99e3da2ac40df,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/johnson16-2-4.clq.wcnf,wcnf,6ec5c4d8e2b3c84424d6a8e6000c4916eeb6984ffd167a3e86dbf92543d8eec5,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/johnson32-2-4.clq.wcnf,wcnf,e642cca14da7c36951a95129d6a9285a304580a79c92c66f71a0a2ba40f40a01,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/johnson8-2-4.clq.wcnf,wcnf,1e1345eb380dec23a8e128b2e4420069d50b300014eed45d1f7f0239b3ea8332,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/johnson8-4-4.clq.wcnf,wcnf,77fd40aaaf5b33d8fb1dd2cdaa56956cd96a2344846bd4e6202b4ed766a1b8cb,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/keller4.clq.wcnf,wcnf,9e6e46d8b421a5b2bcc612fcd3fd580bde2677fdfe75f9410e2884c42ad77350,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/keller5.clq.wcnf,wcnf,ab2a3b6ba85649bd7aaf125c1564a124a246da7308c58f83da00c40568081d80,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/p_hat1000-1.clq.wcnf,wcnf,3093d2e4b4f95507abbbfb240c968628d861426f289bed85a3b1538f26633a1e,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/p_hat1000-2.clq.wcnf,wcnf,ad9014874f33d52d3626e95733d38b173770f2dbaa557b0912819a7759ea043a,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/p_hat1000-3.clq.wcnf,wcnf,5c4b68822b823842ca562d46f05855670b632aae5fadace7638a8bc32618b065,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/p_hat300-1.clq.wcnf,wcnf,a589e18d0be7c513a1d71a893d215de4148cd94bcbf1ead6b004f7338d533b4d,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/p_hat300-2.clq.wcnf,wcnf,a3d09f9929b3e73f97258dabc0c7297d60f0063119a6f85ea7f722056774d655,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/p_hat300-3.clq.wcnf,wcnf,7f68367aeb22199e0f5a8cdb0c66d4dbb47b0b82219e752cf47db51fff256696,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/p_hat500-1.clq.wcnf,wcnf,6d718a14cd077e0776b24e91fb19db9ce2ae9d69f98d0fbbec2c4d4ed8dc847e,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/p_hat500-2.clq.wcnf,wcnf,62a7ee2321b2e6563a8eba0fb0d2a8ab548e5f082ad6092278759f8ee7a28ca9,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/p_hat500-3.clq.wcnf,wcnf,e27369e52d3692dc4d5339fb5beef3a9b40692fc9e0fd9ffe31cbdcd92b90f2d,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/p_hat700-1.clq.wcnf,wcnf,5bcb88e52d1b975767a2fe7abf816418dee22ecd30f58745a70f00fb50cb9647,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/p_hat700-2.clq.wcnf,wcnf,a9bb9d73d10eb1595abd9b753bbf06ed810e226c0fb6d7bef124c17fc8e76d69,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/p_hat700-3.clq.wcnf,wcnf,f2543ef634f5e62d5e20fcecc3bccc5c4784a1305953ca443865c9296f4abd8f,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/san1000.clq.wcnf,wcnf,0d1616c0387c0c2ab4adc67548bfcfb2649082073ef3c5e11c5933d41728b980,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/san200_0.7_1.clq.wcnf,wcnf,bd7d1c1198e3ddcb593bc42fceed8e58b0275e7bb8a9c8b3b68713107494dbb3,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/san200_0.7_2.clq.wcnf,wcnf,95e6cf4aeda7d6215f86dd0caaed2ed97cce530f737bef92f6fd363ee7b53d19,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/san200_0.9_1.clq.wcnf,wcnf,62ce3361b58af1ce1e5a357fac71c50670aa1cf5454dac4ecce3eb2fb2c47df8,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/san200_0.9_2.clq.wcnf,wcnf,80c7f7e24b9a079f65c1e40fdd46fff4e7cd37d6195cadd611f09872d30c144f,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/san200_0.9_3.clq.wcnf,wcnf,52067cde30d61b015bfddbda1854d9348a7e77d6fd291c15548fce1fb946a6ca,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/san400_0.5_1.clq.wcnf,wcnf,5f65adff4ce02e71cf435c3a15dcb423cca56e9a3f533a8ca0de1d6d9de22d16,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/san400_0.7_1.clq.wcnf,wcnf,372bf9ec1bebdaede4b0cfe661a77bc99118dfaf876bf0221ce384330064043f,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/san400_0.7_2.clq.wcnf,wcnf,cf12d4627fa143a57023992cff1750ec9c310f3f52b1568331f865c612252457,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/san400_0.7_3.clq.wcnf,wcnf,04d042fb7831f861ca835ef6dfba8ea0df868d4042aed55c4bf669cd177cbb85,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/san400_0.9_1.clq.wcnf,wcnf,08a51a2b47e584c29733871fdba6a9aa9fc5811626096fc1b5708df45d4e6403,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/sanr200_0.7.clq.wcnf,wcnf,611da1368b4de43b0a1df1ebca5b1c75f763d5176ec633316f8336f478e90245,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/sanr200_0.9.clq.wcnf,wcnf,49b87d5af8676445850c82278e2eb1bfb21063b82c016015db5cd73e8b434385,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/sanr400_0.5.clq.wcnf,wcnf,9390624f5aebe2a1e9c968695f74cc80ad4af5739404a13fb601a818dfc6e6ab,,,
+mse-maxcut-dimacs,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/sanr400_0.7.clq.wcnf,wcnf,94799be575f73afedaab6821495c5740ed974eacc599c145344819f5014883de,,,
+mse-maxcut-random,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/max_cut_60_420_1.asc.wcnf,wcnf,ae0da928686c6e87485e008f37db3de864f355cd33163aee305db33f3b5cbd8b,,,
+mse-maxcut-random,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/max_cut_60_420_10.asc.wcnf,wcnf,1b7a951c08c21fe6ae8d11870dba247fe359895eb714eed7845293254fc12153,,,
+mse-maxcut-random,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/max_cut_60_420_2.asc.wcnf,wcnf,6d1249302ea939c9c08dd17887be1b6591b9d683be8650631ad79e89d62e961e,,,
+mse-maxcut-random,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/max_cut_60_420_3.asc.wcnf,wcnf,998f56c774cf55c40134560e2f04ac0b16888ce052d787361dfa19759059423b,,,
+mse-maxcut-random,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/max_cut_60_420_4.asc.wcnf,wcnf,b3e862ac33cfcb0f78b34dcfc69726bc722d3969914146ef2fbbe2de3a9d9fac,,,
+mse-maxcut-random,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/max_cut_60_420_5.asc.wcnf,wcnf,e816e07178a1f6492d146c8a8c15b482163f29116cb396a3d75ce166eda5cf62,,,
+mse-maxcut-random,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/max_cut_60_420_6.asc.wcnf,wcnf,9be4ee3d72be812aded948ca399f94e20737ea761c0f6fa85e6dcc1e0220fa34,,,
+mse-maxcut-random,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/max_cut_60_420_7.asc.wcnf,wcnf,380d82e9e72dcdc5180900fcac7fda2f878082cebf9d7886834ce37b5a561452,,,
+mse-maxcut-random,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/max_cut_60_420_8.asc.wcnf,wcnf,4eebea9cf007839ac3e3987aa558afc45231089f53655a0071ee91ec15fdf723,,,
+mse-maxcut-random,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/max_cut_60_420_9.asc.wcnf,wcnf,d208a4d7da5282dbde92eb2d6097e949d1dea499ddaf8d514f6e3ec66563e40f,,,
+mse-maxcut-random,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/max_cut_60_500_1.asc.wcnf,wcnf,35d371916094f12d78cf4c4e398bec3739c50d511dee3b6d3700d550e30b4e94,,,
+mse-maxcut-random,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/max_cut_60_500_10.asc.wcnf,wcnf,bf08bb4db1bf55c762a7fdc3953af830f1c1085da316b97cc5f08682baf5acb5,,,
+mse-maxcut-random,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/max_cut_60_500_2.asc.wcnf,wcnf,bce897e94a71c400c25db8e0f470e20f628fb79b426222e78a3efeaf774811e3,,,
+mse-maxcut-random,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/max_cut_60_500_3.asc.wcnf,wcnf,576ff07586ce50fb2991ef8e7edbe82a01fa88a6758fdfdb77df5bb2a52f1e39,,,
+mse-maxcut-random,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/max_cut_60_500_4.asc.wcnf,wcnf,c29ffcf55d7892c5a92220682c6ab9f882c6799f612b74046ef591010c0aeed2,,,
+mse-maxcut-random,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/max_cut_60_500_5.asc.wcnf,wcnf,8fa9c98d297189fc8b86a6625d89197deb94e75bac2088254423e91fbc71a5ea,,,
+mse-maxcut-random,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/max_cut_60_500_6.asc.wcnf,wcnf,4891e46bb8fb0cc2e8483c2d44a17eeb65d5389a69cca1cf35f7a90cf442dee8,,,
+mse-maxcut-random,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/max_cut_60_500_7.asc.wcnf,wcnf,4986a90cefea1c36b1422b82e7bbdfdf509148d7676654b4c43f47b3263c1a64,,,
+mse-maxcut-random,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/max_cut_60_500_8.asc.wcnf,wcnf,46965d405a22563e3e964e71dfc3403079eb21927b5c8fc3a5e3d0548143b275,,,
+mse-maxcut-random,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/max_cut_60_500_9.asc.wcnf,wcnf,6654fb21f7998b788a77bf50c2a40efb460bc35457e008c3b16302a225170713,,,
+mse-maxcut-random,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/max_cut_60_560_1.asc.wcnf,wcnf,c5948910d4652036a9ebcebdea819321527efa0c9ce67f3a04db415f89465000,,,
+mse-maxcut-random,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/max_cut_60_560_10.asc.wcnf,wcnf,bffa00878f0cc63e89bc9a77b799be9f495ef72e6f86cd6c20da75bcc0822c0d,,,
+mse-maxcut-random,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/max_cut_60_560_2.asc.wcnf,wcnf,aaa203a2654da92266fe26c30b046390f2e195bb9f40b84dea8e970c37ba472d,,,
+mse-maxcut-random,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/max_cut_60_560_3.asc.wcnf,wcnf,d1d6677c7dc43bbfe47dfe3bcf232c6921f0b700f1d449df787348af253a8189,,,
+mse-maxcut-random,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/max_cut_60_560_4.asc.wcnf,wcnf,0702bd08103b229a0c52e5292be45735c88fdab57d1e4ed8e2fe0b025f307db3,,,
+mse-maxcut-random,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/max_cut_60_560_5.asc.wcnf,wcnf,1ded7332d565268e4d5b5e0132952ba904787359706612a57b56f921ca464eaa,,,
+mse-maxcut-random,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/max_cut_60_560_6.asc.wcnf,wcnf,280f94dbef738ccf4d899bb60294ae365afda82859e432a0f4bb330f558a101b,,,
+mse-maxcut-random,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/max_cut_60_560_7.asc.wcnf,wcnf,c0e610eb26372efe2842b1147abb8c08d79a060e75f62789e9294796070e710f,,,
+mse-maxcut-random,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/max_cut_60_560_8.asc.wcnf,wcnf,fdccbaf16f5d22da919284fbf1f062bb4ad2ee18e071f5d886c2ad46145603cf,,,
+mse-maxcut-random,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/max_cut_60_560_9.asc.wcnf,wcnf,1f9819208e2852a1cca2d90082f94985e6141214b1d09bc73abb0ca9560763c3,,,
+mse-maxcut-random,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/max_cut_60_600_1.asc.wcnf,wcnf,d8c982999f5027f62c6cc548c5c9e4f4a7d48d342a552caea6e6bbf63a9a4a9c,,,
+mse-maxcut-random,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/max_cut_60_600_10.asc.wcnf,wcnf,5161eabcab1d7228cc492eca313ecd0f2f660037e7acf43cd28bddf3975b5010,,,
+mse-maxcut-random,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/max_cut_60_600_2.asc.wcnf,wcnf,2874539c119b52f20adc057a98a0370406a98d94e4293a30bf88b476ce4f438e,,,
+mse-maxcut-random,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/max_cut_60_600_3.asc.wcnf,wcnf,bdbe1a571b47faa2b0007d731e868ced27ad3513adc2e965ba55fe381d184f93,,,
+mse-maxcut-random,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/max_cut_60_600_4.asc.wcnf,wcnf,904a635c55100f8dd6ee489bc3445664e76bbc8db6f0eda06dcbdd80968de8ea,,,
+mse-maxcut-random,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/max_cut_60_600_5.asc.wcnf,wcnf,57e1bd39cc930e586a485306f6d3fc11dc4316588ad26bea1221995c4dcf5df4,,,
+mse-maxcut-random,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/max_cut_60_600_6.asc.wcnf,wcnf,98fb25c2cb2dc591a7c95cbf11568ca7893e9e1352724ab65bd8609be70b4236,,,
+mse-maxcut-random,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/max_cut_60_600_7.asc.wcnf,wcnf,126c4604717aaae792bd13c37eddb66f5e30377e4d38979e2f8aa1074e964d6e,,,
+mse-maxcut-random,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/max_cut_60_600_8.asc.wcnf,wcnf,26146661545706a703d15986f50068ee8c836b2057b2e66e30858a4552487445,,,
+mse-maxcut-random,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/max_cut_60_600_9.asc.wcnf,wcnf,b9b85ddc2d948796979db8f2ace0dbbd9bde7876820998f4594425f31e74bc9f,,,
+mse-maxcut-spinglass,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass4_1.pm3.wcnf,wcnf,3b208b824477d92d45714b45814f8befe73c9d0f267bfce84d75a52afa7d899e,,,
+mse-maxcut-spinglass,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass4_10.pm3.wcnf,wcnf,8be1e80a1bbb219d82f5cb8c28f415f00139616f2ce15cadeccc706eab6bc9e6,,,
+mse-maxcut-spinglass,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass4_2.pm3.wcnf,wcnf,e964ec8def13633bccc8f8e770c544157df75fb43c3eaf309ca603a4e3df0217,,,
+mse-maxcut-spinglass,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass4_3.pm3.wcnf,wcnf,0a764ca28cefcc4bb67ea7bb8ca64b7c0b2d928978b23f8e5b394a2f7374bfe2,,,
+mse-maxcut-spinglass,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass4_4.pm3.wcnf,wcnf,230399cdf3ac0278af9a81515a94886223765ef9cc77f9c643be9daac59a4227,,,
+mse-maxcut-spinglass,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass4_5.pm3.wcnf,wcnf,7130b57a0ae07283acfd43f5094b47e57cf4a1127939bf6b9a81213dd6a77e07,,,
+mse-maxcut-spinglass,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass4_6.pm3.wcnf,wcnf,f66a808836613e411efcb400005dafc673a17f6f2bc5c78f21d79ae79bcf8d27,,,
+mse-maxcut-spinglass,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass4_7.pm3.wcnf,wcnf,3aeae6d74e18a305600169f92f574fce4d1debebb3c22ab31b45bfc7099cd406,,,
+mse-maxcut-spinglass,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass4_8.pm3.wcnf,wcnf,acd0e21fc2cbcc8f02b99cd307ec9f31e2deef4537c070bdd9a503c64014e5c6,,,
+mse-maxcut-spinglass,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass4_9.pm3.wcnf,wcnf,56750ec1379f297da42a215759c1a7223ed7989cfa58e9e376b2d88d0677e750,,,
+mse-maxcut-spinglass,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass5_1.pm3.wcnf,wcnf,a6c733882bf33c927ac04085ccd9b3be5e8f7cbef4d80b9374ee05384496a851,,,
+mse-maxcut-spinglass,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass5_10.pm3.wcnf,wcnf,100b0e45496e249203333301ecc2c090897588c24e94eb6767834651fcab293b,,,
+mse-maxcut-spinglass,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass5_2.pm3.wcnf,wcnf,b7ab8319983235fdcefb89b77167b062622c0c4d947cdf38727d0eeea50a215f,,,
+mse-maxcut-spinglass,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass5_3.pm3.wcnf,wcnf,8348f7879a8f3be79279692e4f7aa670deb967d0620858b16ee23a99da593258,,,
+mse-maxcut-spinglass,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass5_4.pm3.wcnf,wcnf,81bc83cc6c5f23730d1a57efacb33d75fd1cfbf1483c8d4928ab0bfbcd1e1892,,,
+mse-maxcut-spinglass,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass5_5.pm3.wcnf,wcnf,177969ec474ffe9a303ae521edd24b1f78a9b60aa6d764b3112a573b7e98d7be,,,
+mse-maxcut-spinglass,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass5_6.pm3.wcnf,wcnf,c53b91904dcad7aa444401b56be64ad62594c82e69654b4bc5e68f4af0cf4e0e,,,
+mse-maxcut-spinglass,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass5_7.pm3.wcnf,wcnf,683bf45b97975f3cd57ff06bd26645c96150b1d9c82364f296a07d924645be8f,,,
+mse-maxcut-spinglass,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass5_8.pm3.wcnf,wcnf,44cb04a53e54c29731eebe70c79d00fde568fa7b88e3d8f46039f9781587e785,,,
+mse-maxcut-spinglass,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass5_9.pm3.wcnf,wcnf,e95dd6db55e9c9b17033f30423f455945648b805b96fa884c15f3f8a9d1efda8,,,
+mse-maxcut-spinglass,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/toolBarTeam/t3pm3-5555.spn.wcnf,wcnf,4aa18ce2a1d1b4c06a9a03051ae358dc4e6e32b95afcfc9fc95f2c1b82b27363,,,
+mse-maxcut-spinglass,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/toolBarTeam/t4pm3-6666.spn.wcnf,wcnf,427f37b5725f14708ec473ab9c5aaeb23d2f74c8d390f35e16a8ef35baca4d01,,,
+mse-maxcut-spinglass,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/toolBarTeam/t5pm3-7777.spn.wcnf,wcnf,55e4962326de6b56cf215c0c5a2bff6e9b287af359db46ffa10751e05d33ca66,,,
+mse-maxcut-spinglass,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/toolBarTeam/t6pm3-8888.spn.wcnf,wcnf,5a392ab5aafae3e2acb35b14030f34e47f26f213a281421a2d583d5f546616bc,,,
+mse-maxcut-spinglass,mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/toolBarTeam/t7pm3-9999.spn.wcnf,wcnf,d91ef9410e75ee95a8403a6611fe561198762ce035bd8965118a45441f23e8ae,,,
+gen-gnp-d4,generated/gnp-d4/gnp-d4_s1.wcnf,wcnf,2982eada35fca3fb23fe94a9a64f211888e318e4c55542a7fe41565cfbb98a44,,,
+gen-gnp-d4,generated/gnp-d4/gnp-d4_s10.wcnf,wcnf,e229f4399aaa15d878184ed7b5e853688555fe1790926e0ef2ae2a7035e95a3e,,,
+gen-gnp-d4,generated/gnp-d4/gnp-d4_s2.wcnf,wcnf,6851e609dc6e91329064bfccc811e94dd5d5e75fc0dc7d103f98da324aa9f53f,,,
+gen-gnp-d4,generated/gnp-d4/gnp-d4_s3.wcnf,wcnf,be6fc73b302de5e2cecffd7e01b069a4cfce9dca6e2356389995f30e06c92e16,,,
+gen-gnp-d4,generated/gnp-d4/gnp-d4_s4.wcnf,wcnf,8c9b75f97efbfca336084608a8efce75864fc478473b2acd2be0984de6eb25be,,,
+gen-gnp-d4,generated/gnp-d4/gnp-d4_s5.wcnf,wcnf,a3291b99297f5cfdb953761523e2a9837d07278e5a62713eca9a74f5c39c7546,,,
+gen-gnp-d4,generated/gnp-d4/gnp-d4_s6.wcnf,wcnf,0e8d55e02223b979df728d2de2317106764f52d1f23d8cad7844f4955c51785c,,,
+gen-gnp-d4,generated/gnp-d4/gnp-d4_s7.wcnf,wcnf,637f051200703988473b9ed730bed74fc57d42bfaa6c7e7131c736f3b5b250b5,,,
+gen-gnp-d4,generated/gnp-d4/gnp-d4_s8.wcnf,wcnf,5dded1db459957de6ca5bf1b605f54676f37703d63da613a590714ab8e6cbbc6,,,
+gen-gnp-d4,generated/gnp-d4/gnp-d4_s9.wcnf,wcnf,0b5ae2cb43101446886b7a669c94310f078ad27dfa62187f9774b50bd77aea9c,,,
+gen-gnp-d6,generated/gnp-d6/gnp-d6_s1.wcnf,wcnf,0335057dc57f35d4fd55fec66b2be228d98c001b94a7a831ce71ccce06783e12,,,
+gen-gnp-d6,generated/gnp-d6/gnp-d6_s10.wcnf,wcnf,2eefac25b3bf1582b52670f47ae505d797219893e1a2e9cbc37646efa1e265be,,,
+gen-gnp-d6,generated/gnp-d6/gnp-d6_s2.wcnf,wcnf,5e7669c34d1fb9badba1106a883f5285d916be9e6668cb0844b3f874773cdbbf,,,
+gen-gnp-d6,generated/gnp-d6/gnp-d6_s3.wcnf,wcnf,65122340bdbfad8ffd06ad2bf4e5975cdc3c8c5a523697c19e045715ac509c03,,,
+gen-gnp-d6,generated/gnp-d6/gnp-d6_s4.wcnf,wcnf,6c4e4cb9f7495cf88798b48a8dcaaf10e721e1b36daafca19216de8e022cd1b4,,,
+gen-gnp-d6,generated/gnp-d6/gnp-d6_s5.wcnf,wcnf,21fb412db55383ea36f11f3ab472b9d390d84bd95134ee52b1ec862191e0d99f,,,
+gen-gnp-d6,generated/gnp-d6/gnp-d6_s6.wcnf,wcnf,fac6e7e0e7df90691a6bc72e534fdff69f9aefdaf2a3add4c714b4611b43330c,,,
+gen-gnp-d6,generated/gnp-d6/gnp-d6_s7.wcnf,wcnf,e8fbd1ee69721818dbe86bb4ff4d16a0e159a838568e1452e1c2070a23ca1e17,,,
+gen-gnp-d6,generated/gnp-d6/gnp-d6_s8.wcnf,wcnf,f84caf5d9313da09c17dc9ca6e4742bd4ef337b9d669d0cd05fa9eb083d12bc2,,,
+gen-gnp-d6,generated/gnp-d6/gnp-d6_s9.wcnf,wcnf,56463848c358b5039865fe38b2abf02f81043d55ad99ad82525d04246ae9d32d,,,
+gen-gnp-d10,generated/gnp-d10/gnp-d10_s1.wcnf,wcnf,f112e940f0a6318cebf42326a4ca458df0bc8875abdd5313aedb3b9b5f2f1661,,,
+gen-gnp-d10,generated/gnp-d10/gnp-d10_s10.wcnf,wcnf,535d73ba42de406bce104496bba9aba7b5cc067cec9b0581e7126edb9d529f21,,,
+gen-gnp-d10,generated/gnp-d10/gnp-d10_s2.wcnf,wcnf,6ae3bfb5ceb5ee464485014e9bec3cef9a4321d4bbcb5c07d89f6481404248b9,,,
+gen-gnp-d10,generated/gnp-d10/gnp-d10_s3.wcnf,wcnf,ed1f1e3733c2aa6c80018a68cc6f37633a10ec523fceec770dfddd874d503743,,,
+gen-gnp-d10,generated/gnp-d10/gnp-d10_s4.wcnf,wcnf,54d90f9237be9b8fd8b16ca84295dec6148162d4590ee2c0b28da570236fe255,,,
+gen-gnp-d10,generated/gnp-d10/gnp-d10_s5.wcnf,wcnf,558f73cb9af5e1b1bb71b281e03d220d2f8c807af2a5ac31a48a687c2c246d62,,,
+gen-gnp-d10,generated/gnp-d10/gnp-d10_s6.wcnf,wcnf,74c47e10277bb126c313cca8a804d1d89e77cf523ee768cabb6c55c14d41f117,,,
+gen-gnp-d10,generated/gnp-d10/gnp-d10_s7.wcnf,wcnf,629c262d4f4fdd5dfda90af6c815f92dc67925683d217b7397f67f81f84fc498,,,
+gen-gnp-d10,generated/gnp-d10/gnp-d10_s8.wcnf,wcnf,d15a854ca05871e2e1eb767f8f489869f4e3e7ad92d85c4e6b16d2f7212490a3,,,
+gen-gnp-d10,generated/gnp-d10/gnp-d10_s9.wcnf,wcnf,6bc14d5320c1c3c04742754d322b24e2467c5e4061f9fb82de7f7d3c3f2413fd,,,
+gen-gnp-d16,generated/gnp-d16/gnp-d16_s1.wcnf,wcnf,5594c366d002da7205b333fe88b06dba1bd6044326df5bfe398ebfe8c466cbd7,,,
+gen-gnp-d16,generated/gnp-d16/gnp-d16_s10.wcnf,wcnf,358498ec8f0773fdb265f6e9e21f622e4a69013a144b4c037d05be451fea780c,,,
+gen-gnp-d16,generated/gnp-d16/gnp-d16_s2.wcnf,wcnf,b050971cb133cf97ef9ec77f21a590f9d0670929d57bc9f0332050ef36bf77b6,,,
+gen-gnp-d16,generated/gnp-d16/gnp-d16_s3.wcnf,wcnf,93671e6bed727309a0996a5cb2083aead7f288c284c26a5edf5a4bb4455d7333,,,
+gen-gnp-d16,generated/gnp-d16/gnp-d16_s4.wcnf,wcnf,f08274bab021cbebb3b2e10c4183bb6c98e528c1d78afb8997bcc9be7aa43057,,,
+gen-gnp-d16,generated/gnp-d16/gnp-d16_s5.wcnf,wcnf,616f5b880eda77c5d9b55156c10bb936f9adacec3aad5dacd25932c81b945287,,,
+gen-gnp-d16,generated/gnp-d16/gnp-d16_s6.wcnf,wcnf,7aaa30c7eed621569d3d2f1d16f6a58eb50ff417905c0ab75a5464c0bcebfdbd,,,
+gen-gnp-d16,generated/gnp-d16/gnp-d16_s7.wcnf,wcnf,75cc8c31fde7d1928183f95288a4f46fe87fce065507bee4f0ab938a6b16d2bb,,,
+gen-gnp-d16,generated/gnp-d16/gnp-d16_s8.wcnf,wcnf,481a364143e469a9da95da483753115571fd792fdec28cf781c7d16af8ea6307,,,
+gen-gnp-d16,generated/gnp-d16/gnp-d16_s9.wcnf,wcnf,52b05dddbbd0c696e87da29031d112eacb4e94cbcd0c0e0c343913c53c68c729,,,
+gen-paper-unbiased,generated/paper-unbiased/paper-unbiased_s1.wcnf,wcnf,963e7a0e1d3d66e6080b2aec1dd3f4472ea6bac7999591178cf8296431329f1d,,,
+gen-paper-unbiased,generated/paper-unbiased/paper-unbiased_s10.wcnf,wcnf,a3f5c6290efdb5016467f3a5c8d6f710f20caf6e336ca3e0f9a146b56d24a127,,,
+gen-paper-unbiased,generated/paper-unbiased/paper-unbiased_s2.wcnf,wcnf,ed9c09770125959fba7e0234cabf8c1df7641afeaa8a48cd8835ed3b5dd22daf,,,
+gen-paper-unbiased,generated/paper-unbiased/paper-unbiased_s3.wcnf,wcnf,e01fe71aad41c582ad274a5968a2906eed1f9b4d8a9da1af21057ff34c83f491,,,
+gen-paper-unbiased,generated/paper-unbiased/paper-unbiased_s4.wcnf,wcnf,2ad0dc0af4f36be40dabaabcb53af7d5c42983d83db0c8dbf23d0afa7c14739e,,,
+gen-paper-unbiased,generated/paper-unbiased/paper-unbiased_s5.wcnf,wcnf,3c189c4e9bd71f5b8de82167adf424296a34e194be3ad42b57647ab1b0c0d9c5,,,
+gen-paper-unbiased,generated/paper-unbiased/paper-unbiased_s6.wcnf,wcnf,451e87832e3df322352b7ed43b80a9246aa4e5fc143fd9814e6aeaacba0bf011,,,
+gen-paper-unbiased,generated/paper-unbiased/paper-unbiased_s7.wcnf,wcnf,d5f814bfd747c139caa2f34b59e47de4d18bf8e6c7d2cfd35bf078b5c610e85e,,,
+gen-paper-unbiased,generated/paper-unbiased/paper-unbiased_s8.wcnf,wcnf,f270d326f6af9f0684bb0768a160e6c3f65e2f0c336fececee3259f4ae2d2133,,,
+gen-paper-unbiased,generated/paper-unbiased/paper-unbiased_s9.wcnf,wcnf,3b3f0ef354e83302a4ebcd0c1b46c38843f29d9b418920d1de04fa0777f2693e,,,
+gen-paper-biased,generated/paper-biased/paper-biased_s1.wcnf,wcnf,ad245688b5199f6bafa196d95440971648e29e1add16ddfed14963693ea32a7f,,,
+gen-paper-biased,generated/paper-biased/paper-biased_s10.wcnf,wcnf,3bb39b2fdfd1443dde94f315f104c40c9b5c4389b39e78d85d59af70a74e521e,,,
+gen-paper-biased,generated/paper-biased/paper-biased_s2.wcnf,wcnf,e3494f903e22dc0348b2e0552b40cf79c6890f119f3cf079a07bd24238398391,,,
+gen-paper-biased,generated/paper-biased/paper-biased_s3.wcnf,wcnf,24320064429ee3cc811125c66e7c6c1b549f53b6be53ac86f97cb33a26b2a4fa,,,
+gen-paper-biased,generated/paper-biased/paper-biased_s4.wcnf,wcnf,1a068b1699e7c234b9ad3e68f76aa938565406a2c9d60ec351d8726b18856608,,,
+gen-paper-biased,generated/paper-biased/paper-biased_s5.wcnf,wcnf,d3798e04cdd965c8d7a4a8450021a62e787ef4f14b14073e503fc304e7895d46,,,
+gen-paper-biased,generated/paper-biased/paper-biased_s6.wcnf,wcnf,618e42fb5a2baac5b2258b76ab59b547f2897f603ebe1086f00fd24ae51eeee8,,,
+gen-paper-biased,generated/paper-biased/paper-biased_s7.wcnf,wcnf,0c674ef21cb966f76914b00081166a89bbfb8b88df54cd6414567641c08c5e5c,,,
+gen-paper-biased,generated/paper-biased/paper-biased_s8.wcnf,wcnf,9166ce4b9bc07b4a51d9299c26b63207d141ba29e2786933efcc9a01f6ed0e06,,,
+gen-paper-biased,generated/paper-biased/paper-biased_s9.wcnf,wcnf,c256fb884c310f4b351abe8b7e953a69e545903d80e209e92d74d68f9d02a8b8,,,
+gen-paper-random_support,generated/paper-random_support/paper-random_support_s1.wcnf,wcnf,280d74c4406c5d2264d57466071bb5420df0dc9845d9ebea7770043779cf1adb,,,
+gen-paper-random_support,generated/paper-random_support/paper-random_support_s10.wcnf,wcnf,49e0809453637bbd2055e1f0eed89458a3a2274661e5d9bbb62941b5e13ef5cc,,,
+gen-paper-random_support,generated/paper-random_support/paper-random_support_s2.wcnf,wcnf,762e594abfa40d477c8fe7da81ba193329fb3de4f3a09ff6aed0caf4f9742658,,,
+gen-paper-random_support,generated/paper-random_support/paper-random_support_s3.wcnf,wcnf,dc890fcc7dc0e27d4b96886bb8e96a885e35f32ff0b34c50c2d5750ee7e57cf1,,,
+gen-paper-random_support,generated/paper-random_support/paper-random_support_s4.wcnf,wcnf,ca0a7a97630bcd82d601c41a6476991720bde51dfc0f0591aec472b58a658cd5,,,
+gen-paper-random_support,generated/paper-random_support/paper-random_support_s5.wcnf,wcnf,e6975cec2ad9fa6f49b8901c3157a9101898a397e75a764b0a916826b89ba019,,,
+gen-paper-random_support,generated/paper-random_support/paper-random_support_s6.wcnf,wcnf,6bd356d9b403390858e2c936d05946b3cdae5c1d50333d1ac1cebcfc53b2e8e8,,,
+gen-paper-random_support,generated/paper-random_support/paper-random_support_s7.wcnf,wcnf,bb2e4da5c0d830dd8871d626bae60f1ce8be95df43f790178d783dc17f9a8073,,,
+gen-paper-random_support,generated/paper-random_support/paper-random_support_s8.wcnf,wcnf,be381dfd8b8693cfc5c547ae6dda6a627d0a930c9284c37529877e7c29d80b27,,,
+gen-paper-random_support,generated/paper-random_support/paper-random_support_s9.wcnf,wcnf,fe5037ee92a1abfffa00ababdfb5f99197b797287754e0ed549bbad2e1a9dc55,,,
+gen-maxcut-reg3,generated/maxcut-reg3/maxcut-reg3_s1.mc,maxcut,376f4d2033dccc27509765ccb20b034d60b2ba74d597b7d427207ee68952ae0c,,,
+gen-maxcut-reg3,generated/maxcut-reg3/maxcut-reg3_s10.mc,maxcut,de7288a8e0be168d00ba3fc5f7983d125484aff4d7aa4ca2a6facaa5e3ed3c51,,,
+gen-maxcut-reg3,generated/maxcut-reg3/maxcut-reg3_s2.mc,maxcut,79346db457ae2a5b3bbddce92b8154fce80ecb89f8ccb056ec85e6c3997e4ed0,,,
+gen-maxcut-reg3,generated/maxcut-reg3/maxcut-reg3_s3.mc,maxcut,1e68f439c480580dff09755e9a676975d3e399929324de4d380082cf857a621c,,,
+gen-maxcut-reg3,generated/maxcut-reg3/maxcut-reg3_s4.mc,maxcut,35eb231bef15f84ba80d8d7ce56fa6abd32ff9ecb8d27315a455e167d9e275fd,,,
+gen-maxcut-reg3,generated/maxcut-reg3/maxcut-reg3_s5.mc,maxcut,50fe70995f9c23f76abe95f18d1ae008252b91e4c2d09df4bcac1cfbb345733d,,,
+gen-maxcut-reg3,generated/maxcut-reg3/maxcut-reg3_s6.mc,maxcut,e82c0742ba775ec09b0095fa67553b31428f152daddeaedc892d6127c39141b2,,,
+gen-maxcut-reg3,generated/maxcut-reg3/maxcut-reg3_s7.mc,maxcut,5946a9eed3f05e2e537f0bdeee6b9b88bf6b84663bdd34baa1628e9bdfb17a68,,,
+gen-maxcut-reg3,generated/maxcut-reg3/maxcut-reg3_s8.mc,maxcut,efdbab85420b44c90510a5d83e180f101b1870cc943bcbf256c76963567b068c,,,
+gen-maxcut-reg3,generated/maxcut-reg3/maxcut-reg3_s9.mc,maxcut,503ab941fb04717656cdbb147d4e56399ea35f35d9a66e3732e4350ed8c0cdc4,,,
+gen-maxcut-reg4,generated/maxcut-reg4/maxcut-reg4_s1.mc,maxcut,2338b6a0a68c3a621098926c598fcaf1433a7fccf7f331e2f64eac7dc8cf890e,,,
+gen-maxcut-reg4,generated/maxcut-reg4/maxcut-reg4_s10.mc,maxcut,4fc9a7cc8896469c0352c52e4aed1f18a474dc15758866d10856f16d6b1f2c40,,,
+gen-maxcut-reg4,generated/maxcut-reg4/maxcut-reg4_s2.mc,maxcut,6c7474b34cdbb9a393bcd40608d7aae22402c503e8c6c273349c709a8a624db4,,,
+gen-maxcut-reg4,generated/maxcut-reg4/maxcut-reg4_s3.mc,maxcut,7d39e992e746b0d1a8fcc8ee35c4f07fc79d8189ed0dead22f5264e849d81143,,,
+gen-maxcut-reg4,generated/maxcut-reg4/maxcut-reg4_s4.mc,maxcut,13b43932068bb9f46ea30102369d60d4724c67732cacb88ce88fceb8bef651f6,,,
+gen-maxcut-reg4,generated/maxcut-reg4/maxcut-reg4_s5.mc,maxcut,61b9daf81cba8161fe56b3f2d802fc907a4993a258b40a1f429a6eb3e233dd94,,,
+gen-maxcut-reg4,generated/maxcut-reg4/maxcut-reg4_s6.mc,maxcut,a95d753663a872464b51f259c5114f230d476dbc2cc318bd82fcdbb5bf7f5feb,,,
+gen-maxcut-reg4,generated/maxcut-reg4/maxcut-reg4_s7.mc,maxcut,03180ac7630f630fd13239dea952c5b4fddfe7bb6f8179e194c8f4e3582febe8,,,
+gen-maxcut-reg4,generated/maxcut-reg4/maxcut-reg4_s8.mc,maxcut,f410313da3165de530743d46c367fd0c325997dc33ed27d35e0f4a7e3a698193,,,
+gen-maxcut-reg4,generated/maxcut-reg4/maxcut-reg4_s9.mc,maxcut,6ab378282054e506eaaf446bfee02b4f8700fc7292a0ca19e2bed6e6cc8cb73c,,,
+gen-maxcut-sbm,generated/maxcut-sbm/maxcut-sbm_s1.mc,maxcut,bc7891255db6dcd00567d0a098ac1f0ca00c682f001d4031f626e529b558beb1,,,
+gen-maxcut-sbm,generated/maxcut-sbm/maxcut-sbm_s10.mc,maxcut,b24eacc61c1e223b91153339a6b0d71dd312021f941ce01c674346b4056e7561,,,
+gen-maxcut-sbm,generated/maxcut-sbm/maxcut-sbm_s2.mc,maxcut,03bd27ad8845f9090872d81f3a3ba2d9a9581b1471d36328824870e085556cf6,,,
+gen-maxcut-sbm,generated/maxcut-sbm/maxcut-sbm_s3.mc,maxcut,27888ff11b7579294e64b9979acad27e4abcd9cb11fbe29a0277ba75ca97ff00,,,
+gen-maxcut-sbm,generated/maxcut-sbm/maxcut-sbm_s4.mc,maxcut,1ac9253575aac93df53edc67d97a47b6dc31fa8588fe65af765aa07c036239f4,,,
+gen-maxcut-sbm,generated/maxcut-sbm/maxcut-sbm_s5.mc,maxcut,ac8329ce4d8feafeb81815e188c7e8fc5ff91b2dc13deafad5992d1ac948e8f3,,,
+gen-maxcut-sbm,generated/maxcut-sbm/maxcut-sbm_s6.mc,maxcut,79d539a2b96b56ba0e21558c8602708367135c3faecaf5947759839d253ff49b,,,
+gen-maxcut-sbm,generated/maxcut-sbm/maxcut-sbm_s7.mc,maxcut,f96d3d879c26dfce34442813976f2b7866cc8f5db20b3a06e30dfd90fdd6dd81,,,
+gen-maxcut-sbm,generated/maxcut-sbm/maxcut-sbm_s8.mc,maxcut,585e3cc9a0f096b6ccbf1ef2d55a776d783c7d884c0b1171094b5529f1b3f0ef,,,
+gen-maxcut-sbm,generated/maxcut-sbm/maxcut-sbm_s9.mc,maxcut,7ce29e02ee65acb94538659048be7f78ce10ceed66ba50d107bb4d59c99dd90f,,,

@@ -56,7 +56,7 @@ Status: open, in progress, or closed. "Discuss" means the design is not settled 
 | T14 | Running sum check | closed | T12 | |
 | T15 | Partial constraints and orientation modes | open | T13 | yes |
 | T16 | Experiment runner | closed | T10 | |
-| T17 | Benchmark sets | open | T03 | yes |
+| T17 | Benchmark sets | closed | T03 | done |
 | T18 | Ablation study 1 | open | T14, T16, T17 | |
 | T19 | Strength of C(v) on application instances | open | T03 | yes |
 | T20 | External baselines | open | T16, T17 | |
@@ -237,6 +237,11 @@ Order of work (3 Nov): the basics come first, in this order: T10, T11–T14, the
   - Max-Cut on regular graphs and block models.
 - Keep a list with checksums and known optima.
 - Done when the sets are in place and the known optima are confirmed on the small instances.
+- Closed 3 Nov. The downloads were approved and Gset was skipped: its graphs are far beyond exact search, and most of its values are unproven. `data/README.md`, Section 5, has the details.
+  - `data/fetch.sh` downloads and checks, `data/prepare.sh` converts and generates, and `data/manifest.py` writes `data/sets.csv`: 560 instances in 20 sets, with SHA-256 sums.
+  - The 178 Biq Mac optima come from `biqmaclib.pdf`. The weighted Borchers files needed a header fix.
+  - The 10 generated families have 10 seeds each, and their sizes were calibrated on the failed-literal baseline.
+  - `tools/grids/t17_confirm.toml` confirms the known optima of the 16 Biq Mac instances that msolver solves quickly (`results/t17_confirm.csv`).
 
 **T18 Ablation study 1.**
 - Compare four configurations with the same branching:

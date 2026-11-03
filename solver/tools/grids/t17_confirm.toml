@@ -1,0 +1,18 @@
+# T17: the known optima of the Biq Mac instances that msolver solves quickly,
+# the 2D and 3D tori t2g10 and t3g5 and the sparse graphs pm1s_80, confirmed
+# with and without the pruning constraints.
+name = "t17_confirm"
+timeout = 300
+optima = "../data/sets.csv"
+
+[configs]
+baseline = "--ls --ub=failed --value=jw"
+constraints = "--ls --ub=failed --value=jw --prune --propagate --sum-check"
+
+[sets.biqmac-tori]
+files = ["../data/biqmac/all/mac/ising/t2g10_*", "../data/biqmac/all/mac/ising/t3g5_*"]
+options = "--format=maxcut"
+
+[sets.biqmac-pm1s80]
+files = ["../data/biqmac/all/mac/rudy/pm1s_80.*"]
+options = "--format=maxcut"

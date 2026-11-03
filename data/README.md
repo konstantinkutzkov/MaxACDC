@@ -1,6 +1,6 @@
 # Datasets
 
-This file plans the instance sets for experiments with the pruning constraints. Nothing has been downloaded yet. For each set, the file records where to get it, what it contains, and how close it is to Max 2-SAT. Links and sizes were checked on 2026-10-28. The sizes come from directory listings, HTTP headers, or the papers.
+This file plans the instance sets for experiments with the pruning constraints. For each set, the file records where to get it, what it contains, and how close it is to Max 2-SAT. Links and sizes were checked on 2026-10-28. The sizes come from directory listings, HTTP headers, or the papers. Step 1 of the downloads was done on 2026-11-03; Section 5 lists what is in place.
 
 ## Storage
 
@@ -88,7 +88,35 @@ Random families of growing size show how the running time scales with n. The pub
 
 ## 4. Order of downloads
 
-1. Small sets with known optima: Biq Mac (9.6 MB), Gset (10.6 MB), Borchers and Furman, and the MaxSAT Lib family `maxcut` (0.8 MB).
+1. Small sets with known optima: Biq Mac (9.6 MB), Gset (10.6 MB), Borchers and Furman, and the MaxSAT Lib family `maxcut` (0.8 MB). Done on 2026-11-03, except Gset: its graphs have 800–20,000 nodes, far beyond exact search, and most of its values are not proven optimal.
 2. The MaxSAT metadata (52 MB). From `base.db`, select the instances whose soft clauses have length at most 2 and that have few hard clauses. Then download only those families.
 3. The application sets, smallest first: `generalized-ising` (5 MB), `bio-repair` (58 MB), `haplotyping-pedigrees` (558 MB), protein design (1.7 GB), single-cell phylogeny (5.2 GB).
 4. Generated families, for the scaling experiments.
+
+## 5. What is in place (2026-11-03)
+
+Three scripts rebuild the sets, run in this order:
+- `fetch.sh` downloads step 1 into the subfolders, checks the SHA-256 sums and unpacks. The archives hold only regular files with relative paths.
+- `prepare.sh` makes the files readable by msolver and generates the random families. It has two fixes:
+  - The weighted Borchers files have a `p cnf` header but a weight before each clause, so readers take them for plain CNF. Their copies in `borchers/wcnf/` have the header `p wcnf`.
+  - The MaxSAT Lib instances are gzipped; they are unpacked next to the archives.
+- `python3 -I manifest.py` writes `sets.csv`: one row per instance, with the set, the path, the format (`maxcut` means `--format=maxcut`), the SHA-256 sum, and the known optimum if there is one. The known optima come from `optima_*.csv`.
+- The experiment runner reads `sets.csv` as its file of known optima (`optima = "../data/sets.csv"` in a grid).
+
+The sets, 560 instances:
+
+| Set | Instances | Known optima |
+|---|---:|---|
+| `biqmac-rudy`: Max-Cut on rudy graphs, 60–100 nodes (`g05`, `pm1s`, `pm1d`, `w`, `pw`) | 130 | all, from `biqmaclib.pdf`, Tables 6–8 |
+| `biqmac-ising`: Liers' spin glasses, 1D chains with 100–300 spins, 2D tori with 100–400 spins, 3D tori with 125–343 spins | 48 | all, from Tables 9–10 |
+| `borchers-2sat`, `-3sat`, `-w2sat`, `-w3sat`: 50, 100 and 150 variables | 17, 11, 17, 10 | none in the archive |
+| `mse-maxcut-bipartite`, `-dimacs`, `-random`, `-spinglass`: MaxSAT Lib family `maxcut` | 100, 62, 40, 25 | none in the archive; the MaxSAT metadata (step 2) has them |
+| `gen-gnp-d4`, `-d6`, `-d10`, `-d16`: Max 2-SAT with random signs on G(n, p), n = 160, 130, 85, 60 | 10 each | – |
+| `gen-paper-unbiased`, `-biased`, `-random_support`: the paper's models, n = 55, 50, 70 | 10 each | – |
+| `gen-maxcut-reg3`, `-reg4`, `-sbm`: Max-Cut with unit weights on random 3- and 4-regular graphs (n = 220, 130) and a two-block model (n = 140, p<sub>in</sub> = 0.05, p<sub>out</sub> = 0.2) | 10 each | – |
+
+The generated families use seeds 1–10. Their sizes were chosen so that the failed-literal baseline (`--ls --ub=failed --value=jw`) needs seconds to tens of seconds per instance; the sparse families have heavy tails, so a few instances take much longer.
+
+`biqmac/ising/ising_all.tar.gz` was downloaded too, but its chains are identical to those in `biqmac/all/mac/ising/`, so the sets do not use it.
+
+msolver confirms the known optima of the 16 Biq Mac instances it solves quickly: the tori `t2g10` and `t3g5` and the graphs `pm1s_80`. The results are in `solver/results/t17_confirm.csv`. The dense Biq Mac graphs, such as `g05_60`, take more than 2 minutes.
