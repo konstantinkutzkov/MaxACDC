@@ -21,10 +21,11 @@ The Python tooling for the solver. It needs Python 3.11 or newer (for `tomllib`)
   - It checks that all runs agree on each instance's cost and match the known optima, and prints a summary per set and configuration: solved runs, timeouts, PAR-2, and nodes and time on the instances that every configuration solved.
   - It refuses a solver that is not a Release build unless `--any-build` is given. `--jobs` runs in parallel, which makes the times noisier.
 - `analysis/` holds the scripts behind the tables and statistics in `notes/results.md`, named after their ticket. They read the runner's CSV files and print Markdown. For T18:
-  - `t18_tables.py`: the tables of both stages;
+  - `t18_tables.py`: the tables of both stages, and how often C(v) acts;
   - `t18_significance.py`: the paired tests of failed against failed-full, and the instances that only one of them solved;
   - `t18_checks.py`: the cost and repeatability checks;
-  - `t18_degree.py`: the plain and the effective degree of the instances against the gain from C(v).
+  - `t18_degree.py`: the plain and the effective degree of the instances against the gain from C(v);
+  - `t18_profile.py`, `t18_profile_parts.py` and `t18_counters.py`: the profiles of failed, failed-cv and failed-full on four instances, their split into the parts of the search, and the instructions, cycles and memory (macOS: `/usr/bin/sample` and `/usr/bin/time -l`).
 
 Examples, run in `solver/`:
 

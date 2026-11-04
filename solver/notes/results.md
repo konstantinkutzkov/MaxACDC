@@ -178,7 +178,7 @@ Summary:
 - failed-full solves 215 of the 560 instances and failed 198. 18 instances are solved only with the constraints and one only without (exact McNemar test, p ≈ 1e-4). 14 of the 18 finish within 40 s, so timing noise does not explain them.
 - The gains come from the sparse Max 2-SAT and Max-Cut sets (clauses/n up to 6) and from the Ising set: its toroidal grids are sparse, and the weights of its chains fall with distance (see the structure section below). There C(v) cuts 13–62% of the leaves. failed-full is better on all 10 instances of gnp d4, d6, d10 and Max-Cut reg4, on 15 of the 17 Borchers 2-SAT instances, on 24 of the 25 spin glasses and on 31 of the 48 Ising instances (worse on none). On the 100 bipartite instances, which neither solves, it closes more of the space on 87.
 - On the paper's unbiased and biased classes and on the dense Max-Cut sets (sbm, dimacs, random, rudy), C(v) cuts at most 1% of the leaves. failed-full is slower on every instance of the paper's two classes and of sbm (median 11–13%), with at most 2.4% fewer nodes. On dimacs, random and rudy it closes 15–24% less of the space in 60 s (medians).
-- The extra time is spent in the UB. On these dense sets the UB takes 11–27% more time per node (paper unbiased: 0.92 ms against 0.81 ms), and propagation takes almost none. The failed-literal probes assign literals in the same state that keeps the constraints' counters, so each probe also updates the counters, which the UB does not read. Stage 2 shows most of the cost with C(v) alone (paper unbiased: failed-cv 11% slower than failed, failed-full 16%), so it does not come from propagation; the sum check adds a few percent.
+- The extra time is spent in the UB. On these dense sets the UB takes 11–27% more time per node (paper unbiased: 0.92 ms against 0.81 ms), and propagation takes almost none. The failed-literal probes assign literals in the same state that keeps the constraints' counters, so each probe also updates the counters, which the UB does not read. The profile at the end of this section confirms it. Stage 2 shows most of the cost with C(v) alone (paper unbiased: failed-cv 11% slower than failed, failed-full 16%), so it does not come from propagation; the sum check adds a few percent.
 - Per instance, failed-full is better on 274 instances and worse on 269 (p = 0.86). On the 197 instances that both solved, its median search time is 0.95 of failed's (Wilcoxon signed-rank test on the log ratios, p ≈ 4e-6): the wins are large and the losses small.
 
 ### Stage 2: nine configurations on the 216 instances solved in stage 1
@@ -317,3 +317,34 @@ Summary:
 - From 16 on, C(v) cuts at most 2.8% of the leaves in every set but random_support (medians per set), so the losses there come from the overhead described in stage 1. How much it prunes depends on more than the degree: over all instances, the rank correlation of the C(v) share with the effective degree is −0.65, the same as with the plain count.
 - Exceptions: on random_support (effective degree 20.2), C(v) cuts 9.2% of the leaves and failed-full is better on 8 of the 10 instances; the reason is open. gnp d16 lies on the boundary (15–17, with 4 better and 6 worse).
 - The effective degree can also be computed per variable in the residual formula at a node, so it is a candidate test for when to add C(v).
+
+### Profile: why the constraints slow down the dense instances
+
+Four instances were profiled under failed, failed-cv and failed-full: the paper's unbiased s1, sbm s1 and DIMACS sanr400, which are dense and slower with the constraints, and gnp d10 s1 as a sparse control. `/usr/bin/sample` took a sample every millisecond of a Release build with debug information (`tools/analysis/t18_profile.py`). Each sample carries the source line of its program counter, and inlined code keeps the lines of the function it came from, so the samples split into the parts of the search even where the counter updates are inlined (`t18_profile_parts.py`). A build without automatic inlining (`-fno-inline-functions`) serves as a cross-check. Instructions, cycles and peak memory come from `/usr/bin/time -l` on the normal Release build (`t18_counters.py`).
+
+Hardware counters, relative to failed:
+
+| instance | cycles per node, failed-cv / full | instructions per node, failed-cv / full | instructions per cycle, failed / failed-cv / full | nodes, failed-cv / full | cycles of the run, failed-cv / full |
+|---|---:|---:|---:|---:|---:|
+| paper unbiased s1 | +11% / +12% | +16% / +20% | 3.35 / 3.51 / 3.60 | −0.3% / −2.4% | +11% / +10% |
+| sbm s1 | +10% / +12% | +10% / +12% | 3.56 / 3.56 / 3.55 | 0 / 0 | +10% / +12% |
+| DIMACS sanr400 | +17% / +23% | +25% / +35% | 3.47 / 3.70 / 3.79 | 0 / 0 | +17% / +23% |
+| gnp d10 s1 | +6% / +15% | +9% / +16% | 3.54 / 3.64 / 3.58 | −22% / −66% | −18% / −61% |
+
+The profile, in microseconds per node:
+
+| instance | failed | failed-cv: extra | of which counter updates in the UB probes | of which creating C(v) | failed-full: propagation and sum check |
+|---|---:|---:|---:|---:|---:|
+| paper unbiased s1 | 721 | +69 | +76 | +0.3 | 1.7 |
+| sbm s1 | 4,620 | +541 | +265 | 0.0 | 18.7 |
+| DIMACS sanr400 | 523 | +101 | +86 | +0.2 | 10.4 |
+| gnp d10 s1 | 79 | +6.3 | +6.2 | +0.1 | 0.3 |
+
+Summary:
+- The constraints make a node 6–17% more expensive in cycles with C(v) alone, and 12–23% with propagation and the sum check, on the sparse control as on the dense instances.
+- The cost is the counter updates in the failed-literal probes. At every node the UB tries each free variable with unit propagation and undoes it again. Each assignment and each undo also updates the constraints that have a term on the clauses it touches, although the UB never reads them. These updates take all of the extra time on the unbiased instance (the other parts move by a few microseconds), 86 of the 101 µs on sanr400 and 6.2 of the 6.3 µs on gnp d10. On sbm the other half falls on other lines of the same loops; in the build without automatic inlining, the counter updates take all of it (529 µs against 510 µs extra).
+- Creating C(v) costs at most 0.6 µs per node, and the counter updates on the search path itself at most 0.1 µs. Propagation and the sum check cost at most 19 µs per node, at most 2% of a node's time.
+- There is no cache effect. Peak memory grows by at most 0.1 MB with the constraints (1.4–2.2 MB in all runs), and the instructions per cycle stay the same or rise, so the extra cycles are extra instructions.
+- The search trees are the same on the dense instances, so they lose per node, not by searching more. On gnp d10 a similar cost per node buys 22% fewer nodes with C(v) alone, and 66% fewer with propagation and the sum check.
+- In stage 1, C(v) is added on every branch to the nonpreferred value; no constraint was skipped. On the paper's two classes and the dense Max-Cut sets it acts almost never: the medians per set are 0.00–0.01 prunes and 0.00–0.19 forced literals per constraint. On the sparse Max 2-SAT and Max-Cut sets and on Ising they are 0.13–0.62 prunes and 0.52–2.23 forced literals.
+- Two remedies follow. The UB could leave the counters alone, since it undoes its assignments before the node continues; that removes the cost on every instance. Or C(v) could be left out where it cannot act, for example by the effective degree; that removes the cost wherever it is left out.

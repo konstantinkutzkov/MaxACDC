@@ -153,6 +153,18 @@ def ub_time_table(rows):
               f"{ms('failed', 'time_ub'):.2f} / {ms('failed-full', 'time_ub'):.2f} |")
 
 
+def activity_table(rows):
+    """How often C(v) acts in failed-full: prunes and forced literals per constraint (medians)."""
+    sets, groups = grouped(rows)
+    print("| set | prunes per C(v) | forced literals per C(v) |")
+    print("|---|---:|---:|")
+    for s in sets:
+        runs = [c["failed-full"] for c in groups[s] if int(c["failed-full"]["constraints"]) > 0]
+        prunes = st.median(int(r["prunes_constraint"]) / int(r["constraints"]) for r in runs)
+        forced = st.median(int(r["forced_constraint"]) / int(r["constraints"]) for r in runs)
+        print(f"| {s} | {prunes:.2f} | {forced:.2f} |")
+
+
 def main():
     s1, s2 = load(sys.argv[1]), load(sys.argv[2])
     print("## stage 1\n")
@@ -169,6 +181,8 @@ def main():
     units_table(s2)
     print("\n## stage 1, time per node\n")
     ub_time_table(s1)
+    print("\n## stage 1, C(v) activity\n")
+    activity_table(s1)
 
 
 if __name__ == "__main__":
