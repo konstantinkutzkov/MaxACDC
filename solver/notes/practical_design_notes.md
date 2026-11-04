@@ -86,44 +86,97 @@ bound. It is exact unless two literals of D are true. For [E true] the only
 linear lower bounds are weak ones, such as a single literal or the average of
 the literals.
 
-**Hard clauses (added 5 November).** Soft clauses may carry weights, as in the
-weighted form of C(v) in T12. Here gain_v is the soft weight satisfied with
-v = 1 minus that with v = 0, the other variables fixed, and C(v) says
-gain_v < 0. The terms still come only from the soft clauses. The hard clauses
-enter as a condition on the flip: changing v = 0 to v = 1 falsifies a hard
-clause (¬v ∨ H) whose H is false, and the flipped assignment is then not
-feasible and cannot replace the current one.
-- *Lemma.* Write the preferred literal of each variable as v, as above, and
-  suppose the formula has a feasible assignment. Then some optimal feasible
-  assignment α satisfies the following for every v with v = 0 in α: if every
-  hard clause (¬v ∨ H) has H true in α, then gain_v < 0.
-- *Proof.* Among the optimal feasible assignments, take α with the most
-  variables at their preferred value, and suppose some v violates the
-  statement. Set v = 1. Each hard clause (¬v ∨ H) stays satisfied by H, each
-  hard clause containing v becomes satisfied, and the other hard clauses are
-  unchanged. So the new assignment is feasible. Since gain_v ≥ 0, it is also
-  optimal, and it has one more preferred value, a contradiction.
-- With preferred values chosen per node (T12), the proof is the same with the
-  first optimum in depth-first order, preferred branches first: the flipped
-  assignment lies in the preferred branch of the node, which comes earlier. A
-  hard clause (¬v ∨ H) that is already satisfied at the node drops out of the
-  condition.
-- Only the hard clauses that contain ¬v enter, since the flip changes no other
-  variable. The variables of the terms may occur in hard clauses.
-- Special cases:
-  - no hard clause contains ¬v: C(v) holds without a condition. This includes
-    the case in which neither v nor any variable of the terms occurs in a hard
-    clause;
-  - T12 adds C(v) only when no open hard clause at the node contains ¬v, so no
-    condition is left, and skips C(v) otherwise;
-  - T15, orientation: choose the preferred literal so that no open hard clause
-    contains ¬v;
-  - T15, big-M: write the condition into the constraint. For each open hard
-    clause (¬v ∨ H), add the term M·[H true] and raise the bound by M, with
-    M ≥ (total weight of the terms) − (bound). This is the full lemma.
-- Where it is weak: under an exactly-one constraint, changing any single one of
-  its variables falsifies a hard clause, so the condition never holds for them.
-  Such groups would need a lemma for swapping two variables.
+**Hard clauses (added 5 November).** This extends Lemma 2.4 of the paper to
+soft and hard clauses of any length, in the notation of the paper's Section 2:
+**v** is a variable, and v, ¬v are its literals. As in Lemma 2.4, the lemma is
+stated for a literal v, so C(v) goes to the branch v = 0. D and E are the rests
+of soft clauses, as above; [D = 0] is the term [D false], and [E = 1] the term
+[E true]. R is the rest of a hard clause, since H is a formula in the paper.
+
+*Setting.*
+- F has soft and hard clauses of any length. A soft clause of weight w counts
+  as w copies, and the degrees d and d₁ count soft clauses only.
+- A complete assignment is feasible if it satisfies every hard clause. Its
+  score F(x) is the number of soft clauses it satisfies, and OPT(F) is the
+  largest score of a feasible assignment, or −∞ if there is none.
+- In a residual formula, the satisfied hard clauses are removed, and the false
+  literals are deleted from the other hard clauses.
+- The soft clauses containing a literal v are the units (v) and the clauses
+  (v ∨ D), where D is the disjunction of the other literals and is nonempty.
+  D = 0 means that all literals of D are false. In 2-CNF, D is a single
+  literal u ∈ N(v).
+
+With the other variables fixed, equation (1) of the paper becomes
+
+    gain_v = (d₁(v) + #{(v ∨ D) : D = 0}) − (d₁(¬v) + #{(¬v ∨ E) : E = 0}).   (1′)
+
+*Lemma 2.4′ (Pruning constraints with hard clauses).* Let v be a literal of an
+unassigned variable of the residual formula F. Write the hard clauses
+containing ¬v as (¬v ∨ R), where R is the disjunction of the other literals;
+for a hard unit (¬v), R is empty and hence false. Define
+
+    C(v):  Σ_{(v∨D)} [D = 0] + Σ_{(¬v∨E)} [E = 1]
+             ≤  d(¬v) − d₁(v) − 1 + (d(v) + 1)·#{(¬v ∨ R) : R = 0},
+
+where the sums range over the soft clauses, and [·] is 1 if the condition
+holds and 0 otherwise. Consider an assignment to the other variables of the
+clauses that contain **v**.
+- If it satisfies C(v), then setting v = 1 falsifies a hard clause, or setting
+  v = 0 satisfies strictly more soft clauses than setting v = 1.
+- If it violates C(v), then setting v = 1 satisfies at least as many soft
+  clauses as setting v = 0, and every hard clause satisfied with v = 0 stays
+  satisfied.
+
+Consequently,
+
+    OPT(F) = max( OPT(F[v=1]), OPT(F[v=0] ∧ C(v)) ).
+
+If no hard clause contains ¬v, the bound is d(¬v) − d₁(v) − 1. In 2-CNF,
+[u = 0] = ¬u and [w = 1] = w, and C(v) is then exactly equation (2) of the
+paper.
+
+*Proof.* Suppose first that some R is false. Then setting v = 1 falsifies
+(¬v ∨ R). The bound is at least d(v) + d(¬v) − d₁(v), while the left-hand side
+has d(v) − d₁(v) D-terms and at most d(¬v) E-terms, so the assignment
+satisfies C(v). Suppose now that every R is true, so that the bound is
+d(¬v) − d₁(v) − 1. By (1′), setting v = 0 is strictly better if and only if
+
+    d₁(¬v) + #{(¬v ∨ E) : E = 0}  ≥  d₁(v) + #{(v ∨ D) : D = 0} + 1.
+
+Substituting #{(¬v ∨ E) : E = 0} = d(¬v) − d₁(¬v) − Σ [E = 1] and
+#{(v ∨ D) : D = 0} = Σ [D = 0] turns this inequality into C(v), as in
+Lemma 2.4. If C(v) is violated, setting v = 1 is therefore at least as good.
+It keeps every hard clause satisfied: those containing ¬v are satisfied by
+their R, those containing v become satisfied, and the others do not change.
+For the identity, every feasible assignment of the branch v = 0 that violates
+C(v) is matched by the same assignment with v = 1, which is feasible and at
+least as good.
+
+*One optimum for all constraints.* The proofs of Lemmas 3.1 and 4.1 carry over
+with one more case. Choose x* as there, among the optimal feasible
+assignments, and suppose that x* takes the nonpreferred value at **v**. If
+some R is false in x*, then x* satisfies the constraint added at **v**.
+Otherwise, changing **v** to its preferred value gives a feasible assignment,
+and the argument there applies unchanged. The pruning constraints on the
+branch need no such case, since the proofs show directly that x* satisfies
+them.
+
+*Special cases.*
+- No hard clause contains ¬v: C(v) is the constraint above, and equation (2)
+  of the paper in 2-CNF. This includes the case in which neither **v** nor any
+  variable of the terms occurs in a hard clause.
+- T12 adds C(v) only when no open hard clause at the node contains ¬v, so that
+  the last term of the bound is 0, and skips C(v) otherwise.
+- T15, orientation: choose the preferred literal so that no open hard clause
+  contains its negation.
+- T15, big-M: the constraint of the lemma, written with the terms
+  (d(v) + 1)·[R = 1] on the left and the bound raised by d(v) + 1 per hard
+  clause containing ¬v.
+
+*Where it is weak.* Under an exactly-one constraint, changing any single one
+of its variables falsifies a hard clause. For these variables, some R is false
+in every feasible assignment of the branch v = 0, so C(v) never excludes one.
+Such groups would need a lemma for swapping two variables.
 
 ## 2. Representation and propagation
 

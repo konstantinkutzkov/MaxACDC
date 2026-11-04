@@ -192,12 +192,12 @@ Order of work (3 Nov): the basics come first, in this order: T10, T11–T14, the
 - The value tried first is the preferred one.
   - `--value=jw` takes the literal with the larger weighted Jeroslow–Wang score J(ℓ) = Σ w·2^−(unassigned literals), summed over the open soft clauses that contain ℓ. Ties go to v = 1.
   - The default `--value=false` keeps the old order. The variable order stays the index order until T09.
-- `--prune` adds C(v) on entering the second branch. Let p be the preferred literal and n = ¬p. C(v) is built from the residual formula at the node, in the weighted form for any clause length (design notes, Section 1):
-  Σ w·[D false] over the open soft clauses (p ∨ D) + Σ w·[E true] over the open soft clauses (n ∨ E) ≤ (weight of the open soft clauses with n) − (weight of the soft units on p) − 1.
-  - The soft units on p are the unit weights of T08; they move to the right-hand side. Units on n get no term.
+- `--prune` adds C(v) on entering the second branch. Let ℓ_v be the preferred literal, as in the paper. C(v) is built from the residual formula at the node, in the weighted form for any clause length (design notes, Section 1):
+  Σ w·[D false] over the open soft clauses (ℓ_v ∨ D) + Σ w·[E true] over the open soft clauses (¬ℓ_v ∨ E) ≤ (weight of the open soft clauses with ¬ℓ_v) − (weight of the soft units on ℓ_v) − 1.
+  - The soft units on ℓ_v are the unit weights of T08; they move to the right-hand side. Units on ¬ℓ_v get no term.
   - The constraint is strict, so ties go to the preferred branch.
 - C(v) is not added in two cases:
-  - an open hard clause contains n. Flipping v could then falsify it, and the dominance argument fails (see T15);
+  - an open hard clause contains ¬ℓ_v. Flipping v could then falsify it, and the dominance argument fails (see T15);
   - its terms cannot exceed the right-hand side, so no completion violates it.
 - A node that violates a constraint is pruned and counted as `prunes_constraint`. Propagation is T13.
 - Soundness with per-node preferences: the first optimal assignment in depth-first order, with the preferred branches first, survives every constraint on its path.
@@ -227,9 +227,9 @@ Order of work (3 Nov): the basics come first, in this order: T10, T11–T14, the
 **T15 Partial constraints and orientation modes (discuss first).**
 - Dropping terms: drop long D-terms, and keep only a subset of the literals of each E-term. Both have parameters.
 - Orientation modes: the preferred value chosen per node (the default), or a fixed global orientation π, which later learning will need.
-- Hard clauses. T12 skips C(v) when an open hard clause contains the nonpreferred literal n. Two ways to keep the constraint:
-  - orient v so that n has no open hard clause;
-  - add, for each such hard clause (n ∨ E), the term [E true] with a weight M ≥ (term weight) − (right-hand side), and raise the right-hand side by M per clause. The constraint then acts only on the completions in which the flip keeps every hard clause satisfied.
+- Hard clauses. T12 skips C(v) when an open hard clause contains the nonpreferred literal ¬ℓ_v (Lemma 2.4′ in the design notes, Section 1). Two ways to keep the constraint:
+  - choose ℓ_v so that no open hard clause contains ¬ℓ_v;
+  - add, for each such hard clause (¬ℓ_v ∨ R), the term [R true] with a weight M ≥ (term weight) − (right-hand side), and raise the right-hand side by M per clause. The constraint then acts only on the completions in which the flip keeps every hard clause satisfied.
 - Every option gets a switch.
 - Done when T04 passes for all combinations.
 
