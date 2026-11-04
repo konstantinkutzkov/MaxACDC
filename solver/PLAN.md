@@ -56,6 +56,7 @@ Status: open, in progress, or closed. "Discuss" means the design is not settled 
 | T13 | Constraint propagation | closed | T12 | |
 | T14 | Running sum check | closed | T12 | |
 | T15 | Partial constraints and orientation modes | open | T13 | yes |
+| T25 | When to add C(v) | open | T12, T18 | yes |
 | T16 | Experiment runner | closed | T10 | |
 | T17 | Benchmark sets | closed | T03 | done |
 | T18 | Ablation study 1 | closed | T14, T16, T17 | |
@@ -231,6 +232,31 @@ Order of work (3 Nov): the basics come first, in this order: T10, T11–T14, the
   - add, for each such hard clause (n ∨ E), the term [E true] with a weight M ≥ (term weight) − (right-hand side), and raise the right-hand side by M per clause. The constraint then acts only on the completions in which the flip keeps every hard clause satisfied.
 - Every option gets a switch.
 - Done when T04 passes for all combinations.
+
+**T25 When to add C(v) (discuss first).**
+- Raised on 4 Nov. In T18, C(v) made a node 10–17% more expensive in cycles on the three dense instances profiled, with C(v) alone, mostly through counter updates in the failed-literal probes. On the dense sets (effective degree 16 or more) it cut at most 2.8% of the leaves, except on random_support (9.2%). With effective degree at most 10, failed-full was better than failed on 245 instances and worse on 33; from 16 on, it was better on 21 and worse on 220.
+- So the search should add C(v) only where it is likely to act. Leaving a constraint out never costs exactness, since a constraint only prunes. T12 already skips a C(v) that no completion can violate.
+- The test has to predict whether C(v) will prune or force anything below its node. It prunes only once its true terms outweigh its slack, and a term comes true only when a variable of its clause is assigned, by a branch or by propagation. That depends on:
+  - the constraint: its number of terms, its slack and its term weights, for example the fewest of its heaviest terms that outweigh the slack;
+  - its literals: if many of its terms are on infrequent variables, the search is less likely to branch on them. The index order ignores frequency, but the rules of T09 would not;
+  - the depth of the search below the node, which the UB decides. Under unit cancellation, C(v) cut 20–56% of the leaves on most dense sets, and under failed literals 0.2–2.8% (T18 stage 2).
+- Evidence so far, per instance at the root. Each number is the probability that, of a random pair of instances on which C(v) does worse and better, the worse one has the larger value:
+  - the effective degree 0.92, and the number of heaviest neighbors that carry half of v's weight 0.92 (T18);
+  - the effective degree divided by the number of variables with a neighbor 0.93 (4 Nov). In the T17 sets the dense instances are also the small ones (rank correlation −0.53 between n and the effective degree), so the absolute and the relative size cannot be told apart. Within Borchers 3-SAT (effective degree 20–28), failed-full is worse on all 9 instances with n = 50 or 100 and better on both with n = 150 (effective degree alone 0.69, divided by n 1.00).
+- Investigation, without changing the search:
+  - log every C(v). At its creation: the number of terms, the slack, the open weight and the term weights, the depth and the number of free variables, and for its variables their occurrences, weight and position in the branching order. As the outcome: whether it ever pruned or forced, and how far below its node;
+  - compare these features as predictors of the outcome, alone and combined, per set and over all sets;
+  - add test sets with one degree at several sizes, to separate the absolute from the relative size: generated gnp instances, for example d10, d16 and d20 at n = 60, 120 and 240;
+  - repeat under both UB modes and, once T09 exists, under each branching rule, since the outcome depends on both;
+  - measure what a useless C(v) costs. If the probes stop updating the constraints (the first remedy in the T18 profile), the cost falls to the creation and the updates on the search path, at most 0.7 µs per node in the profile, and a test may not be worth it. With the design in T21, the probes evaluate the constraints once per probe that ends without a clause conflict.
+- Candidate tests, to be compared:
+  - per instance: a threshold on the effective degree;
+  - per node: the effective degree of v in the residual formula, or the size of C(v) relative to the free variables;
+  - per constraint: the fewest heaviest terms that outweigh the slack, against the depth the search typically reaches below a node;
+  - by its literals: the share of the term weight on variables that the branching order reaches late;
+  - adaptive: stop adding C(v) once the constraints added so far in the run have rarely acted.
+- One part is exact. A constraint whose slack reaches its open weight can no longer act on that path, but its feeds stay in place (T13), so its counters are still updated. Detaching them until backtracking loses no pruning.
+- Done when a note in `notes/results.md` has the measurements and we have chosen a test. No change to the search before that. The chosen test then gets a switch, and T04 must pass.
 
 ## Milestone 3: evidence
 
