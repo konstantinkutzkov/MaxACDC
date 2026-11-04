@@ -50,6 +50,7 @@ Status: open, in progress, or closed. "Discuss" means the design is not settled 
 | T10 | Statistics and machine-readable output | closed | T06 | |
 | T22 | Hardening by the bound | open | T08 | |
 | T23 | Choosing the variables for failed literals | open | T08 | |
+| T24 | Linear-time 2-SAT test in the UB | open | T08 | yes |
 | T11 | Constraint store with counters | closed | T05 | |
 | T12 | C(v) on the nonpreferred branch | closed | T11 | done |
 | T13 | Constraint propagation | closed | T12 | |
@@ -162,6 +163,20 @@ Order of work (3 Nov): the basics come first, in this order: T10, T11–T14, the
   - after T13, the variables of tight constraints first.
 - Optionally, a budget of K tested variables per node.
 - Done when T04 passes, the filter leaves every node count unchanged, and the orders are compared by nodes and time on the T17 sets.
+
+**T24 Linear-time 2-SAT test in the UB (discuss first).**
+- Raised on 4 Nov. On Max 2-SAT every open clause at a node has one or two open literals. So whether the clauses not yet used by a subset are satisfiable is a 2-SAT question, and the simulated unit propagation and failed literals of T08 decide it.
+- The failed-literal pass branches one level deep on every free variable and keeps neither value, so it costs O(n·m) per node. 2-SAT takes O(n + m):
+  - strongly connected components of the implication graph (Aspvall, Plass and Tarjan, 1979), with a unit (l) as the edge ¬l → l;
+  - or Even, Itai and Shamir (1976), who keep the value that does not conflict and run both propagations in lockstep.
+- The components also give the subsets. If x and ¬x lie in one component, the clauses on the paths x ⇝ ¬x and ¬x ⇝ x are inconsistent, and every minimal inconsistent set of a 2-CNF has this form.
+- Questions:
+  - What share of the UB time do the probes take? Split the T18 profile by stage, on the dense and the sparse sets.
+  - Does a linear test give as large a bound? The bound depends on which disjoint subsets are taken. The code takes them greedily, and short paths use up fewer clauses.
+  - Clauses with three or more open literals (Borchers Max-3-SAT, application sets) still need propagation.
+  - On 2-clauses, the filter and orders of T23 would become moot.
+- A graph computation assigns nothing in the search state, so the counter updates that the profile found in the probes would not arise.
+- Done when a note in `notes/results.md` has the measurements and we have decided whether to build it. No code before that.
 
 ## Milestone 2: pruning constraints
 
