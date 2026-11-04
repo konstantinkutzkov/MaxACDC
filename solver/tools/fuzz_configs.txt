@@ -27,3 +27,9 @@
 --prune --value=jw --propagate
 --prune --propagate --no-preprocess --ub=trivial
 --prune --value=jw --propagate --sum-check --ls --ub=failed
+# T18: failed literals became the default UB, so unit cancellation is named.
+--ub=units
+--prune --value=jw --ub=units
+--prune --value=jw --sum-check --ub=units
+--prune --propagate --ub=units
+--prune --value=jw --propagate --sum-check --ub=units

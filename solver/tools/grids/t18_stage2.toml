@@ -1,0 +1,84 @@
+# T18, stage 2: the whole ladder on the instances that stage 1 solved. Run
+# with --solved-in results/t18_stage1.csv. Every configuration starts from
+# local search and prefers the Jeroslow-Wang value, so all branch the same way:
+# the baseline under each UB mode, then C(v) (cv), propagation (prop) and the
+# sum check (full) added one at a time under units and under failed literals.
+name = "t18_stage2"
+timeout = 60
+optima = "../data/sets.csv"
+
+[configs]
+units = "--ls --value=jw --ub=units"
+units-cv = "--ls --value=jw --ub=units --prune"
+units-prop = "--ls --value=jw --ub=units --prune --propagate"
+units-full = "--ls --value=jw --ub=units --prune --propagate --sum-check"
+subsets = "--ls --value=jw --ub=subsets"
+failed = "--ls --value=jw --ub=failed"
+failed-cv = "--ls --value=jw --ub=failed --prune"
+failed-prop = "--ls --value=jw --ub=failed --prune --propagate"
+failed-full = "--ls --value=jw --ub=failed --prune --propagate --sum-check"
+
+[sets.gen-gnp-d4]
+files = ["../data/generated/gnp-d4/*.wcnf"]
+
+[sets.gen-gnp-d6]
+files = ["../data/generated/gnp-d6/*.wcnf"]
+
+[sets.gen-gnp-d10]
+files = ["../data/generated/gnp-d10/*.wcnf"]
+
+[sets.gen-gnp-d16]
+files = ["../data/generated/gnp-d16/*.wcnf"]
+
+[sets.gen-paper-unbiased]
+files = ["../data/generated/paper-unbiased/*.wcnf"]
+
+[sets.gen-paper-biased]
+files = ["../data/generated/paper-biased/*.wcnf"]
+
+[sets.gen-paper-random_support]
+files = ["../data/generated/paper-random_support/*.wcnf"]
+
+[sets.gen-maxcut-reg3]
+files = ["../data/generated/maxcut-reg3/*.mc"]
+options = "--format=maxcut"
+
+[sets.gen-maxcut-reg4]
+files = ["../data/generated/maxcut-reg4/*.mc"]
+options = "--format=maxcut"
+
+[sets.gen-maxcut-sbm]
+files = ["../data/generated/maxcut-sbm/*.mc"]
+options = "--format=maxcut"
+
+[sets.borchers-2sat]
+files = ["../data/borchers/*varprobs/2satprobs/*.cnf"]
+
+[sets.borchers-3sat]
+files = ["../data/borchers/*varprobs/3satprobs/*.cnf"]
+
+[sets.borchers-w2sat]
+files = ["../data/borchers/wcnf/*varprobs/w2satprobs/*.wcnf"]
+
+[sets.borchers-w3sat]
+files = ["../data/borchers/wcnf/*varprobs/w3satprobs/*.wcnf"]
+
+[sets.mse-maxcut-bipartite]
+files = ["../data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/*.wcnf"]
+
+[sets.mse-maxcut-dimacs]
+files = ["../data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/*.wcnf"]
+
+[sets.mse-maxcut-random]
+files = ["../data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/*.wcnf"]
+
+[sets.mse-maxcut-spinglass]
+files = ["../data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/*/*.wcnf"]
+
+[sets.biqmac-rudy]
+files = ["../data/biqmac/all/mac/rudy/*"]
+options = "--format=maxcut"
+
+[sets.biqmac-ising]
+files = ["../data/biqmac/all/mac/ising/*"]
+options = "--format=maxcut"

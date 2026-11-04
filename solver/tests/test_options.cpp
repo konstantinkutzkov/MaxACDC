@@ -52,6 +52,17 @@ TEST(rejects_unknown_format) {
     CHECK(!result.error.empty());
 }
 
+TEST(parses_time_limit) {
+    const auto result = parse_options({"--time-limit=2.5", "a.wcnf"});
+    CHECK(result.error.empty());
+    CHECK(result.options.time_limit == 2.5);
+    CHECK(parse_options({"a.wcnf"}).options.time_limit == 0.0);
+    for (const char* bad : {"--time-limit=0", "--time-limit=-1", "--time-limit=", "--time-limit=1s",
+                            "--time-limit=inf"}) {
+        CHECK(!parse_options({bad}).error.empty());
+    }
+}
+
 TEST(accepts_dash_for_standard_input) {
     const auto result = parse_options({"-"});
     CHECK(result.error.empty());

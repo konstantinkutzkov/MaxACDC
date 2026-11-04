@@ -1,7 +1,9 @@
 #include "options.hpp"
 
 #include <charconv>
+#include <cmath>
 #include <cstdint>
+#include <cstdlib>
 
 namespace msolver {
 
@@ -12,6 +14,15 @@ bool parse_count(const std::string& value, std::uint64_t& out) {
     const char* last = value.data() + value.size();
     const auto [ptr, ec] = std::from_chars(value.data(), last, out);
     return ec == std::errc() && ptr == last && !value.empty();
+}
+
+// The value of an option "--name=value" as a positive number of seconds.
+bool parse_seconds(const std::string& value, double& out) {
+    char* end = nullptr;
+    const double x = std::strtod(value.c_str(), &end);
+    if (value.empty() || end != value.c_str() + value.size() || !(x > 0) || !std::isfinite(x)) return false;
+    out = x;
+    return true;
 }
 
 }  // namespace
@@ -25,6 +36,7 @@ ParseResult parse_options(const std::vector<std::string>& args) {
     const std::string ub_prefix = "--ub=";
     const std::string gate_prefix = "--ub-gate=";
     const std::string value_prefix = "--value=";
+    const std::string limit_prefix = "--time-limit=";
     for (const std::string& arg : args) {
         if (arg == "-h" || arg == "--help") {
             opt.help = true;
@@ -86,6 +98,11 @@ ParseResult parse_options(const std::vector<std::string>& args) {
             opt.search.sum_check = true;
         } else if (arg == "--propagate") {
             opt.search.propagate = true;
+        } else if (arg.starts_with(limit_prefix)) {
+            if (!parse_seconds(arg.substr(limit_prefix.size()), opt.time_limit)) {
+                result.error = "invalid time limit: " + arg;
+                return result;
+            }
         } else if (arg.starts_with(format_prefix)) {
             const std::string value = arg.substr(format_prefix.size());
             if (value == "auto") {
@@ -131,9 +148,9 @@ std::string usage_text() {
            "  --ls-restarts=N   number of local searches (default 20)\n"
            "  --ls-seed=S       seed of their random starting points (default 1)\n"
            "  --no-preprocess   skip the root preprocessing (Lemmas 2.1 and 2.2)\n"
-           "  --ub=MODE         the UB: trivial, units (default: with unit\n"
-           "                    cancellation), subsets (plus inconsistent subsets from\n"
-           "                    simulated unit propagation), or failed (plus failed literals)\n"
+           "  --ub=MODE         the UB: trivial, units (with unit cancellation), subsets\n"
+           "                    (plus inconsistent subsets from simulated unit\n"
+           "                    propagation), or failed (default: plus failed literals)\n"
            "  --ub-gate=W       look for subsets only if UB - LB <= W (default 0: always)\n"
            "  --value=ORDER     the value tried first, called preferred: false (default)\n"
            "                    or jw (the larger weighted Jeroslow-Wang score; ties: true)\n"
@@ -141,7 +158,9 @@ std::string usage_text() {
            "                    nonpreferred value\n"
            "  --sum-check       with --prune: also prune when the sum of the constraints\n"
            "                    cannot be satisfied\n"
-           "  --propagate       with --prune: assign the literals the constraints imply\n";
+           "  --propagate       with --prune: assign the literals the constraints imply\n"
+           "  --time-limit=S    stop after S seconds with status UNKNOWN, and report the\n"
+           "                    statistics and the best cost found so far\n";
 }
 
 }  // namespace msolver

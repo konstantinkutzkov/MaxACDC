@@ -118,3 +118,158 @@ Summary:
 - Propagation is the strongest addition so far on the sparse families. With failed literals it cuts the trees 2.7–17 times and the time 2.6–12 times. Compared with the failed-literal search without C(v) in T12, gnp n=200 d=4 goes from one seed solved in 300 s to all three in 2.4 s.
 - On the paper's classes with unit cancellation, propagation saves nodes (2.6–3.1 times) but makes each node 4–5 times as expensive, so on its own it is slower. With the sum check added, the biased class is 1.4 times faster than with C(v) alone, and the unbiased class takes about the same time. With failed literals, neither changes the paper's class.
 - On Max-Cut, propagation cuts the nodes 4.6 times with unit cancellation and 1.24 times with failed literals.
+
+## T18: ablation on the benchmark sets (4 November)
+
+Setup:
+- The 560 instances of T17 in 20 sets (`data/sets.csv`). Each run gets 60 s, and 10 runs share the machine at a time.
+- msolver stops at the limit itself (`--time-limit`, added for T18). `tools/run.py` passes the grid's timeout and kills a run only 10 s after it. A run that times out still reports its nodes, its progress (the share of the 2^n assignments it closed) and the best cost it found.
+- Every configuration uses `--ls --value=jw` and branches in index order (T09 is open). A configuration is named after its UB mode: `units`, `subsets` or `failed`. "-cv" adds `--prune`, "-prop" adds `--prune --propagate`, and "-full" adds `--prune --propagate --sum-check`.
+- Stage 1 (`tools/grids/t18_stage1.toml`, `results/t18_stage1.csv`) runs failed and failed-full on all 560 instances. Stage 2 (`tools/grids/t18_stage2.toml`, `results/t18_stage2.csv`) runs all nine configurations on the 216 instances that one of them solved (`run.py --solved-in results/t18_stage1.csv`).
+- PAR-2 counts an unsolved run as 120 s. The common instances of a table are the ones that every configuration in it solved; nodes and search times are summed over them.
+- Checks: both stages pass the runner's checks. All configurations agree on the cost of every solved instance, the 19 solved Biq Mac instances match their published optima, and no run that timed out reports a cost below the optimum.
+- Repeatability: stage 2 repeats both configurations of stage 1. The node counts agree on all 410 repeated solved runs. On the 268 of them that searched for at least 1 s, the search time in stage 2 divided by the one in stage 1 has median 1.01, and 90% of the ratios lie between 0.94 and 1.09. Three runs that took 56–60 s in stage 1 timed out in stage 2.
+
+### Stage 1: failed and failed-full on all 560 instances
+
+"full better / worse" compares each instance with itself. The better configuration is the one that solved it; if both did, the faster one; if neither did, the one that closed more of the search space. p is the two-sided sign test on these counts; p ≤ 0.002 holds after a Bonferroni correction over the 20 sets. "C(v) share of the leaves" is the median share of failed-full's leaves that a constraint cut.
+
+| set | instances | clauses / n | solved, failed / full | PAR-2 s, failed / full | C(v) share of the leaves | full better / worse | p |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| gen-gnp-d4 | 10 | 2.1 | 9 / 10 | 131 / 1 | 61.9% | 10 / 0 | 0.002 |
+| gen-gnp-d6 | 10 | 3.1 | 10 / 10 | 125 / 26 | 33.4% | 10 / 0 | 0.002 |
+| gen-gnp-d10 | 10 | 5.0 | 10 / 10 | 66 / 30 | 15.6% | 10 / 0 | 0.002 |
+| gen-gnp-d16 | 10 | 7.9 | 10 / 10 | 28 / 28 | 2.8% | 4 / 6 | 0.75 |
+| gen-paper-unbiased | 10 | 28.8 | 10 / 10 | 75 / 85 | 1.0% | 0 / 10 | 0.002 |
+| gen-paper-biased | 10 | 26.1 | 10 / 10 | 123 / 141 | 0.7% | 0 / 10 | 0.002 |
+| gen-paper-random_support | 10 | 18.9 | 10 / 10 | 134 / 127 | 9.2% | 8 / 2 | 0.11 |
+| gen-maxcut-reg3 | 10 | 3.0 | 10 / 10 | 51 / 50 | 17.2% | 7 / 3 | 0.34 |
+| gen-maxcut-reg4 | 10 | 4.0 | 10 / 10 | 104 / 66 | 12.9% | 10 / 0 | 0.002 |
+| gen-maxcut-sbm | 10 | 17.7 | 10 / 10 | 41 / 46 | 0.0% | 0 / 10 | 0.002 |
+| borchers-2sat | 17 | 4.0 | 15 / 16 | 258 / 185 | 22.9% | 15 / 2 | 0.002 |
+| borchers-3sat | 11 | 6.0 | 8 / 8 | 436 / 440 | 0.5% | 2 / 9 | 0.07 |
+| borchers-w2sat | 17 | 4.0 | 15 / 16 | 273 / 155 | 17.4% | 14 / 3 | 0.01 |
+| borchers-w3sat | 10 | 6.0 | 7 / 7 | 396 / 403 | 1.3% | 2 / 8 | 0.11 |
+| mse-maxcut-bipartite | 100 | 9.0 | 0 / 0 | 12,000 / 12,000 | 2.0% | 87 / 13 | 1e-14 |
+| mse-maxcut-dimacs | 62 | 27.6 | 20 / 21 | 5,223 / 5,196 | 0.0% | 11 / 51 | 3e-07 |
+| mse-maxcut-random | 40 | 17.7 | 6 / 5 | 4,293 / 4,375 | 0.1% | 1 / 39 | 7e-11 |
+| mse-maxcut-spinglass | 25 | 6.0 | 12 / 23 | 1,569 / 499 | 29.9% | 24 / 1 | 2e-06 |
+| biqmac-rudy | 130 | 47.1 | 9 / 10 | 14,591 / 14,517 | 0.0% | 28 / 102 | 4e-11 |
+| biqmac-ising | 48 | 94.7 | 7 / 9 | 5,044 / 4,801 | 34.5% | 31 / 0 | 9e-10 |
+| all | 560 |  | 198 / 215 | 44,960 / 43,170 | 0.8% | 274 / 269 | 0.86 |
+
+The instances that neither configuration solved, by the share of the search space each closed in 60 s. The median factor is the median ratio of failed-full's share to failed's.
+
+| set | open in both | failed-full closed more / less | median factor | failed-full cost better / worse |
+|---|---:|---:|---:|---:|
+| borchers-2sat | 1 | 1 / 0 | 4.7 | 0 / 0 |
+| borchers-3sat | 3 | 2 / 1 | 33 | 2 / 0 |
+| borchers-w2sat | 1 | 1 / 0 | 3.7 | 1 / 0 |
+| borchers-w3sat | 3 | 2 / 1 | 1.1 | 0 / 0 |
+| mse-maxcut-bipartite | 100 | 87 / 13 | 1.5 | 13 / 0 |
+| mse-maxcut-dimacs | 41 | 6 / 35 | 0.76 | 0 / 3 |
+| mse-maxcut-random | 34 | 0 / 34 | 0.83 | 0 / 1 |
+| mse-maxcut-spinglass | 2 | 2 / 0 | 2.7e8 | 2 / 0 |
+| biqmac-rudy | 120 | 23 / 97 | 0.85 | 4 / 0 |
+| biqmac-ising | 39 | 22 / 0 | 64 | 12 / 0 |
+
+Summary:
+- failed-full solves 215 of the 560 instances and failed 198. 18 instances are solved only with the constraints and one only without (exact McNemar test, p ≈ 1e-4). 14 of the 18 finish within 40 s, so timing noise does not explain them.
+- The gains come from the sparse Max 2-SAT and Max-Cut sets (clauses/n up to 6) and from the Ising chains, whose weights fall with distance. There C(v) cuts 13–62% of the leaves. failed-full is better on all 10 instances of gnp d4, d6, d10 and Max-Cut reg4, on 15 of the 17 Borchers 2-SAT instances, on 24 of the 25 spin glasses and on 31 of the 48 Ising instances (worse on none). On the 100 bipartite instances, which neither solves, it closes more of the space on 87.
+- On the paper's unbiased and biased classes and on the dense Max-Cut sets (sbm, dimacs, random, rudy), C(v) cuts at most 1% of the leaves. failed-full is slower on every instance of the paper's two classes and of sbm (median 11–13%), with at most 2.4% fewer nodes. On dimacs, random and rudy it closes 15–24% less of the space in 60 s (medians).
+- The extra time is spent in the UB. On these dense sets the UB takes 11–27% more time per node (paper unbiased: 0.92 ms against 0.81 ms), and propagation takes almost none. The failed-literal probes assign literals in the same state that keeps the constraints' counters, so each probe also updates the counters, which the UB does not read. Stage 2 shows most of the cost with C(v) alone (paper unbiased: failed-cv 11% slower than failed, failed-full 16%), so it does not come from propagation; the sum check adds a few percent.
+- Per instance, failed-full is better on 274 instances and worse on 269 (p = 0.86). On the 197 instances that both solved, its median search time is 0.95 of failed's (Wilcoxon signed-rank test on the log ratios, p ≈ 4e-6): the wins are large and the losses small.
+
+### Stage 2: nine configurations on the 216 instances solved in stage 1
+
+| configuration | solved of 216 | PAR-2 s |
+|---|---:|---:|
+| units | 54 | 20,070 |
+| units-cv | 77 | 17,627 |
+| units-prop | 90 | 16,183 |
+| units-full | 93 | 15,901 |
+| subsets | 164 | 7,890 |
+| failed | 197 | 3,754 |
+| failed-cv | 203 | 3,218 |
+| failed-prop | 215 | 1,879 |
+| failed-full | 213 | 2,041 |
+
+The UB modes without the constraints (units / subsets / failed):
+
+| set | solved | PAR-2 s | common | nodes on the common instances | search s on the common instances |
+|---|---:|---:|---:|---:|---:|
+| gen-gnp-d4 | 0 / 9 / 9 | 1,200 / 128 / 130 | 0 | – | – |
+| gen-gnp-d6 | 0 / 10 / 10 | 1,200 / 86 / 129 | 0 | – | – |
+| gen-gnp-d10 | 0 / 10 / 10 | 1,200 / 57 / 67 | 0 | – | – |
+| gen-gnp-d16 | 4 / 10 / 10 | 842 / 46 / 27 | 4 | 856,974,852 / 42,912 / 9,570 | 121.9 / 3.7 / 2.3 |
+| gen-paper-unbiased | 1 / 10 / 10 | 1,105 / 151 / 73 | 1 | 88,306,045 / 2,849 / 2,641 | 25.1 / 1.4 / 1.4 |
+| gen-paper-biased | 2 / 9 / 10 | 1,045 / 251 / 117 | 2 | 282,075,194 / 20,026 / 5,470 | 84.6 / 9.6 / 4.0 |
+| gen-paper-random_support | 0 / 10 / 10 | 1,200 / 142 / 126 | 0 | – | – |
+| gen-maxcut-reg3 | 0 / 10 / 10 | 1,200 / 138 / 51 | 0 | – | – |
+| gen-maxcut-reg4 | 0 / 9 / 10 | 1,200 / 302 / 104 | 0 | – | – |
+| gen-maxcut-sbm | 0 / 0 / 10 | 1,200 / 1,200 / 41 | 0 | – | – |
+| borchers-2sat | 9 / 15 / 15 | 870 / 137 / 139 | 9 | 208,560,625 / 27,301 / 17,157 | 29.5 / 1.7 / 1.8 |
+| borchers-3sat | 6 / 8 / 8 | 325 / 79 / 78 | 6 | 398,277,288 / 464,962 / 85,898 | 85.0 / 16.0 / 9.4 |
+| borchers-w2sat | 10 / 15 / 15 | 788 / 170 / 157 | 10 | 969,167,188 / 8,674 / 5,936 | 67.9 / 1.4 / 1.0 |
+| borchers-w3sat | 6 / 7 / 7 | 169 / 50 / 38 | 6 | 196,197,788 / 162,664 / 42,318 | 48.6 / 20.9 / 13.0 |
+| mse-maxcut-dimacs | 15 / 15 / 20 | 887 / 915 / 315 | 14 | 489,566,318 / 865,366 / 68,874 | 136.8 / 180.2 / 39.7 |
+| mse-maxcut-random | 0 / 0 / 5 | 720 / 720 / 281 | 0 | – | – |
+| mse-maxcut-spinglass | 1 / 11 / 12 | 2,640 / 1,575 / 1,329 | 1 | 25,155 / 107 / 11 | 0.0 / 0.0 / 0.0 |
+| biqmac-rudy | 0 / 4 / 9 | 1,200 / 895 / 192 | 0 | – | – |
+| biqmac-ising | 0 / 2 / 7 | 1,080 / 848 / 360 | 0 | – | – |
+| all | 54 / 164 / 197 | 20,070 / 7,890 / 3,754 | 53 | 3,489,150,453 / 1,594,861 / 237,875 | 599.3 / 234.8 / 72.6 |
+
+Failed literals with the constraints (failed / failed-cv / failed-prop / failed-full):
+
+| set | solved | PAR-2 s | common | nodes on the common instances | search s on the common instances |
+|---|---:|---:|---:|---:|---:|
+| gen-gnp-d4 | 9 / 10 / 10 / 10 | 130 / 4 / 1 / 1 | 9 | 965,331 / 106,367 / 28,925 / 28,925 | 10.3 / 1.9 / 0.5 / 0.5 |
+| gen-gnp-d6 | 10 / 10 / 10 / 10 | 129 / 73 / 27 / 27 | 10 | 2,760,166 / 1,376,542 / 429,360 / 429,346 | 128.7 / 73.0 / 26.7 / 27.2 |
+| gen-gnp-d10 | 10 / 10 / 10 / 10 | 67 / 56 / 30 / 31 | 10 | 659,220 / 525,510 / 265,436 / 265,430 | 66.9 / 56.3 / 30.0 / 30.6 |
+| gen-gnp-d16 | 10 / 10 / 10 / 10 | 27 / 30 / 27 / 27 | 10 | 137,854 / 136,566 / 122,640 / 122,596 | 27.3 / 30.0 / 26.9 / 27.3 |
+| gen-paper-unbiased | 10 / 10 / 10 / 10 | 73 / 81 / 81 / 84 | 10 | 94,044 / 93,986 / 93,622 / 93,598 | 72.5 / 80.4 / 80.6 / 84.1 |
+| gen-paper-biased | 10 / 10 / 10 / 10 | 117 / 132 / 132 / 135 | 10 | 190,948 / 190,908 / 190,134 / 189,904 | 116.8 / 131.6 / 131.4 / 135.3 |
+| gen-paper-random_support | 10 / 10 / 10 / 10 | 126 / 130 / 119 / 121 | 10 | 326,878 / 314,288 / 291,872 / 291,852 | 126.1 / 129.4 / 118.5 / 120.9 |
+| gen-maxcut-reg3 | 10 / 10 / 10 / 10 | 51 / 52 / 49 / 50 | 10 | 150,858 / 150,566 / 140,734 / 140,734 | 50.8 / 51.9 / 49.0 / 49.7 |
+| gen-maxcut-reg4 | 10 / 10 / 10 / 10 | 104 / 102 / 64 / 66 | 10 | 514,512 / 445,740 / 262,268 / 262,268 | 103.5 / 101.5 / 64.1 / 65.6 |
+| gen-maxcut-sbm | 10 / 10 / 10 / 10 | 41 / 46 / 46 / 47 | 10 | 8,258 / 8,258 / 8,258 / 8,258 | 40.9 / 45.4 / 46.0 / 46.6 |
+| borchers-2sat | 15 / 15 / 16 / 16 | 139 / 135 / 68 / 69 | 15 | 183,227 / 125,207 / 73,671 / 73,669 | 19.3 / 14.9 / 8.5 / 8.7 |
+| borchers-3sat | 8 / 8 / 8 / 8 | 78 / 92 / 82 / 82 | 8 | 861,694 / 853,150 / 751,190 / 751,190 | 77.7 / 91.7 / 81.7 / 81.8 |
+| borchers-w2sat | 15 / 16 / 16 / 16 | 157 / 70 / 39 / 39 | 15 | 280,625 / 100,453 / 52,951 / 52,951 | 36.5 / 23.1 / 10.9 / 10.8 |
+| borchers-w3sat | 7 / 7 / 7 / 7 | 38 / 45 / 45 / 45 | 7 | 182,077 / 182,019 / 176,455 / 176,455 | 38.4 / 45.2 / 44.7 / 44.8 |
+| mse-maxcut-dimacs | 20 / 20 / 21 / 20 | 315 / 353 / 281 / 356 | 20 | 334,868 / 334,746 / 319,914 / 318,596 | 194.3 / 233.1 / 222.6 / 235.7 |
+| mse-maxcut-random | 5 / 4 / 5 / 5 | 281 / 362 / 295 / 300 | 4 | 162,152 / 162,132 / 159,012 / 159,012 | 105.2 / 121.5 / 119.0 / 122.8 |
+| mse-maxcut-spinglass | 12 / 15 / 23 / 22 | 1,329 / 1,073 / 262 / 323 | 12 | 74,580 / 45,346 / 14,932 / 14,932 | 8.7 / 5.1 / 1.5 / 1.5 |
+| biqmac-rudy | 9 / 10 / 10 / 10 | 192 / 138 / 116 / 119 | 9 | 168,415 / 164,365 / 132,705 / 132,705 | 72.2 / 78.7 / 62.9 / 65.1 |
+| biqmac-ising | 7 / 8 / 9 / 9 | 360 / 244 / 117 / 118 | 7 | 216,425 / 175,443 / 124,105 / 124,105 | 119.8 / 77.7 / 47.3 / 47.7 |
+| all | 197 / 203 / 215 / 213 | 3,754 / 3,218 / 1,879 / 2,041 | 196 | 8,272,132 / 5,491,592 / 3,638,184 / 3,636,526 | 1415.9 / 1392.3 / 1172.6 / 1206.7 |
+
+Unit cancellation with the constraints. Few instances are common to these four configurations, so the table compares closed shares instead: on the instances that units and units-full both left open, and, for the sum check, on those that units-prop and units-full both left open.
+
+| set | solved, units / -cv / -prop / -full | open in both: units-full closed more / less | median factor | the sum check: -full ÷ -prop, median factor |
+|---|---:|---:|---:|---:|
+| gen-gnp-d4 | 0 / 1 / 9 / 9 | 1 / 0 | 1.9e13 | 0.86 |
+| gen-gnp-d6 | 0 / 0 / 1 / 1 | 9 / 0 | 1.8e9 | 0.91 |
+| gen-gnp-d10 | 0 / 0 / 4 / 4 | 6 / 0 | 2.2e3 | 0.96 |
+| gen-gnp-d16 | 4 / 5 / 6 / 6 | 4 / 0 | 7.2 | 1.7 |
+| gen-paper-unbiased | 1 / 1 / 1 / 2 | 7 / 1 | 2.4 | 2.4 |
+| gen-paper-biased | 2 / 4 / 2 / 4 | 5 / 1 | 2.3 | 2.3 |
+| gen-paper-random_support | 0 / 0 / 0 / 0 | 10 / 0 | 36 | 1.4 |
+| gen-maxcut-reg3 | 0 / 0 / 0 / 0 | 10 / 0 | 588 | 0.95 |
+| gen-maxcut-reg4 | 0 / 0 / 0 / 0 | 10 / 0 | 1.2e9 | 0.93 |
+| gen-maxcut-sbm | 0 / 0 / 0 / 0 | 2 / 8 | 0.67 | 0.89 |
+| borchers-2sat | 9 / 12 / 13 / 13 | 3 / 0 | 7.3e5 | 0.87 |
+| borchers-3sat | 6 / 6 / 5 / 5 | 2 / 0 | 37 | 0.93 |
+| borchers-w2sat | 10 / 10 / 12 / 12 | 4 / 0 | 8.6e3 | 0.94 |
+| borchers-w3sat | 6 / 5 / 5 / 5 | 1 / 0 | 11 | 0.92 |
+| mse-maxcut-dimacs | 15 / 19 / 18 / 18 | 0 / 2 | 0.73 | 0.93 |
+| mse-maxcut-random | 0 / 0 / 0 / 0 | 6 / 0 | 3.2 | 0.94 |
+| mse-maxcut-spinglass | 1 / 12 / 12 / 12 | 11 / 0 | 1.9e12 | 0.95 |
+| biqmac-rudy | 0 / 0 / 0 / 0 | 10 / 0 | 79 | 0.92 |
+| biqmac-ising | 0 / 2 / 2 / 2 | 7 / 0 | 1.3e7 | 0.92 |
+
+Summary:
+- Failed literals are the clear choice for the UB, and they are now the default (`--ub=failed`). They solve 197 of the 216 instances, against 164 with subsets and 54 with unit cancellation, with PAR-2 3,754 s against 7,890 s and 20,070 s. Subsets are faster only on gnp d6 and d10 (PAR-2 86 against 129 s, and 57 against 67 s).
+- The best configuration is failed-prop. It solves 215 of the 216 instances and halves PAR-2 against failed (1,879 s against 3,754 s). C(v) alone (failed-cv) solves 203; propagation brings the main gain. With failed literals, the sum check removes 0.05% of the nodes on the common instances and costs about 3% time. failed-full's two timeouts more than failed-prop are runs that took 56–60 s in stage 1.
+- With unit cancellation, the constraints help on almost every set, the dense ones included: units-full closes 2.3–2.4 times as much of the space as units on the paper's classes, and 79 times as much on rudy (medians). On the paper's classes the sum check alone gives a factor of 2.3–2.4 (units-full against units-prop). It also helps on gnp d16 and random_support, and costs 4–14% of the closed share on the other sets.
+- With failed literals, almost nothing of this remains on the dense sets: under 1% fewer nodes on the paper's classes. So on these instances the failed-literal UB already prunes nearly all the subtrees that the constraints cut.

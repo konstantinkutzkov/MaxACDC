@@ -57,7 +57,7 @@ Status: open, in progress, or closed. "Discuss" means the design is not settled 
 | T15 | Partial constraints and orientation modes | open | T13 | yes |
 | T16 | Experiment runner | closed | T10 | |
 | T17 | Benchmark sets | closed | T03 | done |
-| T18 | Ablation study 1 | open | T14, T16, T17 | |
+| T18 | Ablation study 1 | closed | T14, T16, T17 | |
 | T19 | Strength of C(v) on application instances | open | T03 | yes |
 | T20 | External baselines | open | T16, T17 | |
 | T21 | UB from the pruning constraints | open | T08, T13, T14 | yes |
@@ -252,6 +252,11 @@ Order of work (3 Nov): the basics come first, in this order: T10, T11–T14, the
 - Measure nodes and time on the T17 sets.
 - Also choose the default UB mode (units, subsets or failed) on these sets. Until then the default stays units.
 - Done when there is a results table and a short note in `notes/results.md`.
+- Closed 4 Nov. Failed literals are now the default UB. `notes/results.md` has the tables and the note.
+  - Stage 1 ran failed literals with and without all the constraints on the 560 instances. Stage 2 ran the ticket's configurations with unit cancellation and with failed literals, and subsets alone, on the 216 instances solved in stage 1. The grids are `tools/grids/t18_stage1.toml` and `t18_stage2.toml`, the data `results/t18_stage1.csv` and `t18_stage2.csv`.
+  - Every configuration used `--ls --value=jw` and index order, since T09 is open.
+  - The best configuration is failed literals with C(v) and propagation: 215 of the 216 instances, at half the PAR-2 of failed literals alone. With failed literals the sum check adds almost nothing. On the dense sets (the paper's classes and the dense Max-Cut sets) the constraints prune at most 1% of the leaves, while the UB takes 11–27% more time per node: the failed-literal probes also update the constraint counters.
+  - msolver got `--time-limit=S`: it stops with status UNKNOWN and still reports its statistics and the best cost. `tools/run.py` passes the grid's timeout to it, kills a run only 10 s later, and got `--solved-in CSV`. `tools/fuzz_configs.txt` now names `--ub=units`.
 
 **T19 Strength of C(v) on application instances (discuss first; ask before downloading).**
 - Use the MaxSAT metadata (52 MB) to pick families, then download only those.

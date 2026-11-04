@@ -64,10 +64,27 @@ class RunnerTest(unittest.TestCase):
         self.assertTrue((self.dir / "raw" / "all").is_dir())
         self.assertIn("all", text)
 
-    def test_timeout_is_recorded(self):
+    def test_timeout_is_recorded_with_statistics(self):
         code, rows, _ = self.run_grid(self.grid('slow = "--bug=sleep"\n', files="small.wcnf"), "--timeout", "1")
         self.assertEqual(code, 0)
         self.assertEqual([r["status"] for r in rows], ["TIMEOUT"])
+        self.assertEqual((rows[0]["nodes"], rows[0]["progress"]), ("7", "0.25"))
+        self.assertIn("--time-limit=1", rows[0]["options"])
+
+    def test_hung_run_is_killed_after_the_grace_period(self):
+        grace, run.GRACE = run.GRACE, 0.5
+        try:
+            code, rows, _ = self.run_grid(self.grid('hang = "--bug=hang"\n', files="small.wcnf"), "--timeout", "1")
+        finally:
+            run.GRACE = grace
+        self.assertEqual(code, 0)
+        self.assertEqual([r["status"] for r in rows], ["TIMEOUT"])
+        self.assertEqual(rows[0]["nodes"], "")
+
+    def test_cost_below_the_optimum_fails_the_check(self):
+        code, _, text = self.run_grid(self.grid('plain = ""\nlow = "--bug=lowcost"\n', files="small.wcnf"))
+        self.assertEqual(code, 1)
+        self.assertIn("below the optimum", text)
 
     def test_different_costs_fail_the_check(self):
         code, _, text = self.run_grid(self.grid('plain = ""\ndrop4 = "--bug=drop4"\n', files="four.wcnf"))
@@ -89,6 +106,17 @@ class RunnerTest(unittest.TestCase):
         lines = buffer.getvalue().splitlines()
         self.assertEqual(lines[-1], "4 runs")
         self.assertEqual(sum("--ls-seed=" in line for line in lines), 3)
+
+    def test_solved_in_keeps_the_solved_instances(self):
+        earlier = self.dir / "earlier.csv"
+        earlier.write_text(f"instance,status\n{self.dir}/small.wcnf,OPTIMUM FOUND\n"
+                           f"{self.dir}/four.wcnf,TIMEOUT\n")
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            run.main([str(self.grid('plain = ""\n')), "--dry-run", "--solved-in", str(earlier)])
+        lines = buffer.getvalue().splitlines()
+        self.assertEqual(lines[-1], "1 runs")
+        self.assertIn("small.wcnf", lines[0])
 
 
 if __name__ == "__main__":

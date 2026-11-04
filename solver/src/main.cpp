@@ -55,6 +55,7 @@ std::string build_description() {
 }  // namespace
 
 int main(int argc, char** argv) {
+    const auto program_start = Clock::now();
     const std::vector<std::string> args(argv + 1, argv + argc);
     const msolver::ParseResult parsed = msolver::parse_options(args);
     if (!parsed.error.empty()) {
@@ -122,6 +123,10 @@ int main(int argc, char** argv) {
         work = inst;
     }
     msolver::Search search(work, opt.search);
+    if (opt.time_limit > 0) {
+        search.set_deadline(program_start + std::chrono::duration_cast<Clock::duration>(
+                                                std::chrono::duration<double>(opt.time_limit)));
+    }
     msolver::LocalSearchResult ls;
     if (opt.ls) {
         const auto ls_start = Clock::now();
@@ -148,7 +153,10 @@ int main(int argc, char** argv) {
     const double search_time = seconds_since(search_start);
     const double elapsed = seconds_since(start);
     const msolver::SearchStats& st = result.stats;
+    // The search returns Unknown only when it stops at the time limit.
+    const bool stopped = result.status == msolver::Status::Unknown;
 
+    if (stopped) std::cout << "c time limit reached, progress " << st.progress << "\n";
     std::cout << "c nodes " << st.nodes << "\n";
     if (opt.search.ub >= msolver::UbMode::Subsets) {
         std::cout << "c inconsistent subsets " << st.subsets << "\n";
@@ -167,8 +175,9 @@ int main(int argc, char** argv) {
                   << ", local search " << ls.score << ")\n";
     }
 
-    json.add_string("status", status_name(result.status));
-    if (result.status == msolver::Status::Optimum) {
+    json.add_string("status", status_name(result.status)).add_bool("time_limit_reached", stopped);
+    // The optimum, or the best assignment found before the time limit.
+    if (result.status == msolver::Status::Optimum || (stopped && result.score >= 0)) {
         json.add_int("score", result.score).add_int("cost", inst.total_soft_weight() - result.score);
         if (inst.from_maxcut) json.add_int("cut", result.score - inst.cut_offset);
     }

@@ -12,8 +12,8 @@ import subprocess
 import sys
 
 REQUIRED = ["solver", "version", "commit", "build", "instance", "options", "vars", "clauses", "hard",
-            "status", "time", "time_search", "time_ub", "time_propagate", "nodes", "internal",
-            "prunes_hard", "prunes_constraint", "prunes_sum", "prunes_ub", "prunes_subsets",
+            "status", "time_limit_reached", "time", "time_search", "time_ub", "time_propagate", "nodes",
+            "internal", "prunes_hard", "prunes_constraint", "prunes_sum", "prunes_ub", "prunes_subsets",
             "improvements", "forced", "forced_constraint", "subsets", "max_depth", "constraints",
             "skipped_hard", "skipped_satisfied", "progress"]
 
@@ -27,13 +27,20 @@ def main() -> int:
         return 1
     stats = json.loads(lines[0][len("c stats "):])
     errors = [f"missing field {key}" for key in REQUIRED if key not in stats]
-    if not errors:
+    if not errors and stats["time_limit_reached"]:
+        # The search stopped early: only part of the space is closed.
+        if stats["status"] != "UNKNOWN":
+            errors.append(f"status {stats['status']} at the time limit")
+        if not 0.0 <= stats["progress"] < 1.0:
+            errors.append(f"progress {stats['progress']} at the time limit")
+    elif not errors:
         terminal = (stats["prunes_hard"] + stats["prunes_constraint"] + stats["prunes_sum"] +
                     stats["prunes_ub"] + stats["prunes_subsets"] + stats["improvements"])
         if terminal != stats["internal"] + 1 or stats["nodes"] != stats["internal"] + terminal:
             errors.append("node counts are inconsistent")
         if abs(stats["progress"] - 1.0) > 1e-9:
             errors.append(f"progress {stats['progress']} at the end")
+    if not errors:
         if stats["status"] == "OPTIMUM FOUND" and "score" not in stats:
             errors.append("an optimum without a score")
         if stats["build"] not in ("Release", "Debug"):

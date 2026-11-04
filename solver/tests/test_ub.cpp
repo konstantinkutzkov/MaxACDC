@@ -113,7 +113,7 @@ TEST(parses_ub_options) {
     CHECK(r.options.search.ub == UbMode::Failed);
     CHECK(r.options.search.ub_gate == 7);
     CHECK(!r.options.preprocess);
-    CHECK(parse_options({"x"}).options.search.ub == UbMode::Units);
+    CHECK(parse_options({"x"}).options.search.ub == UbMode::Failed);
     CHECK(!parse_options({"--ub=lp"}).error.empty());
     CHECK(!parse_options({"--ub-gate=x"}).error.empty());
 }

@@ -28,6 +28,27 @@ void Search::set_incumbent(const Assignment& assignment, Weight score) {
     initial_score_ = score;
 }
 
+void Search::set_deadline(std::chrono::steady_clock::time_point deadline) {
+    deadline_ = deadline;
+    last_read_ = std::chrono::steady_clock::now();
+}
+
+bool Search::out_of_time() {
+    if (!deadline_ || --countdown_ > 0) return false;
+    const auto now = std::chrono::steady_clock::now();
+    if (now >= *deadline_) return true;
+    // Double the nodes between two reads while the reads come faster than
+    // every millisecond, and halve them while they come slower.
+    if (now - last_read_ < std::chrono::milliseconds(1)) {
+        read_interval_ *= 2;
+    } else if (read_interval_ > 1) {
+        read_interval_ /= 2;
+    }
+    countdown_ = read_interval_;
+    last_read_ = now;
+    return false;
+}
+
 bool Search::propagate() {
     while (true) {
         while (qhead_ < state_.trail().size()) {
@@ -337,7 +358,12 @@ SearchResult Search::run(const std::function<void(Weight cost)>& on_improve) {
     result.assignment = initial_assignment_;
     const Weight total = inst_.total_soft_weight();
     const bool root_ok = propagate_root();
+    bool stopped = false;
     for (bool first = true; root_ok || first; first = false) {
+        if (out_of_time()) {
+            stopped = true;
+            break;
+        }
         ++stats_.nodes;
         const int depth = state_.decision_level();
         stats_.max_depth = std::max(stats_.max_depth, static_cast<std::uint64_t>(depth));
@@ -398,10 +424,14 @@ SearchResult Search::run(const std::function<void(Weight cost)>& on_improve) {
         decide(negate(frame.first), constrain);
     }
     state_.backtrack(0);
+    stack_.clear();
     stats_.time_ub = ub_timer_.seconds();
     stats_.time_propagate = propagate_timer_.seconds();
     result.stats = stats_;
-    if (lb >= 0) {
+    if (stopped) {
+        result.status = Status::Unknown;
+        result.score = lb;
+    } else if (lb >= 0) {
         result.status = Status::Optimum;
         result.score = lb;
     } else {

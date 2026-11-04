@@ -1,8 +1,10 @@
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <random>
 #include <vector>
 
+#include "check.hpp"
 #include "json.hpp"
 #include "reader.hpp"
 #include "search.hpp"
@@ -66,6 +68,41 @@ TEST(stats_count_forced_literals_and_conflicts) {
     CHECK(s.forced >= 2);
     const SearchStats unsat = Search(read_instance("h 1 0\nh -1 0\n", InputFormat::Auto).instance).run().stats;
     CHECK(unsat.nodes == 1 && unsat.prunes_hard == 1 && unsat.progress == 1.0);
+}
+
+TEST(search_stops_at_the_deadline) {
+    // Random Max 2-SAT on 80 variables: with the trivial UB, the search takes
+    // far longer than 20 ms.
+    std::mt19937_64 rng(7);
+    Instance inst;
+    std::vector<Lit> lits;
+    for (int i = 0; i < 320; ++i) {
+        lits = {make_lit(static_cast<Var>(rng() % 80), (rng() & 1) != 0),
+                make_lit(static_cast<Var>(rng() % 80), (rng() & 1) != 0)};
+        inst.add_clause(lits, 1, false);
+    }
+    inst.num_vars = 80;
+    const SearchOptions opt{UbMode::Trivial};
+
+    // A deadline that has passed stops the search before the root, and the
+    // incumbent is the best assignment.
+    const Assignment zeros(inst.num_vars, 0);
+    const Weight zeros_score = evaluate(inst, zeros).score;
+    Search early(inst, opt);
+    early.set_incumbent(zeros, zeros_score);
+    early.set_deadline(std::chrono::steady_clock::now());
+    const SearchResult r0 = early.run();
+    CHECK(r0.status == Status::Unknown);
+    CHECK(r0.stats.nodes == 0 && r0.stats.progress == 0.0);
+    CHECK(r0.score == zeros_score && r0.assignment == zeros);
+
+    // A deadline 20 ms ahead stops it midway, with the best assignment found.
+    Search midway(inst, opt);
+    midway.set_deadline(std::chrono::steady_clock::now() + std::chrono::milliseconds(20));
+    const SearchResult r1 = midway.run();
+    CHECK(r1.status == Status::Unknown);
+    CHECK(r1.stats.nodes > 0 && r1.stats.progress > 0.0 && r1.stats.progress < 1.0);
+    CHECK(r1.score >= 0 && evaluate(inst, r1.assignment).score == r1.score);
 }
 
 TEST(json_quotes_strings) {

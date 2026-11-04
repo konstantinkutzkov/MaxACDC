@@ -24,6 +24,9 @@ struct Options {
     // their propagation and the sum check (T08, T12, T13, T14).
     bool preprocess = true;
     SearchOptions search;
+    // Stop the search after this many seconds of wall time from the start; 0
+    // means no limit (T18).
+    double time_limit = 0.0;
     std::string input;  // instance file, "-" for standard input; empty if none
 };
 

@@ -100,6 +100,11 @@ if(Python3_Interpreter_FOUND)
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/tests/check_stats_line.py
             $<TARGET_FILE:msolver> ${TEST_DATA}/triangle.mc --format=maxcut --prune --value=jw --sum-check
             --propagate)
+  # A time limit that has passed before the search starts: status UNKNOWN,
+  # with the statistics (T18).
+  add_test(NAME cli_stats_json_time_limit
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/tests/check_stats_line.py
+            $<TARGET_FILE:msolver> ${TEST_DATA}/example.wcnf --ls --time-limit=0.000001)
   # The experiment runner on a small grid, end to end (T16).
   add_test(NAME tools_run_smoke
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/run.py

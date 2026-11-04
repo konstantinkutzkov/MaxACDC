@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """A stand-in for msolver in the harness tests.
 
-  fake_solver.py [--bug=KIND] instance.wcnf
+  fake_solver.py [--bug=KIND] [--time-limit=S] instance.wcnf
 
 It solves by brute force and prints the MaxSAT Evaluation output, with a
 short "c stats" line as msolver prints it. --bug injects a fault:
 - drop4: ignores clauses of length 4, so its claimed optimum can be wrong;
 - unknown: prints "s UNKNOWN";
 - crash: exits with code 3 if a hard clause has 3 or more literals;
-- sleep: sleeps for a minute first.
+- sleep: sleeps for a minute first, or until the time limit, where it stops
+  with statistics as msolver does;
+- hang: sleeps for a minute first, whatever the time limit;
+- lowcost: stops at once as if at the time limit, claiming cost 0.
 """
 
 import json
@@ -22,11 +25,28 @@ import brute  # noqa: E402
 from wcnf import Instance, evaluate, read  # noqa: E402
 
 
+def stop_at_time_limit(**stats) -> int:
+    print("c stats " + json.dumps({"status": "UNKNOWN", "time_limit_reached": True, **stats}))
+    print("s UNKNOWN")
+    return 0
+
+
 def main() -> int:
-    args = sys.argv[1:]
-    bug = args.pop(0)[len("--bug="):] if args and args[0].startswith("--bug=") else None
-    if bug == "sleep":
+    bug, limit, args = None, None, []
+    for arg in sys.argv[1:]:
+        if arg.startswith("--bug="):
+            bug = arg[len("--bug="):]
+        elif arg.startswith("--time-limit="):
+            limit = float(arg[len("--time-limit="):])
+        else:
+            args.append(arg)
+    if bug == "sleep" and limit is not None and limit < 60:
+        time.sleep(limit)
+        return stop_at_time_limit(nodes=7, progress=0.25)
+    if bug in ("sleep", "hang"):
         time.sleep(60)
+    if bug == "lowcost":
+        return stop_at_time_limit(cost=0, nodes=1, progress=0.5)
     inst = read(args[0])
     if bug == "crash" and any(len(lits) >= 3 for lits in inst.hard):
         return 3

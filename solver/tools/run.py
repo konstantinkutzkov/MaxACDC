@@ -2,7 +2,8 @@
 """Experiment runner: configurations x instance sets x seeds, with timeouts.
 
   run.py GRID.toml [--solver PATH] [--jobs N] [--timeout S] [--limit N]
-                   [--out CSV] [--raw DIR] [--any-build] [--dry-run] [--quiet]
+                   [--solved-in CSV] [--out CSV] [--raw DIR] [--any-build]
+                   [--dry-run] [--quiet]
 
 A grid file names the configurations (msolver switches), the instance sets
 (glob patterns, with extra switches such as --format=maxcut) and the
@@ -27,13 +28,23 @@ local-search seeds:
 Relative paths are relative to solver/. Each run's output goes to the raw
 folder (default results/raw/NAME/, ignored by git). Its "c stats" line becomes
 one row of the CSV file (default results/NAME.csv), together with the set, the
-configuration, the seed, the status, the wall time, the CPU and the OS. A run
-that exceeds the timeout is killed and recorded as TIMEOUT; one that exits
-with an error is recorded as ERROR.
+configuration, the seed, the status, the wall time, the CPU and the OS.
+
+The runner passes the timeout to msolver as --time-limit, so a run that
+reaches it stops itself and still reports its statistics: the nodes, the
+closed fraction of the search space (progress) and the best cost found. It is
+recorded as TIMEOUT. A run that is still going GRACE seconds later is killed,
+and also recorded as TIMEOUT, without statistics. A run that exits with an
+error is recorded as ERROR.
+
+With --solved-in, only the instances that some run of an earlier CSV file
+solved are run: a first stage with few configurations finds the instances
+worth comparing, and a second stage runs the others on them.
 
 Checks: on each instance, every run that reports an optimum must report the
-same cost, and every run that finishes must agree on whether the hard clauses
-are satisfiable. The optima file, a CSV with the columns instance, field and
+same cost, no run that stops at the time limit may report a lower cost, and
+every run that finishes must agree on whether the hard clauses are
+satisfiable. The optima file, a CSV with the columns instance, field and
 value, gives known values: for example the field "cut" of a Max-Cut instance.
 Its instance paths are relative to the folder of the optima file, and rows
 with an empty value are skipped, so the list of sets data/sets.csv serves.
@@ -64,6 +75,9 @@ from pathlib import Path
 SOLVER_DIR = Path(__file__).resolve().parents[1]
 DEFAULT_SOLVER = SOLVER_DIR / "build" / "release" / "msolver"
 SOLVED = ("OPTIMUM FOUND", "UNSATISFIABLE")
+# Seconds past the timeout before a run is killed. msolver stops itself at the
+# timeout and needs this only to finish its current node and print.
+GRACE = 10.0
 
 # The first columns of the CSV file; the other "c stats" fields follow in
 # sorted order.
@@ -117,6 +131,12 @@ def plan(grid: dict, limit: int | None) -> list[Run]:
     return runs
 
 
+def solved_instances(path: Path) -> set[str]:
+    """The instances that some run in an earlier CSV file solved."""
+    with open(path, newline="") as f:
+        return {row["instance"] for row in csv.DictReader(f) if row["status"] in SOLVED}
+
+
 def machine() -> dict:
     cpu = platform.processor() or platform.machine()
     if sys.platform == "darwin":
@@ -130,10 +150,10 @@ def machine() -> dict:
 
 def execute(solver: str, run: Run, timeout: float, raw_dir: Path) -> dict:
     instance = run.instance if os.path.isabs(run.instance) else str(SOLVER_DIR / run.instance)
-    command = [solver, *run.options, instance]
+    command = [solver, *run.options, f"--time-limit={timeout:g}", instance]
     start = time.monotonic()
     try:
-        proc = subprocess.run(command, capture_output=True, text=True, timeout=timeout)
+        proc = subprocess.run(command, capture_output=True, text=True, timeout=timeout + GRACE)
         out, code, status = proc.stdout, proc.returncode, None
     except subprocess.TimeoutExpired as e:
         partial = e.stdout or b""
@@ -150,6 +170,8 @@ def execute(solver: str, run: Run, timeout: float, raw_dir: Path) -> dict:
             reported = line[2:].strip()
     if status is None:
         status = reported if code == 0 and reported else "ERROR"
+        if status == "UNKNOWN" and stats.get("time_limit_reached"):
+            status = "TIMEOUT"
 
     name = run.instance.replace(os.sep, "__").lstrip("_")
     seed = "" if run.seed is None else f".s{run.seed}"
@@ -163,7 +185,7 @@ def execute(solver: str, run: Run, timeout: float, raw_dir: Path) -> dict:
     row.update({"set": run.set_name, "instance": run.instance, "config": run.config,
                 "seed": "" if run.seed is None else run.seed, "status": status,
                 "exit_code": "" if code is None else code, "wall_time": round(wall, 4),
-                "options": " ".join(run.options)})
+                "options": " ".join(command[1:-1])})
     return row
 
 
@@ -191,6 +213,11 @@ def check(rows: list[dict], optima: dict[str, tuple[str, int]]) -> list[str]:
         costs = {r["config"]: r.get("cost") for r in finished if r["status"] == "OPTIMUM FOUND"}
         if len(set(costs.values())) > 1:
             problems.append(f"{instance}: costs differ: {costs}")
+        elif costs:
+            optimum = next(iter(costs.values()))
+            for r in group:
+                if r["status"] == "TIMEOUT" and r.get("cost") is not None and r["cost"] < optimum:
+                    problems.append(f"{instance}: {r['config']} found cost {r['cost']} below the optimum {optimum}")
         if instance in optima:
             field, value = optima[instance]
             for r in finished:
@@ -242,6 +269,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--jobs", type=int, default=1, help="runs in parallel (default 1)")
     parser.add_argument("--timeout", type=float, help="seconds per run; overrides the grid")
     parser.add_argument("--limit", type=int, help="at most this many instances per set")
+    parser.add_argument("--solved-in", type=Path, help="only the instances that some run in this CSV file solved")
     parser.add_argument("--out", type=Path, help="CSV file (default results/NAME.csv)")
     parser.add_argument("--raw", type=Path, help="folder for the output of each run (default results/raw/NAME)")
     parser.add_argument("--any-build", action="store_true", help="accept a solver that is not a Release build")
@@ -253,6 +281,9 @@ def main(argv: list[str] | None = None) -> int:
     name = grid["name"]
     timeout = args.timeout if args.timeout is not None else float(grid.get("timeout", 60))
     runs = plan(grid, args.limit)
+    if args.solved_in:
+        solved = solved_instances(args.solved_in)
+        runs = [run for run in runs if run.instance in solved]
     if args.dry_run:
         for run in runs:
             print(run.set_name, run.instance, run.config, " ".join(run.options))

@@ -1,7 +1,9 @@
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -27,7 +29,7 @@ enum class ValueOrder {
 };
 
 struct SearchOptions {
-    UbMode ub = UbMode::Units;
+    UbMode ub = UbMode::Failed;
     // Look for inconsistent subsets only if the cheaper UB exceeds LB by at
     // most this weight; 0 means at every node.
     Weight ub_gate = 0;
@@ -71,9 +73,13 @@ struct SearchStats {
 };
 
 struct SearchResult {
-    Status status = Status::Unknown;  // Optimum or Unsatisfiable when the search ends
-    Assignment assignment;            // an optimal assignment, for Optimum
-    Weight score = 0;                 // its score
+    // Optimum or Unsatisfiable when the search ends, Unknown when it stops at
+    // the deadline (Search::set_deadline).
+    Status status = Status::Unknown;
+    // An optimal assignment for Optimum. For Unknown, the best assignment found
+    // so far, if there is one.
+    Assignment assignment;
+    Weight score = 0;  // its score; -1 for Unknown without an assignment
     SearchStats stats;
 };
 
@@ -109,8 +115,12 @@ public:
     // assignment must satisfy all hard clauses, and score must be its score.
     void set_incumbent(const Assignment& assignment, Weight score);
 
-    // Runs the search to the end. on_improve, if set, is called with the cost
-    // of every new incumbent the search finds.
+    // Makes run stop at the deadline, with status Unknown (T18). Its
+    // statistics then show how far the search got.
+    void set_deadline(std::chrono::steady_clock::time_point deadline);
+
+    // Runs the search to the end, or to the deadline. on_improve, if set, is
+    // called with the cost of every new incumbent the search finds.
     SearchResult run(const std::function<void(Weight cost)>& on_improve = {});
 
     // For tests, on a fresh Search: the full UB at the node reached by
@@ -126,6 +136,9 @@ private:
     };
     static constexpr ClauseId kNoClause = ~ClauseId{0};
 
+    // True once the deadline has passed. Reads the clock about every
+    // millisecond, not at every node.
+    bool out_of_time();
     // Unit-propagates the hard clauses from trail position qhead_ and, with
     // SearchOptions::propagate, assigns the literals the constraints imply,
     // until nothing changes. Returns false on a falsified hard clause; a
@@ -209,6 +222,12 @@ private:
     std::vector<Term> terms_;
     Weight constraint_rhs_ = 0;
     std::vector<Lit> implied_;  // scratch for constraint propagation
+
+    // The deadline of run, if any, and the clock reads that check it.
+    std::optional<std::chrono::steady_clock::time_point> deadline_;
+    std::chrono::steady_clock::time_point last_read_;
+    std::uint64_t read_interval_ = 1;  // nodes between two clock reads
+    std::uint64_t countdown_ = 1;      // nodes until the next read
 
     SearchStats stats_;
     SampledTimer ub_timer_;
