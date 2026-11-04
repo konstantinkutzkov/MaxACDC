@@ -86,6 +86,45 @@ bound. It is exact unless two literals of D are true. For [E true] the only
 linear lower bounds are weak ones, such as a single literal or the average of
 the literals.
 
+**Hard clauses (added 5 November).** Soft clauses may carry weights, as in the
+weighted form of C(v) in T12. Here gain_v is the soft weight satisfied with
+v = 1 minus that with v = 0, the other variables fixed, and C(v) says
+gain_v < 0. The terms still come only from the soft clauses. The hard clauses
+enter as a condition on the flip: changing v = 0 to v = 1 falsifies a hard
+clause (¬v ∨ H) whose H is false, and the flipped assignment is then not
+feasible and cannot replace the current one.
+- *Lemma.* Write the preferred literal of each variable as v, as above, and
+  suppose the formula has a feasible assignment. Then some optimal feasible
+  assignment α satisfies the following for every v with v = 0 in α: if every
+  hard clause (¬v ∨ H) has H true in α, then gain_v < 0.
+- *Proof.* Among the optimal feasible assignments, take α with the most
+  variables at their preferred value, and suppose some v violates the
+  statement. Set v = 1. Each hard clause (¬v ∨ H) stays satisfied by H, each
+  hard clause containing v becomes satisfied, and the other hard clauses are
+  unchanged. So the new assignment is feasible. Since gain_v ≥ 0, it is also
+  optimal, and it has one more preferred value, a contradiction.
+- With preferred values chosen per node (T12), the proof is the same with the
+  first optimum in depth-first order, preferred branches first: the flipped
+  assignment lies in the preferred branch of the node, which comes earlier. A
+  hard clause (¬v ∨ H) that is already satisfied at the node drops out of the
+  condition.
+- Only the hard clauses that contain ¬v enter, since the flip changes no other
+  variable. The variables of the terms may occur in hard clauses.
+- Special cases:
+  - no hard clause contains ¬v: C(v) holds without a condition. This includes
+    the case in which neither v nor any variable of the terms occurs in a hard
+    clause;
+  - T12 adds C(v) only when no open hard clause at the node contains ¬v, so no
+    condition is left, and skips C(v) otherwise;
+  - T15, orientation: choose the preferred literal so that no open hard clause
+    contains ¬v;
+  - T15, big-M: write the condition into the constraint. For each open hard
+    clause (¬v ∨ H), add the term M·[H true] and raise the bound by M, with
+    M ≥ (total weight of the terms) − (bound). This is the full lemma.
+- Where it is weak: under an exactly-one constraint, changing any single one of
+  its variables falsifies a hard clause, so the condition never holds for them.
+  Such groups would need a lemma for swapping two variables.
+
 ## 2. Representation and propagation
 
 **Counters, not watched literals.** Each constraint keeps two numbers: its
