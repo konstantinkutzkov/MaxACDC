@@ -300,6 +300,11 @@ Order of work (3 Nov): the basics come first, in this order: T10, T11–T14, the
     - quick sampling discards a candidate as soon as it finds an assignment satisfying it. The sampling is consistent, as in min-wise hashing: each clause set keeps a sketch, the first solution under each of k fixed random lexicographic orders (random variable order and polarities). The sketch is computed once and tested against every active constraint. For 2-CNF, greedy assignment with unit propagation finds the first solution in polynomial time;
     - an exact satisfiability check proves the remaining ones inconsistent, using our own small DPLL with constraint propagation first, and an external SAT solver only if the candidates grow;
     - each core found stays valid in the node's whole subtree until one of its clauses is falsified, which pays for the exact checks.
+- The constraints in the failed-literal probes, cheaply (raised on 4 Nov). The probes assign literals in the search state. So today every probe assignment updates the constraint counters, and every undo updates them again in reverse, although the UB never reads them. In the T18 profile, this makes a node 10–17% more expensive in cycles on the three dense instances, with C(v) alone. If the probes use the constraints:
+  - a probe runs clause unit propagation without touching the constraints. Its literals are already on the trail;
+  - if the propagation ends in a clause conflict, the probe has failed, and the constraints are not evaluated;
+  - otherwise the constraints that those literals touch are evaluated once, and a negative slack makes the probe fail too. Waiting misses nothing, because within a probe a slack can only fall;
+  - the node's constraint values stay untouched. The probe writes its changes into scratch space, which is dropped after the probe, so there is nothing to undo.
 - Done when T04 passes, with nodes and time compared with T08 alone.
 
 ## Backlog (not ticketed yet; discuss first)
