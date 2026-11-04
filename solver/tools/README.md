@@ -1,6 +1,6 @@
 # tools
 
-The Python tooling for the solver. It needs only the standard library, and Python 3.11 or newer (for `tomllib`).
+The Python tooling for the solver. It needs Python 3.11 or newer (for `tomllib`) and otherwise only the standard library; the scripts in `analysis/` also need SciPy.
 
 - `wcnf.py` reads WCNF (both formats), CNF and Max-Cut edge lists. It is independent of the C++ reader, so the tools can cross-check the solver. It also writes WCNF and evaluates assignments.
 - `gen.py` generates instances from a seed:
@@ -20,6 +20,11 @@ The Python tooling for the solver. It needs only the standard library, and Pytho
   - Each run's `c stats` line becomes one row of `results/NAME.csv`, with the set, the configuration, the seed, the status (TIMEOUT for runs it killed), the wall time, the CPU and the OS. The raw output goes to `results/raw/NAME/`, which git ignores.
   - It checks that all runs agree on each instance's cost and match the known optima, and prints a summary per set and configuration: solved runs, timeouts, PAR-2, and nodes and time on the instances that every configuration solved.
   - It refuses a solver that is not a Release build unless `--any-build` is given. `--jobs` runs in parallel, which makes the times noisier.
+- `analysis/` holds the scripts behind the tables and statistics in `notes/results.md`, named after their ticket. They read the runner's CSV files and print Markdown. For T18:
+  - `t18_tables.py`: the tables of both stages;
+  - `t18_significance.py`: the paired tests of failed against failed-full, and the instances that only one of them solved;
+  - `t18_checks.py`: the cost and repeatability checks;
+  - `t18_degree.py`: the plain and the effective degree of the instances against the gain from C(v).
 
 Examples, run in `solver/`:
 
@@ -31,6 +36,7 @@ python3 tools/fuzz.py                                        # the gate: 200 ins
 python3 tools/fuzz.py --solver build/debug/msolver --count 50  # with sanitizers
 python3 tools/run.py tools/grids/smoke.toml --dry-run            # list the runs of a grid
 python3 tools/run.py tools/grids/smoke.toml --jobs 4             # run it; writes results/smoke.csv
+python3 tools/analysis/t18_tables.py results/t18_stage1.csv results/t18_stage2.csv  # the T18 tables
 python3 -m unittest discover -s tools/tests
 ```
 

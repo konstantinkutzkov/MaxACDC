@@ -257,6 +257,7 @@ Order of work (3 Nov): the basics come first, in this order: T10, T11–T14, the
   - Every configuration used `--ls --value=jw` and index order, since T09 is open.
   - The best configuration is failed literals with C(v) and propagation: 215 of the 216 instances, at half the PAR-2 of failed literals alone. With failed literals the sum check adds almost nothing. On the dense sets (the paper's classes and the dense Max-Cut sets) the constraints prune at most 1% of the leaves, while the UB takes 11–27% more time per node: the failed-literal probes also update the constraint counters.
   - msolver got `--time-limit=S`: it stops with status UNKNOWN and still reports its statistics and the best cost. `tools/run.py` passes the grid's timeout to it, kills a run only 10 s later, and got `--solved-in CSV`. `tools/fuzz_configs.txt` now names `--ub=units`.
+  - Added after closing: the structure analysis in `notes/results.md`, and the scripts behind the T18 tables in `tools/analysis/`.
 
 **T19 Strength of C(v) on application instances (discuss first; ask before downloading).**
 - Use the MaxSAT metadata (52 MB) to pick families, then download only those.

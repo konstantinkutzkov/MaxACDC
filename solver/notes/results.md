@@ -129,6 +129,7 @@ Setup:
 - PAR-2 counts an unsolved run as 120 s. The common instances of a table are the ones that every configuration in it solved; nodes and search times are summed over them.
 - Checks: both stages pass the runner's checks. All configurations agree on the cost of every solved instance, the 19 solved Biq Mac instances match their published optima, and no run that timed out reports a cost below the optimum.
 - Repeatability: stage 2 repeats both configurations of stage 1. The node counts agree on all 410 repeated solved runs. On the 268 of them that searched for at least 1 s, the search time in stage 2 divided by the one in stage 1 has median 1.01, and 90% of the ratios lie between 0.94 and 1.09. Three runs that took 56–60 s in stage 1 timed out in stage 2.
+- The tables, tests and checks come from the scripts `tools/analysis/t18_*.py`, run on the two CSV files.
 
 ### Stage 1: failed and failed-full on all 560 instances
 
@@ -175,7 +176,7 @@ The instances that neither configuration solved, by the share of the search spac
 
 Summary:
 - failed-full solves 215 of the 560 instances and failed 198. 18 instances are solved only with the constraints and one only without (exact McNemar test, p ≈ 1e-4). 14 of the 18 finish within 40 s, so timing noise does not explain them.
-- The gains come from the sparse Max 2-SAT and Max-Cut sets (clauses/n up to 6) and from the Ising chains, whose weights fall with distance. There C(v) cuts 13–62% of the leaves. failed-full is better on all 10 instances of gnp d4, d6, d10 and Max-Cut reg4, on 15 of the 17 Borchers 2-SAT instances, on 24 of the 25 spin glasses and on 31 of the 48 Ising instances (worse on none). On the 100 bipartite instances, which neither solves, it closes more of the space on 87.
+- The gains come from the sparse Max 2-SAT and Max-Cut sets (clauses/n up to 6) and from the Ising set: its toroidal grids are sparse, and the weights of its chains fall with distance (see the structure section below). There C(v) cuts 13–62% of the leaves. failed-full is better on all 10 instances of gnp d4, d6, d10 and Max-Cut reg4, on 15 of the 17 Borchers 2-SAT instances, on 24 of the 25 spin glasses and on 31 of the 48 Ising instances (worse on none). On the 100 bipartite instances, which neither solves, it closes more of the space on 87.
 - On the paper's unbiased and biased classes and on the dense Max-Cut sets (sbm, dimacs, random, rudy), C(v) cuts at most 1% of the leaves. failed-full is slower on every instance of the paper's two classes and of sbm (median 11–13%), with at most 2.4% fewer nodes. On dimacs, random and rudy it closes 15–24% less of the space in 60 s (medians).
 - The extra time is spent in the UB. On these dense sets the UB takes 11–27% more time per node (paper unbiased: 0.92 ms against 0.81 ms), and propagation takes almost none. The failed-literal probes assign literals in the same state that keeps the constraints' counters, so each probe also updates the counters, which the UB does not read. Stage 2 shows most of the cost with C(v) alone (paper unbiased: failed-cv 11% slower than failed, failed-full 16%), so it does not come from propagation; the sum check adds a few percent.
 - Per instance, failed-full is better on 274 instances and worse on 269 (p = 0.86). On the 197 instances that both solved, its median search time is 0.95 of failed's (Wilcoxon signed-rank test on the log ratios, p ≈ 4e-6): the wins are large and the losses small.
@@ -273,3 +274,46 @@ Summary:
 - The best configuration is failed-prop. It solves 215 of the 216 instances and halves PAR-2 against failed (1,879 s against 3,754 s). C(v) alone (failed-cv) solves 203; propagation brings the main gain. With failed literals, the sum check removes 0.05% of the nodes on the common instances and costs about 3% time. failed-full's two timeouts more than failed-prop are runs that took 56–60 s in stage 1.
 - With unit cancellation, the constraints help on almost every set, the dense ones included: units-full closes 2.3–2.4 times as much of the space as units on the paper's classes, and 79 times as much on rudy (medians). On the paper's classes the sum check alone gives a factor of 2.3–2.4 (units-full against units-prop). It also helps on gnp d16 and random_support, and costs 4–14% of the closed share on the other sets.
 - With failed literals, almost nothing of this remains on the dense sets: under 1% fewer nodes on the paper's classes. So on these instances the failed-literal UB already prunes nearly all the subtrees that the constraints cut.
+
+### Structure: where C(v) prunes
+
+The gains in stage 1 largely follow one structural quantity of the formula, computed from the instance files without new runs. For a variable v and a neighbor u, let W(v, u) be the total weight of the soft clauses that contain both (no instance has hard clauses). The effective degree of v is (Σ_u W(v, u))² / Σ_u W(v, u)². It counts the neighbors by their share of v's weight, and equals their number when the weights are equal. An instance's degree is the median over its variables that have a neighbor; "neighbors" is the plain count, taken the same way. The sets are sorted by the effective degree, and the last two columns are from stage 1.
+
+| set | instances | neighbors | effective degree | C(v) share of the leaves | full better / worse |
+|---|---:|---:|---:|---:|---:|
+| biqmac-ising | 48 | 95 | 2.9 | 34.5% | 31 / 0 |
+| gen-maxcut-reg3 | 10 | 3 | 3.0 | 17.2% | 7 / 3 |
+| gen-gnp-d4 | 10 | 4 | 4.0 | 61.9% | 10 / 0 |
+| gen-maxcut-reg4 | 10 | 4 | 4.0 | 12.9% | 10 / 0 |
+| mse-maxcut-spinglass | 25 | 6 | 6.0 | 29.9% | 24 / 1 |
+| gen-gnp-d6 | 10 | 6 | 6.0 | 33.4% | 10 / 0 |
+| borchers-w2sat | 17 | 8 | 6.3 | 17.4% | 14 / 3 |
+| borchers-2sat | 17 | 8 | 7.4 | 22.9% | 15 / 2 |
+| mse-maxcut-bipartite | 100 | 9 | 9.0 | 2.0% | 87 / 13 |
+| gen-gnp-d10 | 10 | 10 | 10.0 | 15.6% | 10 / 0 |
+| gen-gnp-d16 | 10 | 16 | 16.0 | 2.8% | 4 / 6 |
+| mse-maxcut-random | 40 | 18 | 17.5 | 0.1% | 1 / 39 |
+| gen-maxcut-sbm | 10 | 18 | 18.0 | 0.0% | 0 / 10 |
+| gen-paper-random_support | 10 | 24 | 20.2 | 9.2% | 8 / 2 |
+| borchers-w3sat | 10 | 28 | 20.5 | 1.3% | 2 / 8 |
+| borchers-3sat | 11 | 28 | 24.4 | 0.5% | 2 / 9 |
+| mse-maxcut-dimacs | 62 | 28 | 28.0 | 0.0% | 11 / 51 |
+| gen-paper-biased | 10 | 34 | 29.2 | 0.7% | 0 / 10 |
+| gen-paper-unbiased | 10 | 37 | 31.2 | 1.0% | 0 / 10 |
+| biqmac-rudy | 130 | 47 | 38.9 | 0.0% | 28 / 102 |
+
+Per instance:
+
+| degree | instances, effective | full better / worse | instances, plain | full better / worse |
+|---|---:|---:|---:|---:|
+| at most 10 | 295 | 245 / 33 | 262 | 230 / 32 |
+| between 10 and 16 | 24 | 8 / 16 | 25 | 10 / 15 |
+| 16 or more | 241 | 21 / 220 | 273 | 34 / 222 |
+
+Summary:
+- The effective degree separates the instances on which the constraints help from those on which they hurt. At most 10, failed-full is better on 245 instances and worse on 33; from 16 on, it is better on 21 and worse on 220. For a random instance on which failed-full is worse and one on which it is better, the worse one has the larger effective degree with probability 0.92, and the larger plain degree with probability 0.87. The least number of a variable's heaviest neighbors that carry half its weight separates them as well (0.92).
+- The difference from the plain count comes mostly from the 30 Ising chains. They have 91–232 neighbors per variable, but their weights fall with distance, which leaves 2.3–3.2 effective neighbors. On the 13 chains where the search closes any of the space in 60 s, C(v) cuts 33–49% of the leaves and failed-full closes more on all 13. On the other 17, both runs get through at most 211 nodes in 60 s and close nothing, so they tie. The case for the weighted count over the plain one therefore rests on these 13 chains. The other 18 Ising instances are toroidal grids with 4–6 neighbors, and failed-full is better on all of them.
+- Counting neighbors rather than clauses also takes clause length into account. The Borchers 3-SAT sets have 6 clauses per variable, as many as the spin glasses, but 28 neighbors (20.5 and 24.4 effective), and they behave like the dense sets.
+- From 16 on, C(v) cuts at most 2.8% of the leaves in every set but random_support (medians per set), so the losses there come from the overhead described in stage 1. How much it prunes depends on more than the degree: over all instances, the rank correlation of the C(v) share with the effective degree is −0.65, the same as with the plain count.
+- Exceptions: on random_support (effective degree 20.2), C(v) cuts 9.2% of the leaves and failed-full is better on 8 of the 10 instances; the reason is open. gnp d16 lies on the boundary (15–17, with 4 better and 6 worse).
+- The effective degree can also be computed per variable in the residual formula at a node, so it is a candidate test for when to add C(v).
