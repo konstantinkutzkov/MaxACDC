@@ -140,6 +140,31 @@ def units_table(rows):
         print(f"| {s} | {' / '.join(map(str, n_solved))} | {more} / {less} | {factor(logs)} | {factor(sums)} |")
 
 
+def ub_strength_table(rows):
+    """How often the constraints act under unit cancellation and under failed literals (medians)."""
+    sets, groups = grouped(rows)
+    configs = ("units-full", "failed-full")
+
+    def leaves(r, key):
+        return int(r[key]) / max(1, sum(int(r[k]) for k in TERMINAL))
+
+    def per_cv(r, key):
+        return int(r[key]) / max(1, int(r["constraints"]))
+
+    print("| set | instances | C(v) share of the leaves, units-full / failed-full | sum check share of the leaves | "
+          "prunes per C(v) | forced literals per C(v) |")
+    print("|---|---:|---:|---:|---:|---:|")
+    for s in sets:
+        inst = groups[s]
+
+        def cell(f, key, fmt):
+            return " / ".join(format(st.median(f(c[x], key) for c in inst), fmt) for x in configs)
+
+        print(f"| {s} | {len(inst)} | {cell(leaves, 'prunes_constraint', '.1%')} | "
+              f"{cell(leaves, 'prunes_sum', '.1%')} | {cell(per_cv, 'prunes_constraint', '.2f')} | "
+              f"{cell(per_cv, 'forced_constraint', '.2f')} |")
+
+
 def ub_time_table(rows):
     """Search time per node and the share spent in the UB, failed vs failed-full."""
     sets, groups = grouped(rows)
@@ -179,6 +204,8 @@ def main():
     ladder_table(s2, ["failed", "failed-cv", "failed-prop", "failed-full"])
     print("\n## stage 2, units ladder\n")
     units_table(s2)
+    print("\n## stage 2, the constraints under each UB\n")
+    ub_strength_table(s2)
     print("\n## stage 1, time per node\n")
     ub_time_table(s1)
     print("\n## stage 1, C(v) activity\n")

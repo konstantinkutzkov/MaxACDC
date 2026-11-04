@@ -269,11 +269,36 @@ Unit cancellation with the constraints. Few instances are common to these four c
 | biqmac-rudy | 0 / 0 / 0 / 0 | 10 / 0 | 79 | 0.92 |
 | biqmac-ising | 0 / 2 / 2 / 2 | 7 / 0 | 1.3e7 | 0.92 |
 
+The constraints under each UB (units-full / failed-full): the share of the leaves that C(v) or the sum check cut, and the prunes and forced literals per C(v), as medians per set. Most units-full runs time out, so their numbers cover the part of the tree that they reached in 60 s.
+
+| set | instances | C(v) share of the leaves, units-full / failed-full | sum check share of the leaves | prunes per C(v) | forced literals per C(v) |
+|---|---:|---:|---:|---:|---:|
+| gen-gnp-d4 | 10 | 63.5% / 61.9% | 0.0% / 0.0% | 0.64 / 0.62 | 1.38 / 0.94 |
+| gen-gnp-d6 | 10 | 52.0% / 33.4% | 0.0% / 0.0% | 0.52 / 0.33 | 2.51 / 1.73 |
+| gen-gnp-d10 | 10 | 61.4% / 15.6% | 0.8% / 0.0% | 0.61 / 0.16 | 6.12 / 1.68 |
+| gen-gnp-d16 | 10 | 56.2% / 2.8% | 11.7% / 0.2% | 0.56 / 0.03 | 5.48 / 0.83 |
+| gen-paper-unbiased | 10 | 46.7% / 1.0% | 22.0% / 0.4% | 0.47 / 0.01 | 4.52 / 0.14 |
+| gen-paper-biased | 10 | 48.5% / 0.7% | 22.3% / 0.3% | 0.48 / 0.01 | 4.36 / 0.19 |
+| gen-paper-random_support | 10 | 71.0% / 9.2% | 7.0% / 0.1% | 0.71 / 0.09 | 6.28 / 0.72 |
+| gen-maxcut-reg3 | 10 | 34.8% / 17.2% | 0.0% / 0.0% | 0.35 / 0.17 | 1.09 / 0.52 |
+| gen-maxcut-reg4 | 10 | 60.3% / 12.9% | 0.0% / 0.0% | 0.60 / 0.13 | 1.13 / 1.33 |
+| gen-maxcut-sbm | 10 | 0.4% / 0.0% | 0.0% / 0.0% | 0.00 / 0.00 | 0.46 / 0.00 |
+| borchers-2sat | 16 | 58.8% / 26.2% | 0.1% / 0.0% | 0.59 / 0.26 | 3.44 / 1.20 |
+| borchers-3sat | 8 | 26.5% / 0.5% | 0.0% / 0.0% | 0.26 / 0.01 | 2.76 / 0.07 |
+| borchers-w2sat | 16 | 43.1% / 26.8% | 0.0% / 0.0% | 0.43 / 0.27 | 2.31 / 0.98 |
+| borchers-w3sat | 7 | 20.1% / 1.3% | 0.0% / 0.0% | 0.20 / 0.01 | 2.29 / 0.15 |
+| mse-maxcut-dimacs | 21 | 32.4% / 0.2% | 0.3% / 0.0% | 0.32 / 0.00 | 2.68 / 0.10 |
+| mse-maxcut-random | 6 | 45.5% / 0.3% | 0.8% / 0.0% | 0.46 / 0.00 | 4.95 / 0.19 |
+| mse-maxcut-spinglass | 23 | 45.0% / 29.8% | 0.0% / 0.0% | 0.45 / 0.30 | 1.67 / 2.25 |
+| biqmac-rudy | 10 | 32.2% / 2.7% | 0.0% / 0.0% | 0.32 / 0.03 | 4.15 / 0.65 |
+| biqmac-ising | 9 | 38.1% / 44.8% | 0.0% / 0.0% | 0.38 / 0.45 | 0.96 / 0.85 |
+
 Summary:
 - Failed literals are the clear choice for the UB, and they are now the default (`--ub=failed`). They solve 197 of the 216 instances, against 164 with subsets and 54 with unit cancellation, with PAR-2 3,754 s against 7,890 s and 20,070 s. Subsets are faster only on gnp d6 and d10 (PAR-2 86 against 129 s, and 57 against 67 s).
 - The best configuration is failed-prop. It solves 215 of the 216 instances and halves PAR-2 against failed (1,879 s against 3,754 s). C(v) alone (failed-cv) solves 203; propagation brings the main gain. With failed literals, the sum check removes 0.05% of the nodes on the common instances and costs about 3% time. failed-full's two timeouts more than failed-prop are runs that took 56–60 s in stage 1.
 - With unit cancellation, the constraints help on almost every set, the dense ones included: units-full closes 2.3–2.4 times as much of the space as units on the paper's classes, and 79 times as much on rudy (medians). On the paper's classes the sum check alone gives a factor of 2.3–2.4 (units-full against units-prop). It also helps on gnp d16 and random_support, and costs 4–14% of the closed share on the other sets.
 - With failed literals, almost nothing of this remains on the dense sets: under 1% fewer nodes on the paper's classes. So on these instances the failed-literal UB already prunes nearly all the subtrees that the constraints cut.
+- The leaves show the same. On the eight dense sets other than sbm and random_support (effective degree 16 or more, see the structure section), C(v) cuts 20–56% of the leaves under unit cancellation, with 0.20–0.56 prunes per constraint, about as much as on the sparse sets (35–64% at effective degree at most 10). Under failed literals it cuts 0.2–2.8%, with at most 0.03 prunes per constraint. The sum check cuts 22% of the leaves on the paper's classes under unit cancellation and 0.3–0.4% under failed literals. So on these sets the constraints are not too loose: the failed-literal UB makes them redundant. Stage 2 has no run of subsets with the constraints, so it does not show whether the inconsistent subsets alone would do the same. On sbm, C(v) cuts 0.4% of the leaves even under unit cancellation, so there it is too loose. On random_support it keeps 9.2% under failed literals.
 
 ### Structure: where C(v) prunes
 
