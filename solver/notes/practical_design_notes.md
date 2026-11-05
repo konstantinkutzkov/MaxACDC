@@ -223,8 +223,17 @@ the identity follows from the one for F.
 - The variables p_c get no constraint: they are functions of the variables of
   F, and MaxCDCL never branches on them.
 - Applied mechanically to F̂, with single changes of its variables and the
-  definitions counted as hard clauses, Lemma 2.4′ is true but nearly empty:
-  almost every such change falsifies a definition.
+  definitions counted as hard clauses, Lemma 2.4′ is true but much weaker. A
+  change of **v** keeps the definitions only if no soft clause changes its
+  value, so it excludes only such changes. On toy instances, it excluded on
+  average 50% of the feasible branch v = 0 for variables in one soft clause,
+  11% for four and 3% for seven or more, where C(v) above excluded 65%, 50%
+  and 44%.
+- `tools/analysis/c03_lemma_toys.py` checks by brute force, on toy instances
+  with hard clauses and soft units, the correspondence, that C(v) in F̂
+  excludes exactly the extensions of what Lemma 2.4′ excludes in F, the
+  identity, and Lemma 3.1 for random preferred literals. All checks passed on
+  200 extended and 200 native instances (5 Nov).
 
 ## 2. Representation and propagation
 
