@@ -31,6 +31,7 @@ The Python tooling for the solver. It needs Python 3.11 or newer (for `tomllib`)
   - `t18_checks.py`: the cost and repeatability checks;
   - `t18_degree.py`: the plain and the effective degree of the instances against the gain from C(v);
   - `t18_profile.py`, `t18_profile_parts.py` and `t18_counters.py`: the profiles of failed, failed-cv and failed-full on four instances, their split into the parts of the search, and the instructions, cycles and memory (macOS: `/usr/bin/sample` and `/usr/bin/time -l`).
+- For C01, `c01_compare.py` compares the unchanged MaxACDC fork (`../maxacdc/`) with MaxCDCL in the finished T20 runs.
 
 Examples, run in `solver/`:
 

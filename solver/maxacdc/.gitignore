@@ -1,0 +1,72 @@
+# User customed files
+*.log
+bin/
+build/
+instances/
+logs/
+.DS_Store
+__pycache__/
+wlogs
+deps/
+explogs
+testlogs
+
+maxcdcl
+maxcdcl_debug
+maxcdcl_static
+depend.mk
+
+instances
+testlogs
+debugInfo
+sol
+
+*.xlsx
+*.pdf
+*.docx
+*.log
+
+
+# Prerequisites
+*.d
+
+# Compiled Object files
+*.slo
+*.lo
+*.o
+*.obj
+*.od
+*.or
+
+# Precompiled Headers
+*.gch
+*.pch
+
+# Linker files
+*.ilk
+
+# Debugger Files
+*.pdb
+
+# Compiled Dynamic libraries
+*.so
+*.dylib
+*.dll
+
+# Fortran module files
+*.mod
+*.smod
+
+# Compiled Static libraries
+*.lai
+*.la
+*.a
+*.lib
+
+# Executables
+*.exe
+*.out
+*.app
+
+# debug information files
+*.dwo

@@ -40,3 +40,8 @@ data/*
 # the README is committed
 solver/external/*
 !solver/external/README.md
+
+# Build files of the MaxACDC fork (C01); the fork's own .gitignore covers the
+# objects
+solver/maxacdc/code/simp/maxacdc
+solver/maxacdc/code/simp/maxacdc_*

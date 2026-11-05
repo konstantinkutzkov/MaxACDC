@@ -27,7 +27,7 @@ In the finished T20 runs, the MaxCDCL family was 5–10× faster than AccuSolver
 
 | ID | Title | Status | Depends on | Discuss |
 |---|---|---|---|---|
-| C01 | Fork of MaxCDCL 2026 | open | – | |
+| C01 | Fork of MaxCDCL 2026 | closed | – | |
 | C02 | Exactness harness for the fork | open | C01 | |
 | C03 | Constraints at bound conflicts, observed only | open | C02 | yes |
 | C04 | The constraints for Max 2-SAT | open | C03 | yes |
@@ -44,6 +44,11 @@ When a ticket closes, update its status here and commit locally with the message
 - Build it on macOS without SCIP, as in `external/README.md`. The binary is `maxacdc`.
 - Add it to the runner like the other external solvers.
 - Done when the unchanged fork gives the same results as MaxCDCL in the finished T20 runs on the generated and Borchers sets.
+- Result (5 Nov):
+  - `maxacdc/FORK.md` records what was copied and the two changes: the binary's name and the file permissions.
+  - `tools/grids/c01_fork.toml` ran the fork on the 128 unweighted generated and Borchers instances, with 4 parallel jobs (`results/c01_fork.csv`). `tools/analysis/c01_compare.py` compares it with MaxCDCL's T20 runs.
+  - Every instance that both solved has the same optimum. The fork also solved `paper-unbiased_s8` in 58.2 s, where MaxCDCL had timed out at 60 s; its optimum, 318, is the one AccuSolver and enMaxCDCL proved.
+  - Per set, the fork's median time was 2–17% lower, which fits the lighter load: 4 parallel jobs instead of 8.
 
 **C02 Exactness harness for the fork.**
 - `tools/fuzz.py` runs AccuSolver configurations on small random instances against brute force. Extend it to an external command line, here the fork with its own configurations, and to MaxCDCL's output.

@@ -1,0 +1,25 @@
+# MaxACDC: the fork of MaxCDCL 2026
+
+MaxACDC (Max-SAT with Accumulating Comparison-Driven Constraints) adds the pruning constraints to MaxCDCL 2026; the plan is part 2 of `../PLAN.md`. This folder starts as an unchanged copy of the unweighted MaxCDCL 2026. `README.md` and `code/LICENSE` are the originals: MIT, © 2022 Jordi Coll, Shuolin Li and Chu Min Li.
+
+## Origin
+
+`solver-MaxCDCL2026.zip` of the MaxSAT Evaluation 2026, Zenodo record [21358014](https://doi.org/10.5281/zenodo.21358014), downloaded on 2026-11-05. Its checksums are in `../external/README.md`, and the archive itself is in `../external/maxcdcl-2026/`.
+
+- Copied: `README.md`, `.clang-format`, `.gitignore`, and `code/` without `code/deps/`.
+- Left out, and still in `../external/maxcdcl-2026/`:
+  - `bin/`: Linux binaries and the evaluation's run scripts;
+  - `code/deps/`: the SCIP 9.2.4 tarball, 17.6 MB;
+  - `debug/`: test instances;
+  - `doc/`: the solver description, `MaxCDCL2026.pdf`;
+  - `tools/`: build scripts that expect the original layout and a clean git tree;
+  - `.vscode/`.
+
+## Changes against MaxCDCL 2026
+
+- `code/simp/Makefile`: the binary is `maxacdc` instead of `maxcdcl`.
+- File permissions: the archive marks every file as executable; here they are 644.
+
+## Build
+
+On macOS, without SCIP: `make -C code/simp` gives `code/simp/maxacdc`. Without options, this binary is the configuration MaxCDCL2026 of the evaluation. It handles unweighted instances only: on a weighted file in the 2022 format, it stops at the assertion `weight == 1`.
