@@ -11,7 +11,7 @@
 #include <sstream>
 #include <vector>
 
-namespace msolver {
+namespace accusolver {
 namespace {
 
 bool is_space(char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\v' || c == '\f'; }
@@ -305,4 +305,4 @@ ReadResult read_instance_file(const std::string& path, InputFormat format) {
     return result;
 }
 
-}  // namespace msolver
+}  // namespace accusolver

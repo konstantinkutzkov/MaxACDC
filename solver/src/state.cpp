@@ -4,7 +4,7 @@
 
 #include "check.hpp"
 
-namespace msolver {
+namespace accusolver {
 
 State::State(const Instance& instance)
     : inst_(instance),
@@ -49,7 +49,7 @@ void State::new_decision_level() { trail_lim_.push_back(static_cast<std::uint32_
 
 void State::assign(Lit l) {
     const Var v = var_of(l);
-    MSOLVER_CHECK(values_[v] == Value::Unassigned);
+    ACCUSOLVER_CHECK(values_[v] == Value::Unassigned);
     values_[v] = is_negative(l) ? Value::False : Value::True;
     level_[v] = decision_level();
     trail_.push_back(l);
@@ -64,7 +64,7 @@ void State::assign(Lit l) {
         open_sum_[c] -= l;
         update_unit(c, unit_before);
         if (terms && feed_head_[c] != kNoFeed) update_terms(c, num_true_[c] - 1, num_false_[c]);
-        MSOLVER_CHECK(num_true_[c] + num_false_[c] <= size_[c]);
+        ACCUSOLVER_CHECK(num_true_[c] + num_false_[c] <= size_[c]);
     }
     const Lit nl = negate(l);
     for (ClauseId c : occurrences(nl)) {
@@ -80,16 +80,16 @@ void State::assign(Lit l) {
         open_sum_[c] -= nl;
         update_unit(c, unit_before);
         if (terms && feed_head_[c] != kNoFeed) update_terms(c, num_true_[c], num_false_[c] - 1);
-        MSOLVER_CHECK(num_true_[c] + num_false_[c] <= size_[c]);
+        ACCUSOLVER_CHECK(num_true_[c] + num_false_[c] <= size_[c]);
     }
 }
 
 void State::unassign(Lit l) {
     const Var v = var_of(l);
-    MSOLVER_CHECK(lit_value(l) == Value::True);
+    ACCUSOLVER_CHECK(lit_value(l) == Value::True);
     const bool terms = !feeds_.empty();  // whether any clause feeds a constraint
     for (ClauseId c : occurrences(l)) {
-        MSOLVER_CHECK(num_true_[c] > 0);
+        ACCUSOLVER_CHECK(num_true_[c] > 0);
         const Lit unit_before = unit_literal(c);
         if (--num_true_[c] == 0 && !inst_.hard[c]) {
             satisfied_ -= inst_.weight[c];
@@ -101,7 +101,7 @@ void State::unassign(Lit l) {
     }
     const Lit nl = negate(l);
     for (ClauseId c : occurrences(nl)) {
-        MSOLVER_CHECK(num_false_[c] > 0);
+        ACCUSOLVER_CHECK(num_false_[c] > 0);
         const Lit unit_before = unit_literal(c);
         if (num_false_[c]-- == size_[c] && num_true_[c] == 0) {
             if (inst_.hard[c]) {
@@ -134,7 +134,7 @@ void State::update_terms(ClauseId c, std::uint32_t true_before, std::uint32_t fa
             }
             continue;
         }
-        MSOLVER_CHECK(before == TermState::Open || after == TermState::Open);
+        ACCUSOLVER_CHECK(before == TermState::Open || after == TermState::Open);
         Constraint& con = constraints_[feed.constraint];
         const bool was_violated = con.slack < 0;
         const bool was_summed = con.slack < con.open;
@@ -164,7 +164,7 @@ void State::update_terms(ClauseId c, std::uint32_t true_before, std::uint32_t fa
 }
 
 void State::enable_propagation() {
-    MSOLVER_CHECK(constraints_.empty());
+    ACCUSOLVER_CHECK(constraints_.empty());
     propagate_ = true;
     trigger_weight_.assign(2 * static_cast<std::size_t>(inst_.num_vars), 0);
 }
@@ -206,7 +206,7 @@ void State::implied_literals(std::vector<Lit>& implied) {
 }
 
 void State::enable_sum_check() {
-    MSOLVER_CHECK(constraints_.empty());
+    ACCUSOLVER_CHECK(constraints_.empty());
     sum_check_ = true;
     term_weight_.assign(2 * static_cast<std::size_t>(inst_.num_vars), 0);
 }
@@ -230,7 +230,7 @@ void State::sum_constraint(ConstraintId k, bool add) {
             feed.in_sum = false;
         } else if (add && feed.lit != kNoLit &&
                    term_state(feed.kind, num_true_[c], num_false_[c], size_[c]) == TermState::Open) {
-            MSOLVER_CHECK(!feed.in_sum);
+            ACCUSOLVER_CHECK(!feed.in_sum);
             add_term_weight(feed.lit, feed.weight);
             feed.in_sum = true;
         }
@@ -241,9 +241,9 @@ ConstraintId State::add_constraint(Weight rhs, std::span<const Term> terms) {
     const auto id = static_cast<ConstraintId>(constraints_.size());
     Constraint con{rhs, rhs, 0, static_cast<std::uint32_t>(feeds_.size()), decision_level(), 0, false};
     for (const Term& term : terms) {
-        MSOLVER_CHECK(term.weight > 0 && term.clause < num_clauses());
+        ACCUSOLVER_CHECK(term.weight > 0 && term.clause < num_clauses());
         const ClauseId c = term.clause;
-        MSOLVER_CHECK(term.lit == kNoLit || var_of(term.lit) < inst_.num_vars);
+        ACCUSOLVER_CHECK(term.lit == kNoLit || var_of(term.lit) < inst_.num_vars);
         feeds_.push_back({c, id, term.weight, term.kind, feed_head_[c], term.lit, false});
         feed_head_[c] = static_cast<std::uint32_t>(feeds_.size() - 1);
         switch (term_state(term.kind, num_true_[c], num_false_[c], size_[c])) {
@@ -286,7 +286,7 @@ void State::remove_last_constraint() {
     // their clauses.
     for (std::size_t k = feeds_.size(); k-- > con.first_feed;) {
         const Feed& feed = feeds_[k];
-        MSOLVER_CHECK(feed_head_[feed.clause] == k);
+        ACCUSOLVER_CHECK(feed_head_[feed.clause] == k);
         feed_head_[feed.clause] = feed.next;
     }
     feeds_.resize(con.first_feed);
@@ -294,7 +294,7 @@ void State::remove_last_constraint() {
 }
 
 void State::backtrack(int level) {
-    MSOLVER_CHECK(level >= 0 && level <= decision_level());
+    ACCUSOLVER_CHECK(level >= 0 && level <= decision_level());
     // Remove the constraints of the closed levels first, so that undoing the
     // assignments does not update them.
     while (!constraints_.empty() && constraints_.back().level > level) remove_last_constraint();
@@ -428,4 +428,4 @@ bool State::consistent() const {
     return ok;
 }
 
-}  // namespace msolver
+}  // namespace accusolver

@@ -1,7 +1,7 @@
 """Read, write and evaluate weighted partial Max-SAT instances.
 
 This reader is independent of the C++ one, so that the tools can cross-check
-the solver. It reads the same formats as msolver:
+the solver. It reads the same formats as AccuSolver:
 - WCNF, 2022 format: "h l1 ... lk 0" is a hard clause, "w l1 ... lk 0" a soft
   clause of weight w;
 - WCNF, old format: header "p wcnf n m [top]"; a clause of weight >= top is

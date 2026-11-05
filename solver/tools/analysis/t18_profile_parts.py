@@ -29,7 +29,7 @@ PROP_FUNCS = ("State::implied_literals", "State::enqueue", "State::sum_constrain
 
 
 def short(symbol):
-    name = symbol.split("  (in ")[0].replace("msolver::", "")
+    name = symbol.split("  (in ")[0].replace("accusolver::", "")
     depth = 0
     for i, ch in enumerate(name):  # cut the argument list
         if ch == "(" and depth == 0 and i > 0:

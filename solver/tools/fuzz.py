@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Exactness harness: run msolver against brute force on random small instances.
+"""Exactness harness: run AccuSolver against brute force on random small instances.
 
   fuzz.py [--count 200] [--seed 1] [--config ARGS ...] [--solver CMD] [...]
 
 The harness runs every instance under every configuration. By default the
 configurations are the lines of tools/fuzz_configs.txt; each is a set of
-extra msolver switches. Each run must:
+extra AccuSolver switches. Each run must:
 - exit with code 0;
 - print "s OPTIMUM FOUND" with an optimal assignment, or "s UNSATISFIABLE"
   exactly when the hard clauses are unsatisfiable;
@@ -47,7 +47,7 @@ import gen
 from wcnf import Instance, parse, read, write_wcnf
 
 SOLVER_DIR = Path(__file__).resolve().parents[1]
-DEFAULT_SOLVER = SOLVER_DIR / "build" / "release" / "msolver"
+DEFAULT_SOLVER = SOLVER_DIR / "build" / "release" / "accusolver"
 DEFAULT_CONFIGS = Path(__file__).with_name("fuzz_configs.txt")
 DEFAULT_SAVE_DIR = SOLVER_DIR / "tests" / "regressions"
 
@@ -214,7 +214,7 @@ def save_regression(save_dir: Path, failure: Failure, text: str, origin: str) ->
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--solver", default=str(DEFAULT_SOLVER), help="solver command (default: the Release msolver)")
+    parser.add_argument("--solver", default=str(DEFAULT_SOLVER), help="solver command (default: the Release AccuSolver)")
     parser.add_argument("--configs", type=Path, default=DEFAULT_CONFIGS, help="file with one configuration per line")
     parser.add_argument("--config", action="append", help="a configuration; repeatable; overrides --configs")
     parser.add_argument("--count", type=int, default=200, help="random instances to run")

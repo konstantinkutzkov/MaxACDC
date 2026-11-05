@@ -1,0 +1,36 @@
+# T20: BiqCrunch 2.0, an SDP-based exact solver for Max-Cut, on the 208 Max-Cut
+# edge lists of data/sets.csv, through tools/biqcrunch.py. It runs with the
+# default Max-Cut parameters and with those for spin glasses. The MaxSAT
+# Library's maxcut sets are given only as WCNF, so they are left out. Run this
+# grid alone, after t20_baselines, so that the times are comparable.
+name = "t20_biqcrunch"
+timeout = 60
+optima = "../data/sets.csv"
+
+[external.biqcrunch]
+command = "tools/biqcrunch.py external/biqcrunch-2.0/src/BiqCrunch_second_release/BiqCrunch"
+input = "original"
+
+[external.biqcrunch-ising]
+command = "tools/biqcrunch.py external/biqcrunch-2.0/src/BiqCrunch_second_release/BiqCrunch --param biq_crunch.param.ising"
+input = "original"
+
+[sets.gen-maxcut-reg3]
+files = ["../data/generated/maxcut-reg3/*.mc"]
+options = "--format=maxcut"
+
+[sets.gen-maxcut-reg4]
+files = ["../data/generated/maxcut-reg4/*.mc"]
+options = "--format=maxcut"
+
+[sets.gen-maxcut-sbm]
+files = ["../data/generated/maxcut-sbm/*.mc"]
+options = "--format=maxcut"
+
+[sets.biqmac-rudy]
+files = ["../data/biqmac/all/mac/rudy/*"]
+options = "--format=maxcut"
+
+[sets.biqmac-ising]
+files = ["../data/biqmac/all/mac/ising/*"]
+options = "--format=maxcut"

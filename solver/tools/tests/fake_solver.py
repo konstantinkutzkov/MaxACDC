@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""A stand-in for msolver in the harness tests.
+"""A stand-in for AccuSolver in the harness tests.
 
   fake_solver.py [--bug=KIND] [--time-limit=S] instance.wcnf
 
 It solves by brute force and prints the MaxSAT Evaluation output, with a
-short "c stats" line as msolver prints it. --bug injects a fault:
+short "c stats" line as AccuSolver prints it. --bug injects a fault:
 - drop4: ignores clauses of length 4, so its claimed optimum can be wrong;
 - unknown: prints "s UNKNOWN";
 - crash: exits with code 3 if a hard clause has 3 or more literals;
 - sleep: sleeps for a minute first, or until the time limit, where it stops
-  with statistics as msolver does;
+  with statistics as AccuSolver does;
 - hang: sleeps for a minute first, whatever the time limit;
 - lowcost: stops at once as if at the time limit, claiming cost 0.
 """

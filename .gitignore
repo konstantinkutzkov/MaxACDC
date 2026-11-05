@@ -35,3 +35,8 @@ data/*
 !data/*.py
 !data/*.sh
 !data/*.csv
+
+# Baseline solvers downloaded for T20 (see solver/external/README.md); only
+# the README is committed
+solver/external/*
+!solver/external/README.md

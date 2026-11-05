@@ -7,7 +7,7 @@
 
 #include "literal.hpp"
 
-namespace msolver {
+namespace accusolver {
 
 // Clause weights and sums of weights. The reader rejects instances whose
 // total soft weight does not fit.
@@ -67,4 +67,4 @@ struct Evaluation {
 // Evaluates an assignment with at least num_vars entries.
 Evaluation evaluate(const Instance& instance, const Assignment& assignment);
 
-}  // namespace msolver
+}  // namespace accusolver

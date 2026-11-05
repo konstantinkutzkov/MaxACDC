@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Runs msolver on an instance and checks its "c stats" JSON line.
+"""Runs AccuSolver on an instance and checks its "c stats" JSON line.
 
-  check_stats_line.py <msolver> <instance> [msolver options]
+  check_stats_line.py <accusolver> <instance> [AccuSolver options]
 
 The line must parse as JSON and carry the fields that the experiment runner
 (T16) reads, with consistent values. Exits with 0 if it does, 1 otherwise.

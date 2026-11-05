@@ -3,7 +3,7 @@
 #include "reader.hpp"
 #include "testing.hpp"
 
-using namespace msolver;
+using namespace accusolver;
 
 TEST(dimacs_literals_round_trip) {
     for (std::int64_t d : {1, -1, 7, -7, 1000}) {

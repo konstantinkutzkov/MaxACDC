@@ -1,0 +1,98 @@
+# T20: the external baselines on all 560 instances of data/sets.csv, with the
+# command lines of the exact tracks of the MaxSAT Evaluation 2026, next to the
+# two AccuSolver configurations of T18 stage 1. The external solvers are built in
+# solver/external/ (see its README.md).
+name = "t20_baselines"
+timeout = 60
+optima = "../data/sets.csv"
+
+[configs]
+failed = "--ls --value=jw --ub=failed"
+failed-full = "--ls --value=jw --ub=failed --prune --propagate --sum-check"
+
+[external.uwrmaxsat]
+unweighted = "external/uwrmaxsat-2026/src/UWrMaxSAT-2026/bin/uwrmaxsat -no-bin -no-sat -no-par -maxpre-time=60 -scip-cpu=900 -scip-cpu-add=400 -m -bm"
+weighted = "external/uwrmaxsat-2026/src/UWrMaxSAT-2026/bin/uwrmaxsat -no-sat -no-par -scip-cpu=900 -scip-cpu-add=400 -m -bm"
+
+[external.maxcdcl]
+unweighted = "external/maxcdcl-2026/src/MaxCDCL2026/bin/maxcdcl"
+
+[external.maxcdcl-scip]
+unweighted = "external/maxcdcl-2026/src/MaxCDCL2026/bin/maxcdcl_scip"
+
+[external.wmaxcdcl]
+command = "external/wmaxcdcl-2026/src/WMaxCDCL2026/bin/wmaxcdcl -verb=0"
+
+[external.wmaxcdcl-scip]
+command = "external/wmaxcdcl-2026/src/WMaxCDCL2026/bin/wmaxcdcl_scip -verb=0"
+
+[external.enmaxcdcl]
+unweighted = "external/enmaxcdcl-cp26/src/enMaxCDCL_CP26-df06dd95c72000d31316cac6dc80cb2d43436fe2/codes/enMaxCDCL/simp/maxcdcl"
+
+[external.evalmaxsat]
+command = "external/evalmaxsat-2026/src/EvalMaxSAT/code/build/main/EvalMaxSAT_bin"
+
+[sets.gen-gnp-d4]
+files = ["../data/generated/gnp-d4/*.wcnf"]
+
+[sets.gen-gnp-d6]
+files = ["../data/generated/gnp-d6/*.wcnf"]
+
+[sets.gen-gnp-d10]
+files = ["../data/generated/gnp-d10/*.wcnf"]
+
+[sets.gen-gnp-d16]
+files = ["../data/generated/gnp-d16/*.wcnf"]
+
+[sets.gen-paper-unbiased]
+files = ["../data/generated/paper-unbiased/*.wcnf"]
+
+[sets.gen-paper-biased]
+files = ["../data/generated/paper-biased/*.wcnf"]
+
+[sets.gen-paper-random_support]
+files = ["../data/generated/paper-random_support/*.wcnf"]
+
+[sets.gen-maxcut-reg3]
+files = ["../data/generated/maxcut-reg3/*.mc"]
+options = "--format=maxcut"
+
+[sets.gen-maxcut-reg4]
+files = ["../data/generated/maxcut-reg4/*.mc"]
+options = "--format=maxcut"
+
+[sets.gen-maxcut-sbm]
+files = ["../data/generated/maxcut-sbm/*.mc"]
+options = "--format=maxcut"
+
+[sets.borchers-2sat]
+files = ["../data/borchers/*varprobs/2satprobs/*.cnf"]
+
+[sets.borchers-3sat]
+files = ["../data/borchers/*varprobs/3satprobs/*.cnf"]
+
+[sets.borchers-w2sat]
+files = ["../data/borchers/wcnf/*varprobs/w2satprobs/*.wcnf"]
+
+[sets.borchers-w3sat]
+files = ["../data/borchers/wcnf/*varprobs/w3satprobs/*.wcnf"]
+
+[sets.mse-maxcut-bipartite]
+files = ["../data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/*.wcnf"]
+
+[sets.mse-maxcut-dimacs]
+files = ["../data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/*.wcnf"]
+
+[sets.mse-maxcut-random]
+files = ["../data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/*.wcnf"]
+
+[sets.mse-maxcut-spinglass]
+files = ["../data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/*/*.wcnf"]
+
+[sets.biqmac-rudy]
+files = ["../data/biqmac/all/mac/rudy/*"]
+options = "--format=maxcut"
+
+[sets.biqmac-ising]
+files = ["../data/biqmac/all/mac/ising/*"]
+options = "--format=maxcut"

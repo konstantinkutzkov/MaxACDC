@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace msolver {
+namespace accusolver {
 
 // Variables are numbered from 0. The literal of variable v is 2v when
 // positive and 2v + 1 when negative, as in MiniSat, so literals can index
@@ -33,4 +33,4 @@ inline constexpr std::int64_t to_dimacs(Lit l) {
     return is_negative(l) ? -v : v;
 }
 
-}  // namespace msolver
+}  // namespace accusolver

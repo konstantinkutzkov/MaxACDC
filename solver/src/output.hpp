@@ -4,7 +4,7 @@
 
 #include "instance.hpp"
 
-namespace msolver {
+namespace accusolver {
 
 // The status of a run, printed as the "s" line of the MaxSAT Evaluation
 // output format.
@@ -21,4 +21,4 @@ void write_cost_line(std::ostream& out, Weight cost);
 void write_result(std::ostream& out, const Instance& instance, Status status,
                   const Assignment* assignment);
 
-}  // namespace msolver
+}  // namespace accusolver

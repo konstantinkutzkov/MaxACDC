@@ -4,7 +4,7 @@
 
 #include "instance.hpp"
 
-namespace msolver {
+namespace accusolver {
 
 struct PreprocessStats {
     std::uint64_t merged = 0;    // identical soft clauses merged
@@ -25,4 +25,4 @@ struct PreprocessStats {
 // the input clause order.
 Instance preprocess(const Instance& instance, PreprocessStats* stats = nullptr);
 
-}  // namespace msolver
+}  // namespace accusolver

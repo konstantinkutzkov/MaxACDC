@@ -4,7 +4,7 @@
 #include <string>
 #include <string_view>
 
-namespace msolver {
+namespace accusolver {
 
 // The string as a JSON string literal, with quotes and escapes.
 std::string json_quote(std::string_view s);
@@ -25,4 +25,4 @@ private:
     std::string body_;
 };
 
-}  // namespace msolver
+}  // namespace accusolver

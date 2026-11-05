@@ -4,7 +4,7 @@
 
 #include "check.hpp"
 
-namespace msolver {
+namespace accusolver {
 
 std::size_t Instance::num_hard() const {
     return static_cast<std::size_t>(std::count(hard.begin(), hard.end(), std::uint8_t{1}));
@@ -17,7 +17,7 @@ Weight Instance::total_soft_weight() const {
 }
 
 void Instance::add_clause(std::vector<Lit>& clause_lits, Weight w, bool is_hard) {
-    MSOLVER_CHECK(w >= 0);
+    ACCUSOLVER_CHECK(w >= 0);
     if (!is_hard && w == 0) return;
     std::sort(clause_lits.begin(), clause_lits.end());
     clause_lits.erase(std::unique(clause_lits.begin(), clause_lits.end()), clause_lits.end());
@@ -44,7 +44,7 @@ void Instance::add_clause(std::vector<Lit>& clause_lits, Weight w, bool is_hard)
 }
 
 Evaluation evaluate(const Instance& instance, const Assignment& assignment) {
-    MSOLVER_CHECK(assignment.size() >= instance.num_vars);
+    ACCUSOLVER_CHECK(assignment.size() >= instance.num_vars);
     Evaluation e;
     e.hard_satisfied = !instance.hard_conflict;
     e.score = instance.satisfied_constant;
@@ -68,4 +68,4 @@ Evaluation evaluate(const Instance& instance, const Assignment& assignment) {
     return e;
 }
 
-}  // namespace msolver
+}  // namespace accusolver

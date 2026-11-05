@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <cstdlib>
 
-namespace msolver {
+namespace accusolver {
 
 namespace {
 
@@ -131,7 +131,7 @@ ParseResult parse_options(const std::vector<std::string>& args) {
 }
 
 std::string usage_text() {
-    return "Usage: msolver [options] <instance>\n"
+    return "Usage: accusolver [options] <instance>\n"
            "\n"
            "Exact solver for weighted partial Max-SAT with pruning constraints.\n"
            "The instance is a file, or '-' for standard input.\n"
@@ -163,4 +163,4 @@ std::string usage_text() {
            "                    statistics and the best cost found so far\n";
 }
 
-}  // namespace msolver
+}  // namespace accusolver

@@ -1,4 +1,4 @@
-# msolver
+# AccuSolver
 
 An exact solver for weighted partial Max-SAT with pruning constraints. The work plan and its tickets are in `PLAN.md`, the design notes in `notes/`.
 
@@ -12,7 +12,7 @@ cmake --preset debug && cmake --build --preset debug
 ctest --preset debug
 ```
 
-The Release build, `build/release/msolver`, is the one for benchmarks. The Debug build adds AddressSanitizer, UndefinedBehaviorSanitizer and invariant checks. `msolver --version` prints the build type.
+The Release build, `build/release/accusolver`, is the one for benchmarks. The Debug build adds AddressSanitizer, UndefinedBehaviorSanitizer and invariant checks. `accusolver --version` prints the build type.
 
 ## Layout
 

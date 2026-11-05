@@ -12,7 +12,7 @@
 #include "state.hpp"
 #include "timer.hpp"
 
-namespace msolver {
+namespace accusolver {
 
 // How strong the UB is (T08). Each mode includes the previous ones.
 enum class UbMode {
@@ -235,4 +235,4 @@ private:
     std::vector<double> inverse_powers_;  // 2^-d for every possible depth d
 };
 
-}  // namespace msolver
+}  // namespace accusolver

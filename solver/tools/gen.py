@@ -15,7 +15,7 @@ maxsat:  random weighted partial Max-k-SAT. Each clause takes its length from
 paper:   the paper's random models (unbiased, biased, random_support), from
          make_instance in scripts/verify_dense_max2sat_random_models.py.
 gnp:     Max 2-SAT with random signs on G(n, p), p = degree / (n - 1).
-maxcut:  a Max-Cut edge list (read it with msolver --format=maxcut) on G(n, p),
+maxcut:  a Max-Cut edge list (read it with accusolver --format=maxcut) on G(n, p),
          a random regular graph, or a stochastic block model, with unit, +-1
          or Gaussian integer weights.
 

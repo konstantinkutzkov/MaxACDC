@@ -61,7 +61,7 @@ Status: open, in progress, or closed. "Discuss" means the design is not settled 
 | T17 | Benchmark sets | closed | T03 | done |
 | T18 | Ablation study 1 | closed | T14, T16, T17 | |
 | T19 | Strength of C(v) on application instances | open | T03 | yes |
-| T20 | External baselines | open | T16, T17 | |
+| T20 | External baselines | in progress | T16, T17 | |
 | T21 | UB from the pruning constraints | open | T08, T13, T14 | yes |
 
 Order of work (3 Nov): the basics come first, in this order: T10, T11–T14, then T16–T18. The more advanced tickets come later: T09, T15, T19–T23. T14 went before T13, to test the sum of the constraints, the mechanism of the paper's dense case, first.
@@ -76,7 +76,7 @@ Order of work (3 Nov): the basics come first, in this order: T10, T11–T14, the
   - `results/`: small CSV summaries.
 - The Release build uses `-O3 -DNDEBUG`. The Debug build adds AddressSanitizer, UndefinedBehaviorSanitizer and invariant checks.
 - Git ignores the build folders.
-- Done when both builds compile cleanly on this Mac, and `msolver --version` and `msolver --help` work.
+- Done when both builds compile cleanly on this Mac, and `accusolver --version` and `accusolver --help` work.
 
 **T02 Instance reader and solution output.**
 - Read:
@@ -97,7 +97,7 @@ Order of work (3 Nov): the basics come first, in this order: T10, T11–T14, the
 - Done when generation is deterministic for a given seed and brute force matches hand-computed cases.
 
 **T04 Exactness harness.**
-- `tools/fuzz.py` runs `msolver` on many small random instances under a list of switch configurations. Each instance has n ≤ 20, clause lengths 1–4, weights and hard clauses.
+- `tools/fuzz.py` runs `accusolver` on many small random instances under a list of switch configurations. Each instance has n ≤ 20, clause lengths 1–4, weights and hard clauses.
 - For each run it compares the optimum with brute force and verifies the returned assignment.
 - It shrinks each failing instance and saves it to `tests/regressions/`.
 - Done when the harness runs end to end. From then on it gates every ticket.
@@ -290,7 +290,7 @@ Order of work (3 Nov): the basics come first, in this order: T10, T11–T14, the
   - `data/fetch.sh` downloads and checks, `data/prepare.sh` converts and generates, and `data/manifest.py` writes `data/sets.csv`: 560 instances in 20 sets, with SHA-256 sums.
   - The 178 Biq Mac optima come from `biqmaclib.pdf`. The weighted Borchers files needed a header fix.
   - The 10 generated families have 10 seeds each, and their sizes were calibrated on the failed-literal baseline.
-  - `tools/grids/t17_confirm.toml` confirms the known optima of the 16 Biq Mac instances that msolver solves quickly (`results/t17_confirm.csv`).
+  - `tools/grids/t17_confirm.toml` confirms the known optima of the 16 Biq Mac instances that AccuSolver solves quickly (`results/t17_confirm.csv`).
 
 **T18 Ablation study 1.**
 - Compare four configurations with the same branching:
@@ -305,7 +305,7 @@ Order of work (3 Nov): the basics come first, in this order: T10, T11–T14, the
   - Stage 1 ran failed literals with and without all the constraints on the 560 instances. Stage 2 ran the ticket's configurations with unit cancellation and with failed literals, and subsets alone, on the 216 instances solved in stage 1. The grids are `tools/grids/t18_stage1.toml` and `t18_stage2.toml`, the data `results/t18_stage1.csv` and `t18_stage2.csv`.
   - Every configuration used `--ls --value=jw` and index order, since T09 is open.
   - The best configuration is failed literals with C(v) and propagation: 215 of the 216 instances, at half the PAR-2 of failed literals alone. With failed literals the sum check adds almost nothing. On the dense sets (the paper's classes and the dense Max-Cut sets) the constraints prune at most 1% of the leaves, while the UB takes 11–27% more time per node: the failed-literal probes also update the constraint counters.
-  - msolver got `--time-limit=S`: it stops with status UNKNOWN and still reports its statistics and the best cost. `tools/run.py` passes the grid's timeout to it, kills a run only 10 s later, and got `--solved-in CSV`. `tools/fuzz_configs.txt` now names `--ub=units`.
+  - AccuSolver got `--time-limit=S`: it stops with status UNKNOWN and still reports its statistics and the best cost. `tools/run.py` passes the grid's timeout to it, kills a run only 10 s later, and got `--solved-in CSV`. `tools/fuzz_configs.txt` now names `--ub=units`.
   - Added after closing: the structure analysis and the profile in `notes/results.md`, and the scripts behind them in `tools/analysis/`.
 
 **T19 Strength of C(v) on application instances (discuss first; ask before downloading).**
@@ -319,6 +319,11 @@ Order of work (3 Nov): the basics come first, in this order: T10, T11–T14, the
 - Also build a MaxSatz-family solver, ahmaxsat or MaxSatz, if its source is available. On random and crafted instances it beats MaxCDCL by far: in the 2016 evaluation's random unweighted Max-SAT track, ahmaxsat solved 259 instances and MaxCDCL 27.
 - Run them on the T17 sets on the same machine.
 - Done when there is a comparison table.
+- Progress (5 Nov):
+  - The baselines are the 2026 versions: UWrMaxSAT, MaxCDCL and WMaxCDCL (each also with SCIP), EvalMaxSAT, enMaxCDCL, and BiqCrunch for Max-Cut. They are built in `external/`, whose README lists the sources and the macOS build settings. No public source exists for ahmaxsat or MaxSatz.
+  - The runner runs external solvers (`[external.NAME]` in a grid), and `tools/biqcrunch.py` wraps BiqCrunch.
+  - The grids are `tools/grids/t20_baselines.toml` (4,635 runs) and `t20_biqcrunch.toml` (416 runs).
+  - The first run was stopped after 1,363 runs. Its progress log and raw outputs are in `results/raw/t20_baselines/`.
 
 ## Milestone 4: the constraints in the UB
 

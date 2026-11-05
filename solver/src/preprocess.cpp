@@ -5,7 +5,7 @@
 #include <map>
 #include <vector>
 
-namespace msolver {
+namespace accusolver {
 
 Instance preprocess(const Instance& instance, PreprocessStats* stats) {
     PreprocessStats local;
@@ -81,4 +81,4 @@ Instance preprocess(const Instance& instance, PreprocessStats* stats) {
     return out;
 }
 
-}  // namespace msolver
+}  // namespace accusolver

@@ -23,7 +23,7 @@ double seconds_since(Clock::time_point start) {
     return std::chrono::duration<double>(Clock::now() - start).count();
 }
 
-void print_statistics(std::ostream& out, const msolver::Instance& inst) {
+void print_statistics(std::ostream& out, const accusolver::Instance& inst) {
     const std::size_t hard = inst.num_hard();
     out << "c instance: " << inst.num_vars << " variables, " << inst.num_clauses()
         << " clauses (" << hard << " hard, " << inst.num_clauses() - hard
@@ -37,18 +37,18 @@ void print_statistics(std::ostream& out, const msolver::Instance& inst) {
     }
 }
 
-const char* status_name(msolver::Status status) {
+const char* status_name(accusolver::Status status) {
     switch (status) {
-        case msolver::Status::Optimum: return "OPTIMUM FOUND";
-        case msolver::Status::Unsatisfiable: return "UNSATISFIABLE";
-        case msolver::Status::Unknown: return "UNKNOWN";
+        case accusolver::Status::Optimum: return "OPTIMUM FOUND";
+        case accusolver::Status::Unsatisfiable: return "UNSATISFIABLE";
+        case accusolver::Status::Unknown: return "UNKNOWN";
     }
     return "UNKNOWN";
 }
 
 std::string build_description() {
-    std::string s = std::string(msolver::kBuildType) + ", commit " + msolver::kGitCommit;
-    if (msolver::kInvariantChecks) s += ", invariant checks on";
+    std::string s = std::string(accusolver::kBuildType) + ", commit " + accusolver::kGitCommit;
+    if (accusolver::kInvariantChecks) s += ", invariant checks on";
     return s;
 }
 
@@ -57,48 +57,48 @@ std::string build_description() {
 int main(int argc, char** argv) {
     const auto program_start = Clock::now();
     const std::vector<std::string> args(argv + 1, argv + argc);
-    const msolver::ParseResult parsed = msolver::parse_options(args);
+    const accusolver::ParseResult parsed = accusolver::parse_options(args);
     if (!parsed.error.empty()) {
-        std::cerr << "msolver: " << parsed.error << "\n"
-                  << "Try 'msolver --help'.\n";
+        std::cerr << "accusolver: " << parsed.error << "\n"
+                  << "Try 'accusolver --help'.\n";
         return 2;
     }
-    const msolver::Options& opt = parsed.options;
+    const accusolver::Options& opt = parsed.options;
     if (opt.help) {
-        std::cout << msolver::usage_text();
+        std::cout << accusolver::usage_text();
         return 0;
     }
     if (opt.version) {
-        std::cout << "msolver " << msolver::kVersion << " (" << build_description() << ")\n";
+        std::cout << "AccuSolver " << accusolver::kVersion << " (" << build_description() << ")\n";
         return 0;
     }
     if (opt.input.empty()) {
-        std::cerr << msolver::usage_text();
+        std::cerr << accusolver::usage_text();
         return 2;
     }
 
-    const msolver::ReadResult read = msolver::read_instance_file(opt.input, opt.format);
+    const accusolver::ReadResult read = accusolver::read_instance_file(opt.input, opt.format);
     if (!read.error.empty()) {
-        std::cerr << "msolver: " << read.error << "\n";
+        std::cerr << "accusolver: " << read.error << "\n";
         return 1;
     }
-    const msolver::Instance& inst = read.instance;
-    std::cout << "c msolver " << msolver::kVersion << " (" << build_description() << ")\n";
+    const accusolver::Instance& inst = read.instance;
+    std::cout << "c AccuSolver " << accusolver::kVersion << " (" << build_description() << ")\n";
     print_statistics(std::cout, inst);
     if (opt.parse_only) return 0;
 
     // The run's statistics, printed at the end as one JSON line.
-    msolver::JsonObject json;
+    accusolver::JsonObject json;
     std::string options;
     for (const std::string& arg : args) {
         if (arg == opt.input) continue;
         if (!options.empty()) options += " ";
         options += arg;
     }
-    json.add_string("solver", "msolver")
-        .add_string("version", msolver::kVersion)
-        .add_string("commit", msolver::kGitCommit)
-        .add_string("build", msolver::kBuildType)
+    json.add_string("solver", "AccuSolver")
+        .add_string("version", accusolver::kVersion)
+        .add_string("commit", accusolver::kGitCommit)
+        .add_string("build", accusolver::kBuildType)
         .add_string("instance", opt.input)
         .add_string("options", options)
         .add_uint("vars", inst.num_vars)
@@ -108,11 +108,11 @@ int main(int argc, char** argv) {
     const auto start = Clock::now();
     // The search works on the preprocessed instance, which gives every
     // assignment the same score and cost; the output uses the input instance.
-    msolver::Instance work;
+    accusolver::Instance work;
     if (opt.preprocess) {
-        msolver::PreprocessStats stats;
+        accusolver::PreprocessStats stats;
         const auto pre_start = Clock::now();
-        work = msolver::preprocess(inst, &stats);
+        work = accusolver::preprocess(inst, &stats);
         json.add_real("time_preprocess", seconds_since(pre_start))
             .add_uint("pre_merged", stats.merged)
             .add_uint("pre_resolved", stats.resolved)
@@ -122,20 +122,20 @@ int main(int argc, char** argv) {
     } else {
         work = inst;
     }
-    msolver::Search search(work, opt.search);
+    accusolver::Search search(work, opt.search);
     if (opt.time_limit > 0) {
         search.set_deadline(program_start + std::chrono::duration_cast<Clock::duration>(
                                                 std::chrono::duration<double>(opt.time_limit)));
     }
-    msolver::LocalSearchResult ls;
+    accusolver::LocalSearchResult ls;
     if (opt.ls) {
         const auto ls_start = Clock::now();
-        ls = msolver::local_search(work, opt.ls_restarts, opt.ls_seed);
+        ls = accusolver::local_search(work, opt.ls_restarts, opt.ls_seed);
         const double ls_time = seconds_since(ls_start);
         json.add_real("time_ls", ls_time).add_bool("ls_found", ls.found).add_uint("ls_flips", ls.flips);
         if (ls.found) {
             json.add_int("ls_score", ls.score);
-            msolver::write_cost_line(std::cout, inst.total_soft_weight() - ls.score);
+            accusolver::write_cost_line(std::cout, inst.total_soft_weight() - ls.score);
             search.set_incumbent(ls.assignment, ls.score);
             std::cout << "c ls score " << ls.score;
         } else {
@@ -146,19 +146,19 @@ int main(int argc, char** argv) {
         std::cout.flush();
     }
     const auto search_start = Clock::now();
-    const msolver::SearchResult result = search.run([](msolver::Weight cost) {
-        msolver::write_cost_line(std::cout, cost);
+    const accusolver::SearchResult result = search.run([](accusolver::Weight cost) {
+        accusolver::write_cost_line(std::cout, cost);
         std::cout.flush();
     });
     const double search_time = seconds_since(search_start);
     const double elapsed = seconds_since(start);
-    const msolver::SearchStats& st = result.stats;
+    const accusolver::SearchStats& st = result.stats;
     // The search returns Unknown only when it stops at the time limit.
-    const bool stopped = result.status == msolver::Status::Unknown;
+    const bool stopped = result.status == accusolver::Status::Unknown;
 
     if (stopped) std::cout << "c time limit reached, progress " << st.progress << "\n";
     std::cout << "c nodes " << st.nodes << "\n";
-    if (opt.search.ub >= msolver::UbMode::Subsets) {
+    if (opt.search.ub >= accusolver::UbMode::Subsets) {
         std::cout << "c inconsistent subsets " << st.subsets << "\n";
     }
     if (opt.search.prune) {
@@ -170,14 +170,14 @@ int main(int argc, char** argv) {
         std::cout << "\n";
     }
     std::cout << "c time " << elapsed << " s\n";
-    if (opt.ls && ls.found && result.status == msolver::Status::Optimum) {
+    if (opt.ls && ls.found && result.status == accusolver::Status::Optimum) {
         std::cout << "c ls gap " << result.score - ls.score << " (optimum " << result.score
                   << ", local search " << ls.score << ")\n";
     }
 
     json.add_string("status", status_name(result.status)).add_bool("time_limit_reached", stopped);
     // The optimum, or the best assignment found before the time limit.
-    if (result.status == msolver::Status::Optimum || (stopped && result.score >= 0)) {
+    if (result.status == accusolver::Status::Optimum || (stopped && result.score >= 0)) {
         json.add_int("score", result.score).add_int("cost", inst.total_soft_weight() - result.score);
         if (inst.from_maxcut) json.add_int("cut", result.score - inst.cut_offset);
     }
@@ -203,7 +203,7 @@ int main(int argc, char** argv) {
         .add_real("progress", st.progress);
     std::cout << "c stats " << json.str() << "\n";
 
-    msolver::write_result(std::cout, inst, result.status,
-                          result.status == msolver::Status::Optimum ? &result.assignment : nullptr);
+    accusolver::write_result(std::cout, inst, result.status,
+                          result.status == accusolver::Status::Optimum ? &result.assignment : nullptr);
     return 0;
 }

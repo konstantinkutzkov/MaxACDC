@@ -3,7 +3,7 @@
 #include <chrono>
 #include <cstdint>
 
-namespace msolver {
+namespace accusolver {
 
 // Estimates the total time of a frequent, often very short operation. It reads
 // the clock on every 64th call only and scales the sampled time by the number
@@ -46,4 +46,4 @@ private:
     Clock::duration sampled_time_{0};
 };
 
-}  // namespace msolver
+}  // namespace accusolver

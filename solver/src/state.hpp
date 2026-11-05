@@ -8,7 +8,7 @@
 #include "instance.hpp"
 #include "literal.hpp"
 
-namespace msolver {
+namespace accusolver {
 
 using ClauseId = std::uint32_t;
 using ConstraintId = std::uint32_t;
@@ -274,4 +274,4 @@ private:
     std::vector<Lit> triggers_;
 };
 
-}  // namespace msolver
+}  // namespace accusolver

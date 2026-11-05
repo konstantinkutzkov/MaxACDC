@@ -24,7 +24,7 @@ def main():
     print("|---|---|---:|---:|---:|---:|---:|")
     for inst, (path, *extra) in INSTANCES.items():
         for config, flags in CONFIGS.items():
-            cmd = ["/usr/bin/time", "-l", str(SOLVER / "build/release/msolver"), *BASE, *flags, *extra, str(DATA / path)]
+            cmd = ["/usr/bin/time", "-l", str(SOLVER / "build/release/accusolver"), *BASE, *flags, *extra, str(DATA / path)]
             run = subprocess.run(cmd, capture_output=True, text=True)
             st = next(json.loads(l[8:]) for l in run.stdout.splitlines() if l.startswith("c stats "))
             v = {k: int(re.search(p, run.stderr).group(1)) for k, p in FIELDS.items()}

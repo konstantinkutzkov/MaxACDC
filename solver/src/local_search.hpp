@@ -5,7 +5,7 @@
 
 #include "instance.hpp"
 
-namespace msolver {
+namespace accusolver {
 
 // One-flip hill climbing on complete assignments. It compares assignments
 // lexicographically: first by the number of satisfied hard clauses, then by
@@ -76,4 +76,4 @@ struct LocalSearchResult {
 // hard clauses.
 LocalSearchResult local_search(const Instance& instance, int restarts, std::uint64_t seed);
 
-}  // namespace msolver
+}  // namespace accusolver

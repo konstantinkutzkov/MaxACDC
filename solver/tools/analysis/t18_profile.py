@@ -4,13 +4,13 @@
   cmake -S . -B build/profile -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS="-g -fno-omit-frame-pointer"
   cmake -S . -B build/profile-noinline -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_CXX_FLAGS="-g -fno-omit-frame-pointer -fno-inline-functions"
-  cmake --build build/profile --target msolver; cmake --build build/profile-noinline --target msolver
+  cmake --build build/profile --target AccuSolver; cmake --build build/profile-noinline --target AccuSolver
   python3 tools/analysis/t18_profile.py OUTDIR
 
 Runs every instance under every configuration and binary, attaches
 /usr/bin/sample 0.5 s after the start (attaching during dyld stalls the
 process) and samples every millisecond until the run ends. Writes
-OUTDIR/NAME.txt (the sample report) and OUTDIR/NAME.out (msolver's output);
+OUTDIR/NAME.txt (the sample report) and OUTDIR/NAME.out (AccuSolver's output);
 t18_profile_parts.py reads them.
 """
 import subprocess
@@ -32,7 +32,7 @@ INSTANCES = {
     "sanr400": ["mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/sanr400_0.5.clq.wcnf"],
     "gnp-d10-s1": ["generated/gnp-d10/gnp-d10_s1.wcnf"],
 }
-BINARIES = {"inline": "build/profile/msolver", "noinline": "build/profile-noinline/msolver"}
+BINARIES = {"inline": "build/profile/accusolver", "noinline": "build/profile-noinline/accusolver"}
 
 
 def main():

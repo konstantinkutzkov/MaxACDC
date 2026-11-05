@@ -3,7 +3,7 @@
 #include <cmath>
 #include <cstdio>
 
-namespace msolver {
+namespace accusolver {
 
 std::string json_quote(std::string_view s) {
     std::string out = "\"";
@@ -70,4 +70,4 @@ JsonObject& JsonObject::add_bool(std::string_view k, bool value) {
     return *this;
 }
 
-}  // namespace msolver
+}  // namespace accusolver

@@ -123,7 +123,7 @@ Summary:
 
 Setup:
 - The 560 instances of T17 in 20 sets (`data/sets.csv`). Each run gets 60 s, and 10 runs share the machine at a time.
-- msolver stops at the limit itself (`--time-limit`, added for T18). `tools/run.py` passes the grid's timeout and kills a run only 10 s after it. A run that times out still reports its nodes, its progress (the share of the 2^n assignments it closed) and the best cost it found.
+- AccuSolver stops at the limit itself (`--time-limit`, added for T18). `tools/run.py` passes the grid's timeout and kills a run only 10 s after it. A run that times out still reports its nodes, its progress (the share of the 2^n assignments it closed) and the best cost it found.
 - Every configuration uses `--ls --value=jw` and branches in index order (T09 is open). A configuration is named after its UB mode: `units`, `subsets` or `failed`. "-cv" adds `--prune`, "-prop" adds `--prune --propagate`, and "-full" adds `--prune --propagate --sum-check`.
 - Stage 1 (`tools/grids/t18_stage1.toml`, `results/t18_stage1.csv`) runs failed and failed-full on all 560 instances. Stage 2 (`tools/grids/t18_stage2.toml`, `results/t18_stage2.csv`) runs all nine configurations on the 216 instances that one of them solved (`run.py --solved-in results/t18_stage1.csv`).
 - PAR-2 counts an unsolved run as 120 s. The common instances of a table are the ones that every configuration in it solved; nodes and search times are summed over them.

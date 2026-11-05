@@ -28,11 +28,11 @@ set(content "#pragma once
 
 // Generated at build time by cmake/git_commit.cmake.
 
-namespace msolver {
+namespace accusolver {
 
 inline constexpr const char* kGitCommit = \"${commit}\";
 
-}  // namespace msolver
+}  // namespace accusolver
 ")
 set(old "")
 if(EXISTS ${OUT})

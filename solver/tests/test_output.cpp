@@ -4,7 +4,7 @@
 #include "reader.hpp"
 #include "testing.hpp"
 
-using namespace msolver;
+using namespace accusolver;
 
 TEST(writes_optimum_with_assignment) {
     const auto r = read_instance("h 1 2 0\n3 -1 0\n2 -2 3 0\n1 -3 4 0\n", InputFormat::Auto);

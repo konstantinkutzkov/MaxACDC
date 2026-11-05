@@ -6,7 +6,7 @@
 #include "search.hpp"
 #include "testing.hpp"
 
-using namespace msolver;
+using namespace accusolver;
 
 namespace {
 

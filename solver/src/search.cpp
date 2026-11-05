@@ -5,7 +5,7 @@
 
 #include "check.hpp"
 
-namespace msolver {
+namespace accusolver {
 
 Search::Search(const Instance& instance, const SearchOptions& options)
     : inst_(instance),
@@ -23,7 +23,7 @@ Search::Search(const Instance& instance, const SearchOptions& options)
 }
 
 void Search::set_incumbent(const Assignment& assignment, Weight score) {
-    MSOLVER_CHECK(score >= 0);
+    ACCUSOLVER_CHECK(score >= 0);
     initial_assignment_ = assignment;
     initial_score_ = score;
 }
@@ -114,7 +114,7 @@ Var Search::pick_var() const {
     // last decision on the current path is assigned.
     Var v = stack_.empty() ? 0 : stack_.back().var + 1;
     while (state_.value(v) != Value::Unassigned) ++v;
-    MSOLVER_CHECK(v < state_.num_vars());
+    ACCUSOLVER_CHECK(v < state_.num_vars());
     return v;
 }
 
@@ -228,7 +228,7 @@ Weight Search::split_subset() {
     for (ClauseId c : subset_) {
         if (!inst_.hard[c] && (m < 0 || residual_[c] < m)) m = residual_[c];
     }
-    MSOLVER_CHECK(m > 0);
+    ACCUSOLVER_CHECK(m > 0);
     for (ClauseId c : subset_) {
         if (!inst_.hard[c]) reduce(c, m);
     }
@@ -440,4 +440,4 @@ SearchResult Search::run(const std::function<void(Weight cost)>& on_improve) {
     return result;
 }
 
-}  // namespace msolver
+}  // namespace accusolver

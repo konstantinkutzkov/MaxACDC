@@ -5,7 +5,7 @@
                    [--solved-in CSV] [--out CSV] [--raw DIR] [--any-build]
                    [--dry-run] [--quiet]
 
-A grid file names the configurations (msolver switches), the instance sets
+A grid file names the configurations (AccuSolver switches), the instance sets
 (glob patterns, with extra switches such as --format=maxcut) and the
 local-search seeds:
 
@@ -30,7 +30,7 @@ folder (default results/raw/NAME/, ignored by git). Its "c stats" line becomes
 one row of the CSV file (default results/NAME.csv), together with the set, the
 configuration, the seed, the status, the wall time, the CPU and the OS.
 
-The runner passes the timeout to msolver as --time-limit, so a run that
+The runner passes the timeout to AccuSolver as --time-limit, so a run that
 reaches it stops itself and still reports its statistics: the nodes, the
 closed fraction of the search space (progress) and the best cost found. It is
 recorded as TIMEOUT. A run that is still going GRACE seconds later is killed,
@@ -40,6 +40,31 @@ error is recorded as ERROR.
 With --solved-in, only the instances that some run of an earlier CSV file
 solved are run: a first stage with few configurations finds the instances
 worth comparing, and a second stage runs the others on them.
+
+External solvers (T20) are given in [external.NAME] tables, which may replace
+[configs]. Each gives a command line, to which the runner appends the instance
+in the 2022 WCNF format: "command" for every instance, or "weighted" and
+"unweighted" for the two kinds. A solver given only one of the two runs only
+on that kind. An instance is unweighted when all its soft clauses have
+weight 1.
+
+    [external.wmaxcdcl]
+    command = "external/wmaxcdcl-2026/src/WMaxCDCL2026/bin/wmaxcdcl -verb=0"
+
+    [external.maxcdcl]
+    unweighted = "external/maxcdcl-2026/src/MaxCDCL2026/bin/maxcdcl"
+
+With input = "original", the solver gets the instance file as it is instead,
+for example an edge list for BiqCrunch (tools/biqcrunch.py).
+
+A relative path to the executable is relative to solver/. Instances in other
+formats (old WCNF, CNF, Max-Cut edge lists) are converted once, with wcnf.py,
+into the folder given by --converted (default data/converted/), under their
+path in the repository. An external run has no time limit of its own: at the
+timeout the runner sends SIGTERM, so that the solver can print its best
+solution, and SIGKILL GRACE_EXTERNAL seconds later. Its status is its "s"
+line, whatever the exit code, and its cost is the last "o" line. The runner
+computes the score from the cost, and for Max-Cut input the cut.
 
 Checks: on each instance, every run that reports an optimum must report the
 same cost, no run that stops at the time limit may report a lower cost, and
@@ -64,6 +89,7 @@ import json
 import os
 import platform
 import shlex
+import signal
 import subprocess
 import sys
 import time
@@ -72,12 +98,19 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
+from wcnf import read, write_wcnf
+
 SOLVER_DIR = Path(__file__).resolve().parents[1]
-DEFAULT_SOLVER = SOLVER_DIR / "build" / "release" / "msolver"
+REPO_DIR = SOLVER_DIR.parent
+DEFAULT_SOLVER = SOLVER_DIR / "build" / "release" / "accusolver"
+DEFAULT_CONVERTED = REPO_DIR / "data" / "converted"
 SOLVED = ("OPTIMUM FOUND", "UNSATISFIABLE")
-# Seconds past the timeout before a run is killed. msolver stops itself at the
+# Seconds past the timeout before a run is killed. AccuSolver stops itself at the
 # timeout and needs this only to finish its current node and print.
 GRACE = 10.0
+# Seconds between SIGTERM and SIGKILL for an external solver at the timeout.
+GRACE_EXTERNAL = 5.0
+EXTERNAL_KEYS = ("command", "weighted", "unweighted", "input")
 
 # The first columns of the CSV file; the other "c stats" fields follow in
 # sorted order.
@@ -93,6 +126,13 @@ class Run:
     config: str
     options: list[str]
     seed: int | None
+    # External runs only: the command line, ending with the WCNF file; the
+    # format to convert the instance from, if that file is a converted copy;
+    # and the weights that turn the cost into a score and a cut.
+    command: list[str] | None = None
+    convert_format: str | None = None
+    total_weight: int = 0
+    cut_offset: int | None = None
 
 
 def display_path(path: str) -> str:
@@ -103,15 +143,76 @@ def display_path(path: str) -> str:
 def load_grid(path: Path) -> dict:
     with open(path, "rb") as f:
         grid = tomllib.load(f)
-    for key in ("name", "configs", "sets"):
+    for key in ("name", "sets"):
         if key not in grid:
             raise ValueError(f"{path}: missing '{key}'")
+    if not grid.get("configs") and not grid.get("external"):
+        raise ValueError(f"{path}: no [configs] and no [external]")
+    for config, spec in grid.get("external", {}).items():
+        if not isinstance(spec, dict) or not set(spec) & set(EXTERNAL_KEYS[:3]) or set(spec) - set(EXTERNAL_KEYS):
+            raise ValueError(f"{path}: [external.{config}] needs a command line and only the keys "
+                             f"{', '.join(EXTERNAL_KEYS)}")
+        if spec.get("input", "wcnf") not in ("wcnf", "original"):
+            raise ValueError(f"{path}: [external.{config}] input must be wcnf or original")
     return grid
 
 
-def plan(grid: dict, limit: int | None) -> list[Run]:
+def is_wcnf_2022(path: str) -> bool:
+    """Whether a clause file is in the 2022 WCNF format, which has no "p" line."""
+    with open(path) as f:
+        for line in f:
+            if line.strip() and not line.startswith("c"):
+                return not line.startswith("p")
+    return True
+
+
+def external_runs(set_name: str, path: str, set_options: list[str], external: dict,
+                  converted: Path) -> list[Run]:
+    """The runs of the external solvers on one instance file."""
+    fmt = "maxcut" if "--format=maxcut" in set_options else "auto"
+    inst = read(path, fmt)
+    kind = "weighted" if any(w != 1 for w, _ in inst.soft) else "unweighted"
+    wcnf, convert = path, None
+    if fmt == "maxcut" or path.endswith(".cnf") or not is_wcnf_2022(path):
+        rel = os.path.relpath(path, REPO_DIR)
+        if rel.startswith(".."):
+            rel = os.path.join("outside", os.path.abspath(path).lstrip(os.sep))
+        wcnf, convert = str(converted / (rel + ".wcnf")), fmt
+    runs = []
+    for config, spec in external.items():
+        line = spec.get(kind, spec.get("command"))
+        if line is None:
+            continue
+        command = shlex.split(line)
+        if not os.path.isabs(command[0]) and os.sep in command[0]:
+            command[0] = str(SOLVER_DIR / command[0])
+        original = spec.get("input") == "original"
+        runs.append(Run(set_name, display_path(path), config, [], None,
+                        command=command + [os.path.abspath(path) if original else wcnf],
+                        convert_format=None if original else convert,
+                        total_weight=inst.total_soft_weight(), cut_offset=inst.cut_offset))
+    return runs
+
+
+def convert_inputs(runs: list[Run]) -> None:
+    """Writes the WCNF copies that the external runs read, once per instance."""
+    done = set()
+    for run in runs:
+        if run.convert_format is None or run.command[-1] in done:
+            continue
+        target = Path(run.command[-1])
+        source = run.instance if os.path.isabs(run.instance) else str(SOLVER_DIR / run.instance)
+        if not target.exists() or target.stat().st_mtime < os.path.getmtime(source):
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with open(target, "w") as f:
+                write_wcnf(read(source, run.convert_format), f, (f"converted by run.py from {run.instance}",))
+        done.add(run.command[-1])
+
+
+def plan(grid: dict, limit: int | None, converted: Path = DEFAULT_CONVERTED) -> list[Run]:
     runs = []
     seeds = grid.get("seeds", [1])
+    external = grid.get("external", {})
     for set_name, spec in grid["sets"].items():
         files: list[str] = []
         for pattern in spec["files"]:
@@ -123,11 +224,13 @@ def plan(grid: dict, limit: int | None) -> list[Run]:
             files = files[:limit]
         set_options = shlex.split(spec.get("options", ""))
         for path in files:
-            for config, switches in grid["configs"].items():
+            for config, switches in grid.get("configs", {}).items():
                 options = set_options + shlex.split(switches)
                 for seed in (seeds if "--ls" in options else [None]):
                     seeded = options + ([f"--ls-seed={seed}"] if seed is not None else [])
                     runs.append(Run(set_name, display_path(path), config, seeded, seed))
+            if external:
+                runs += external_runs(set_name, path, set_options, external, converted)
     return runs
 
 
@@ -148,7 +251,64 @@ def machine() -> dict:
     return {"cpu": f"{cpu} ({os.cpu_count()} cores)", "os": platform.platform()}
 
 
+def raw_log(raw_dir: Path, run: Run, out: str) -> None:
+    name = run.instance.replace(os.sep, "__").lstrip("_")
+    seed = "" if run.seed is None else f".s{run.seed}"
+    log = raw_dir / run.set_name / f"{name}.{run.config}{seed}.out"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text(out)
+
+
+def signal_group(proc: subprocess.Popen, sig: int) -> None:
+    try:
+        os.killpg(proc.pid, sig)
+    except ProcessLookupError:
+        pass
+
+
+def execute_external(run: Run, timeout: float, raw_dir: Path) -> dict:
+    start = time.monotonic()
+    proc = subprocess.Popen(run.command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                            errors="replace", start_new_session=True)
+    status = None
+    try:
+        out, _ = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        status = "TIMEOUT"
+        signal_group(proc, signal.SIGTERM)
+        try:
+            out, _ = proc.communicate(timeout=GRACE_EXTERNAL)
+        except subprocess.TimeoutExpired:
+            signal_group(proc, signal.SIGKILL)
+            out, _ = proc.communicate()
+    wall = time.monotonic() - start
+
+    cost = reported = None
+    for line in out.splitlines():
+        if line.startswith("o "):
+            try:
+                cost = int(line.split()[1])
+            except (IndexError, ValueError):
+                pass
+        elif line.startswith("s "):
+            reported = line[2:].strip()
+    if status is None:
+        status = reported or "ERROR"
+    raw_log(raw_dir, run, out)
+
+    row = {"set": run.set_name, "instance": run.instance, "config": run.config, "seed": "",
+           "status": status, "exit_code": proc.returncode, "wall_time": round(wall, 4),
+           "options": " ".join(run.command[:-1])}
+    if cost is not None:
+        row.update(cost=cost, score=run.total_weight - cost)
+        if run.cut_offset is not None:
+            row["cut"] = row["score"] - run.cut_offset
+    return row
+
+
 def execute(solver: str, run: Run, timeout: float, raw_dir: Path) -> dict:
+    if run.command is not None:
+        return execute_external(run, timeout, raw_dir)
     instance = run.instance if os.path.isabs(run.instance) else str(SOLVER_DIR / run.instance)
     command = [solver, *run.options, f"--time-limit={timeout:g}", instance]
     start = time.monotonic()
@@ -172,12 +332,7 @@ def execute(solver: str, run: Run, timeout: float, raw_dir: Path) -> dict:
         status = reported if code == 0 and reported else "ERROR"
         if status == "UNKNOWN" and stats.get("time_limit_reached"):
             status = "TIMEOUT"
-
-    name = run.instance.replace(os.sep, "__").lstrip("_")
-    seed = "" if run.seed is None else f".s{run.seed}"
-    log = raw_dir / run.set_name / f"{name}.{run.config}{seed}.out"
-    log.parent.mkdir(parents=True, exist_ok=True)
-    log.write_text(out)
+    raw_log(raw_dir, run, out)
 
     # The runner's own columns take precedence over the stats fields of the
     # same name ("instance" and "options" there repeat the command line).
@@ -272,6 +427,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--solved-in", type=Path, help="only the instances that some run in this CSV file solved")
     parser.add_argument("--out", type=Path, help="CSV file (default results/NAME.csv)")
     parser.add_argument("--raw", type=Path, help="folder for the output of each run (default results/raw/NAME)")
+    parser.add_argument("--converted", type=Path, default=DEFAULT_CONVERTED,
+                        help="folder for the WCNF copies that external solvers read (default data/converted)")
     parser.add_argument("--any-build", action="store_true", help="accept a solver that is not a Release build")
     parser.add_argument("--dry-run", action="store_true", help="print the runs and exit")
     parser.add_argument("--quiet", action="store_true", help="no line per finished run")
@@ -280,16 +437,17 @@ def main(argv: list[str] | None = None) -> int:
     grid = load_grid(args.grid)
     name = grid["name"]
     timeout = args.timeout if args.timeout is not None else float(grid.get("timeout", 60))
-    runs = plan(grid, args.limit)
+    runs = plan(grid, args.limit, args.converted)
     if args.solved_in:
         solved = solved_instances(args.solved_in)
         runs = [run for run in runs if run.instance in solved]
     if args.dry_run:
         for run in runs:
-            print(run.set_name, run.instance, run.config, " ".join(run.options))
+            print(run.set_name, run.instance, run.config, " ".join(run.command or run.options))
         print(f"{len(runs)} runs")
         return 0
-    if not args.any_build:
+    convert_inputs(runs)
+    if grid.get("configs") and not args.any_build:
         version = subprocess.run([args.solver, "--version"], capture_output=True, text=True).stdout
         if "Release" not in version:
             print(f"run.py: {args.solver} is not a Release build ({version.strip()}); "
@@ -317,7 +475,7 @@ def main(argv: list[str] | None = None) -> int:
                       f"{row['status']}, {row['wall_time']:.2f} s", flush=True)
 
     write_csv(out, rows)
-    print(summarize(rows, list(grid["configs"]), timeout))
+    print(summarize(rows, list(grid.get("configs", {})) + list(grid.get("external", {})), timeout))
     problems = check(rows, optima)
     for problem in problems:
         print("CHECK FAILED: " + problem)

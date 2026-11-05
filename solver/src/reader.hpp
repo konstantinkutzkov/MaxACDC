@@ -5,7 +5,7 @@
 
 #include "instance.hpp"
 
-namespace msolver {
+namespace accusolver {
 
 // Auto recognizes WCNF in both formats and CNF. A Max-Cut edge list must be
 // requested explicitly, because its first line can look like a soft clause.
@@ -35,4 +35,4 @@ ReadResult read_instance(std::string_view text, InputFormat format);
 // ending in ".cnf" selects CNF even without a header.
 ReadResult read_instance_file(const std::string& path, InputFormat format);
 
-}  // namespace msolver
+}  // namespace accusolver

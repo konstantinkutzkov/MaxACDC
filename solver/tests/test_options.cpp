@@ -1,7 +1,7 @@
 #include "options.hpp"
 #include "testing.hpp"
 
-using msolver::parse_options;
+using accusolver::parse_options;
 
 TEST(parses_help_and_version) {
     const auto result = parse_options({"--help", "--version"});
@@ -42,7 +42,7 @@ TEST(rejects_second_input_file) {
 TEST(parses_format_and_parse_only) {
     const auto result = parse_options({"--format=maxcut", "--parse-only", "g.mc"});
     CHECK(result.error.empty());
-    CHECK(result.options.format == msolver::InputFormat::MaxCut);
+    CHECK(result.options.format == accusolver::InputFormat::MaxCut);
     CHECK(result.options.parse_only);
     CHECK(result.options.input == "g.mc");
 }

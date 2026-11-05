@@ -5,7 +5,7 @@
 
 #include "check.hpp"
 
-namespace msolver {
+namespace accusolver {
 
 OneFlip::OneFlip(const Instance& instance)
     : inst_(instance),
@@ -42,7 +42,7 @@ void OneFlip::add_gain(Var v, std::int64_t hard, Weight soft) {
 }
 
 void OneFlip::reset(const Assignment& assignment) {
-    MSOLVER_CHECK(assignment.size() >= inst_.num_vars);
+    ACCUSOLVER_CHECK(assignment.size() >= inst_.num_vars);
     for (Var v = 0; v < inst_.num_vars; ++v) values_[v] = assignment[v];
     for (Var v : improving_) improving_pos_[v] = -1;
     improving_.clear();
@@ -168,4 +168,4 @@ LocalSearchResult local_search(const Instance& instance, int restarts, std::uint
     return result;
 }
 
-}  // namespace msolver
+}  // namespace accusolver

@@ -11,15 +11,20 @@ The Python tooling for the solver. It needs Python 3.11 or newer (for `tomllib`)
 - `brute.py` computes the exact optimum by enumerating all assignments, with a bit-sliced count (up to about 22 variables).
 - `check.py` checks a solver's output: the format, the hard clauses, and that the `o` line matches the `v` line. With `--brute`, it also checks against the exact optimum.
 - `fuzz.py` is the exactness harness, the gate of every ticket.
-  - It runs msolver on random small instances under every configuration in `fuzz_configs.txt`, and compares the results with brute force.
+  - It runs AccuSolver on random small instances under every configuration in `fuzz_configs.txt`, and compares the results with brute force.
   - It shrinks each failing instance and saves it to `tests/regressions/`. Later runs replay the saved files first.
   - A ticket that adds a switch adds its combinations to `fuzz_configs.txt`.
-  - `tests/fake_solver.py` stands in for msolver in the harness's own tests, and can inject faults.
+  - `tests/fake_solver.py` stands in for AccuSolver in the harness's own tests, and can inject faults.
 - `run.py` is the experiment runner (T16).
-  - A grid file in `grids/` names the configurations (msolver switches), the instance sets (glob patterns, with extra switches such as `--format=maxcut`), the local-search seeds, the timeout and, optionally, a CSV of known optima.
+  - A grid file in `grids/` names the configurations (AccuSolver switches), the instance sets (glob patterns, with extra switches such as `--format=maxcut`), the local-search seeds, the timeout and, optionally, a CSV of known optima.
   - Each run's `c stats` line becomes one row of `results/NAME.csv`, with the set, the configuration, the seed, the status (TIMEOUT for runs it killed), the wall time, the CPU and the OS. The raw output goes to `results/raw/NAME/`, which git ignores.
   - It checks that all runs agree on each instance's cost and match the known optima, and prints a summary per set and configuration: solved runs, timeouts, PAR-2, and nodes and time on the instances that every configuration solved.
   - It refuses a solver that is not a Release build unless `--any-build` is given. `--jobs` runs in parallel, which makes the times noisier.
+  - External solvers (T20) are given as command lines in `[external.NAME]` tables, with separate lines for weighted and unweighted instances where needed.
+    - Instances in other formats are converted once to the 2022 WCNF format, in `data/converted/`.
+    - At the timeout, the runner sends SIGTERM, so that the solver can print its best solution.
+    - The status comes from the `s` line and the cost from the last `o` line.
+    - `tests/fake_external.py` stands in for such a solver in the tests.
 - `analysis/` holds the scripts behind the tables and statistics in `notes/results.md`, named after their ticket. They read the runner's CSV files and print Markdown. For T18:
   - `t18_tables.py`: the tables of both stages, and how often C(v) acts;
   - `t18_significance.py`: the paired tests of failed against failed-full, and the instances that only one of them solved;
@@ -32,13 +37,13 @@ Examples, run in `solver/`:
 ```sh
 python3 tools/gen.py maxsat --vars 18 --clauses 70 --lengths 1,2,3 --max-weight 5 --hard 0.2 --planted --seed 1 -o /tmp/a.wcnf
 python3 tools/brute.py /tmp/a.wcnf
-build/release/msolver /tmp/a.wcnf > /tmp/a.out; python3 tools/check.py /tmp/a.wcnf /tmp/a.out --brute
+build/release/accusolver /tmp/a.wcnf > /tmp/a.out; python3 tools/check.py /tmp/a.wcnf /tmp/a.out --brute
 python3 tools/fuzz.py                                        # the gate: 200 instances, all configurations
-python3 tools/fuzz.py --solver build/debug/msolver --count 50  # with sanitizers
+python3 tools/fuzz.py --solver build/debug/accusolver --count 50  # with sanitizers
 python3 tools/run.py tools/grids/smoke.toml --dry-run            # list the runs of a grid
 python3 tools/run.py tools/grids/smoke.toml --jobs 4             # run it; writes results/smoke.csv
 python3 tools/analysis/t18_tables.py results/t18_stage1.csv results/t18_stage2.csv  # the T18 tables
 python3 -m unittest discover -s tools/tests
 ```
 
-`ctest` also runs the tests (test `tools_python`). Its test `fuzz` runs the harness on each build's msolver, and `tools_run_smoke` runs the small grid end to end.
+`ctest` also runs the tests (test `tools_python`). Its test `fuzz` runs the harness on each build's AccuSolver, and `tools_run_smoke` runs the small grid end to end.

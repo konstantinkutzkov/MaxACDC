@@ -7,7 +7,7 @@
 #include "reader.hpp"
 #include "search.hpp"
 
-namespace msolver {
+namespace accusolver {
 
 // Command-line options. Every solver feature gets a switch here, and the
 // defaults give the plain baseline.
@@ -41,4 +41,4 @@ ParseResult parse_options(const std::vector<std::string>& args);
 
 std::string usage_text();
 
-}  // namespace msolver
+}  // namespace accusolver

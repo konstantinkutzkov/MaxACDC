@@ -1,4 +1,4 @@
-"""Tests of the experiment runner, with the fake solver in place of msolver."""
+"""Tests of the experiment runner, with the fake solver in place of AccuSolver."""
 
 import contextlib
 import csv
@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import run  # noqa: E402
 
 FAKE = Path(__file__).with_name("fake_solver.py")
+FAKE_EXTERNAL = Path(__file__).with_name("fake_external.py")
 
 # The optimum satisfies the 4-clause (cost 1); the fake solver with
 # --bug=drop4 ignores it and falsifies it (cost 10).
@@ -40,12 +41,20 @@ class RunnerTest(unittest.TestCase):
                         f'[sets.all]\nfiles = ["{self.dir}/{files}"]\n')
         return path
 
+    def external(self, spec: str, files: str = "*.wcnf", extra: str = "", options: str = "") -> Path:
+        path = self.dir / "grid.toml"
+        set_options = f'options = "{options}"\n' if options else ""
+        path.write_text(f'name = "test"\ntimeout = 20\n{extra}\n[external.fake]\n{spec}\n'
+                        f'[sets.all]\nfiles = ["{self.dir}/{files}"]\n{set_options}')
+        return path
+
     def run_grid(self, grid: Path, *args: str) -> tuple[int, list[dict], str]:
         out = self.dir / "out.csv"
         buffer = io.StringIO()
         with contextlib.redirect_stdout(buffer):
             code = run.main([str(grid), "--solver", str(self.solver), "--any-build", "--quiet",
-                             "--out", str(out), "--raw", str(self.dir / "raw"), *args])
+                             "--out", str(out), "--raw", str(self.dir / "raw"),
+                             "--converted", str(self.dir / "converted"), *args])
         with open(out, newline="") as f:
             rows = list(csv.DictReader(f))
         return code, rows, buffer.getvalue()
@@ -117,6 +126,51 @@ class RunnerTest(unittest.TestCase):
         lines = buffer.getvalue().splitlines()
         self.assertEqual(lines[-1], "1 runs")
         self.assertIn("small.wcnf", lines[0])
+
+    def test_external_solver_reads_converted_wcnf(self):
+        code, rows, text = self.run_grid(self.external(f'command = "{sys.executable} {FAKE_EXTERNAL}"'))
+        self.assertEqual(code, 0, text)
+        by = {Path(r["instance"]).name: r for r in rows}
+        self.assertEqual((by["small.wcnf"]["status"], by["small.wcnf"]["cost"]), ("OPTIMUM FOUND", "1"))
+        self.assertEqual(by["small.wcnf"]["exit_code"], "30")
+        self.assertEqual(by["unsat.wcnf"]["status"], "UNSATISFIABLE")
+        converted = sorted(p.name for p in (self.dir / "converted").rglob("*.wcnf"))
+        self.assertEqual(converted, ["four.wcnf.wcnf", "small.wcnf.wcnf"])
+
+    def test_external_solver_runs_on_its_kind_of_instance(self):
+        code, rows, text = self.run_grid(self.external(f'unweighted = "{sys.executable} {FAKE_EXTERNAL}"'))
+        self.assertEqual(code, 0, text)
+        self.assertEqual([Path(r["instance"]).name for r in rows], ["unsat.wcnf"])
+
+    def test_external_timeout_keeps_the_best_cost(self):
+        grace, run.GRACE_EXTERNAL = run.GRACE_EXTERNAL, 2.0
+        try:
+            grid = self.external(f'command = "{sys.executable} {FAKE_EXTERNAL} --sleep"', files="small.wcnf")
+            code, rows, text = self.run_grid(grid, "--timeout", "1")
+        finally:
+            run.GRACE_EXTERNAL = grace
+        self.assertEqual(code, 0, text)
+        self.assertEqual((rows[0]["status"], rows[0]["cost"]), ("TIMEOUT", "3"))
+        self.assertLess(float(rows[0]["wall_time"]), 3.0)
+
+    def test_external_solver_gets_the_original_file(self):
+        (self.dir / "tri.mc").write_text("3 3\n1 2 1\n2 3 1\n1 3 1\n")
+        spec = 'command = "sh -c \'echo c $0; echo s UNKNOWN\'"\ninput = "original"'
+        code, rows, text = self.run_grid(self.external(spec, files="tri.mc", options="--format=maxcut"))
+        self.assertEqual(code, 0, text)
+        self.assertEqual(rows[0]["status"], "UNKNOWN")
+        log = next((self.dir / "raw" / "all").iterdir()).read_text()
+        self.assertIn(str(self.dir / "tri.mc"), log)
+        self.assertFalse((self.dir / "converted").exists())
+
+    def test_external_cut_of_a_maxcut_instance(self):
+        (self.dir / "tri.mc").write_text("3 3\n1 2 1\n2 3 1\n1 3 1\n")
+        (self.dir / "optima.csv").write_text("instance,field,value\ntri.mc,cut,2\n")
+        grid = self.external(f'command = "{sys.executable} {FAKE_EXTERNAL}"', files="tri.mc",
+                             extra=f'optima = "{self.dir}/optima.csv"', options="--format=maxcut")
+        code, rows, text = self.run_grid(grid)
+        self.assertEqual(code, 0, text)
+        self.assertEqual((rows[0]["cost"], rows[0]["cut"]), ("1", "2"))
 
 
 if __name__ == "__main__":

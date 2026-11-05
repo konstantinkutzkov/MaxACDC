@@ -4,7 +4,7 @@
 
 #include "check.hpp"
 
-namespace msolver {
+namespace accusolver {
 
 void write_cost_line(std::ostream& out, Weight cost) { out << "o " << cost << "\n"; }
 
@@ -13,7 +13,7 @@ void write_result(std::ostream& out, const Instance& instance, Status status,
     Evaluation e;
     if (assignment != nullptr) {
         e = evaluate(instance, *assignment);
-        MSOLVER_CHECK(e.hard_satisfied);
+        ACCUSOLVER_CHECK(e.hard_satisfied);
         write_cost_line(out, e.cost);
     }
     switch (status) {
@@ -33,4 +33,4 @@ void write_result(std::ostream& out, const Instance& instance, Status status,
     if (instance.from_maxcut) out << "c cut " << e.score - instance.cut_offset << "\n";
 }
 
-}  // namespace msolver
+}  // namespace accusolver

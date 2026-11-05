@@ -4,7 +4,7 @@
 #include "reader.hpp"
 #include "testing.hpp"
 
-using namespace msolver;
+using namespace accusolver;
 
 namespace {
 
@@ -15,7 +15,7 @@ std::vector<long long> dimacs(const Instance& inst, std::size_t i) {
     return out;
 }
 
-const std::string kData = MSOLVER_TEST_DATA_DIR;
+const std::string kData = ACCUSOLVER_TEST_DATA_DIR;
 
 }  // namespace
 
