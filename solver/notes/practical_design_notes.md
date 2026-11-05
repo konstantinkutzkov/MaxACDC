@@ -177,6 +177,55 @@ them.
 of its variables falsifies a hard clause. For these variables, some R is false
 in every feasible assignment of the branch v = 0, so C(v) never excludes one.
 
+**MaxCDCL's extended formula (added 5 November, for MaxACDC).** MaxCDCL does
+not search F itself but an extended formula F̂ with the same optimum. This
+says what Lemma 2.4′ means there.
+
+*Setting.*
+- For each non-unit soft clause c of F, F̂ has a new variable p_c and the hard
+  clauses p_c ⇔ c: the clause (¬p_c ∨ c), and (p_c ∨ ¬u) for each literal u of
+  c (`createHardClausesFromLits`).
+- The soft clauses of F̂ are units: the unit soft clauses of F, and (p_c) for
+  each non-unit c. The hard clauses of F̂ are those of F and the definitions.
+- Every assignment of the variables of F extends in exactly one way to an
+  assignment that satisfies the definitions, and the extension has the same
+  score. So OPT(F̂) = OPT(F), and the optimal assignments correspond.
+
+*The flip in F̂.* Changing a variable **v** of F corresponds in F̂ to changing
+**v** and setting each p_c, for c containing v or ¬v, to the new value of c.
+This move keeps the definitions, so it can falsify only a hard clause of F.
+
+*Lemma 2.4′ in F̂.* Let v be a literal of an unassigned variable of F, and let
+d and d₁ count the soft clauses of F. In the branch v = 0, add
+
+    C(v):  Σ_{c=(v∨D)} ¬p_c + Σ_{c=(¬v∨E)} [E = 1]
+             ≤  d(¬v) − d₁(v) − 1 + (d(v) + 1)·#{(¬v ∨ R) : R = 0},
+
+where the sums range over the non-unit soft clauses of F, and the hard clauses
+(¬v ∨ R) over those of F. Then
+
+    OPT(F̂) = max( OPT(F̂[v=1]), OPT(F̂[v=0] ∧ C(v)) ).
+
+*Proof.* In the branch v = 0, p_c ⇔ D for c = (v ∨ D), so [D = 0] = ¬p_c, and
+C(v) is the constraint of Lemma 2.4′. Through the correspondence, it excludes
+exactly the extensions of the assignments that Lemma 2.4′ excludes in F, and
+the identity follows from the one for F.
+
+*Remarks.*
+- For c = (¬v ∨ E), p_c is true in the branch v = 0 and says nothing about E.
+  If E is a single literal e, as in Max 2-SAT, the term is the literal e, and
+  C(v) is a sum of literals of F̂ at most a bound. For longer E, the term needs
+  a new literal for E, or a weaker term such as one literal of E. A weaker
+  term is still sound, since the left-hand side only gets smaller.
+- The proofs of Lemmas 3.1 and 4.1, as extended above, and the incumbent
+  argument of MaxACDC (PLAN.md, part 2) carry over through the same
+  correspondence.
+- The variables p_c get no constraint: they are functions of the variables of
+  F, and MaxCDCL never branches on them.
+- Applied mechanically to F̂, with single changes of its variables and the
+  definitions counted as hard clauses, Lemma 2.4′ is true but nearly empty:
+  almost every such change falsifies a definition.
+
 ## 2. Representation and propagation
 
 **Counters, not watched literals.** Each constraint keeps two numbers: its
