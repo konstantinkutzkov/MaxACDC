@@ -4,7 +4,8 @@
   fake_external.py [--sleep] instance.wcnf
 
 Like the solvers of recent MaxSAT Evaluations, it reads only the 2022 WCNF
-format, prints an "o" line for each better solution and exits with 30 for an
+format, prints an "o" line for each better solution and the optimal
+assignment as one 0/1 string on the "v" line, and exits with 30 for an
 optimum and 20 for unsatisfiable hard clauses. It solves by brute force. With
 --sleep, it prints the trivial bound and waits; SIGTERM makes it print
 "s UNKNOWN" and exit.
@@ -45,6 +46,7 @@ def main() -> int:
     print(f"o {inst.total_soft_weight()}")
     print(f"o {result['cost']}")
     print("s OPTIMUM FOUND")
+    print("v " + "".join(str(value) for value in result["assignment"]))
     return 30
 
 

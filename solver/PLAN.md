@@ -28,7 +28,7 @@ In the finished T20 runs, the MaxCDCL family was 5–10× faster than AccuSolver
 | ID | Title | Status | Depends on | Discuss |
 |---|---|---|---|---|
 | C01 | Fork of MaxCDCL 2026 | closed | – | |
-| C02 | Exactness harness for the fork | open | C01 | |
+| C02 | Exactness harness for the fork | closed | C01 | |
 | C03 | Constraints at bound conflicts, observed only | open | C02 | yes |
 | C04 | The constraints for Max 2-SAT | open | C03 | yes |
 | C05 | Ablation | open | C04 | |
@@ -54,6 +54,11 @@ When a ticket closes, update its status here and commit locally with the message
 - `tools/fuzz.py` runs AccuSolver configurations on small random instances against brute force. Extend it to an external command line, here the fork with its own configurations, and to MaxCDCL's output.
 - The instances are unweighted, with hard clauses and clause lengths 1–4.
 - Done when the unchanged fork passes.
+- Result (5 Nov):
+  - `tools/fuzz.py` got `--unweighted`, which gives every soft clause weight 1, and `--exit-codes`. The fork exits with 30 for an optimum and 20 for unsatisfiable hard clauses.
+  - `tools/fuzz_configs_maxacdc.txt` lists the fork's configurations, so far only the default. `tools/check.py` already read MaxCDCL's 0/1 string on the `v` line.
+  - `tests/fake_external.py` now also prints that line, and two new tests cover the two options.
+  - The unchanged fork passed 1,000 random instances against brute force (seed 1); 5 of the first 300 have unsatisfiable hard clauses. Its failures would be saved to `tests/regressions_maxacdc/`, apart from AccuSolver's. The command is in `maxacdc/FORK.md`.
 
 **C03 Constraints at bound conflicts, observed only (discuss first).**
 - At each bound conflict, log the refuted β ∧ ℓ and the constraint C(ℓ) it would give: its terms, its slack, and the size of β. Nothing is pruned.

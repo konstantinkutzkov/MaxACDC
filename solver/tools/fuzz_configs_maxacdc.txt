@@ -1,0 +1,5 @@
+# Configurations of the MaxACDC fork for tools/fuzz.py, one per line: extra
+# switches of maxacdc. "-" is the default configuration, without switches.
+# Run with --unweighted --exit-codes 20,30, since the fork handles unweighted
+# instances only and exits with the evaluation's codes.
+-

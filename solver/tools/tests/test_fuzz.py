@@ -12,6 +12,7 @@ from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parents[1]
 FAKE = Path(__file__).with_name("fake_solver.py")
+FAKE_EXTERNAL = Path(__file__).with_name("fake_external.py")
 sys.path.insert(0, str(TOOLS))
 
 import fuzz  # noqa: E402
@@ -68,6 +69,21 @@ class FuzzTest(unittest.TestCase):
         b = fuzz.instance_text(fuzz.random_instance(random.Random(42), 20))
         self.assertEqual(a, b)
         self.assertLessEqual(parse(a).num_vars, 20)
+
+    def test_unweighted_instances_have_unit_weights(self):
+        for seed in range(50):
+            inst = fuzz.random_instance(random.Random(seed), 12, unweighted=True)
+            self.assertTrue(all(w == 1 for w, _ in inst.soft), seed)
+
+    def test_evaluation_exit_codes_are_accepted_only_when_given(self):
+        external = f"{sys.executable} {FAKE_EXTERNAL}"
+        with tempfile.TemporaryDirectory() as save:
+            code, out = run_fuzz("", save, count=20, extra=("--solver", external, "--unweighted",
+                                                             "--exit-codes", "20,30", "--no-save"))
+            self.assertEqual(code, 0, out)
+            code, out = run_fuzz("", save, count=5, extra=("--solver", external, "--unweighted", "--no-save"))
+            self.assertEqual(code, 1, out)
+            self.assertIn("exit code 30", out)
 
     def test_shrink_keeps_the_failure(self):
         text = "1 1 0\n2 -1 2 0\nh 3 4 5 6 0\n4 2 0\n"

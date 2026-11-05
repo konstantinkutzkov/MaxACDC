@@ -23,3 +23,13 @@ MaxACDC (Max-SAT with Accumulating Comparison-Driven Constraints) adds the pruni
 ## Build
 
 On macOS, without SCIP: `make -C code/simp` gives `code/simp/maxacdc`. Without options, this binary is the configuration MaxCDCL2026 of the evaluation. It handles unweighted instances only: on a weighted file in the 2022 format, it stops at the assertion `weight == 1`.
+
+## Exactness
+
+Every change must pass the exactness harness against brute force, run in `solver/`:
+
+```bash
+python3 tools/fuzz.py --solver maxacdc/code/simp/maxacdc --configs tools/fuzz_configs_maxacdc.txt --unweighted --exit-codes 20,30 --save-dir tests/regressions_maxacdc --count 1000
+```
+
+The unchanged fork passed 1,000 random instances (seed 1) on 2026-11-05.

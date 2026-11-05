@@ -6,14 +6,19 @@
 The harness runs every instance under every configuration. By default the
 configurations are the lines of tools/fuzz_configs.txt; each is a set of
 extra AccuSolver switches. Each run must:
-- exit with code 0;
+- exit with code 0, or with one of the codes given by --exit-codes (the
+  evaluation's solvers, such as the MaxACDC fork, exit with 30 for an optimum
+  and 20 for unsatisfiable hard clauses);
 - print "s OPTIMUM FOUND" with an optimal assignment, or "s UNSATISFIABLE"
   exactly when the hard clauses are unsatisfiable;
 - pass check.py: a valid v line, the hard clauses, an o line matching the
   assignment, and a matching c score.
 
 The instances are random weighted partial Max-k-SAT with up to --max-vars
-variables, clause lengths 1-4, weights and hard clauses. A few clauses are
+variables, clause lengths 1-4, weights and hard clauses. With --unweighted,
+every soft clause has weight 1, for solvers of unweighted instances such as the
+MaxACDC fork (tools/fuzz_configs_maxacdc.txt lists its configurations). A few
+clauses are
 deliberately dirty (repeated literals, tautologies, empty clauses), so that
 the reader's normalization is exercised too. Instance i of seed s is drawn
 from random.Random(s * 1000003 + i), so --seed and --start reproduce it.
@@ -74,13 +79,13 @@ def instance_text(inst: Instance, comments: tuple[str, ...] = ()) -> str:
     return out.getvalue()
 
 
-def random_instance(rng: random.Random, max_vars: int) -> Instance:
+def random_instance(rng: random.Random, max_vars: int, unweighted: bool = False) -> Instance:
     below = gen.below
     n = 1 + below(rng, max_vars if rng.random() < 0.3 else min(max_vars, 10))
     ratio = (0.5, 1, 2, 4, 6)[below(rng, 5)]
     m = below(rng, int(ratio * n) + 2)
     lengths = [k for k in (1, 2, 2, 3, 4) if rng.random() < 0.6] or [2]
-    max_weight = (1, 1, 5, 1000, 10**9)[below(rng, 5)]
+    max_weight = 1 if unweighted else (1, 1, 5, 1000, 10**9)[below(rng, 5)]
     hard = (0.0, 0.0, 0.1, 0.3, 0.7)[below(rng, 5)]
     planted = rng.random() < 0.8
     inst = gen.gen_maxsat(rng, n, m, lengths, max_weight, hard, planted)
@@ -96,20 +101,20 @@ def random_instance(rng: random.Random, max_vars: int) -> Instance:
         if lits:
             inst.soft[i] = (w, lits + (-lits[0],))  # a tautology
     if rng.random() < 0.05:
-        inst.soft.append((1 + below(rng, 3), ()))  # an empty soft clause
+        inst.soft.append((1 if unweighted else 1 + below(rng, 3), ()))  # an empty soft clause
     if rng.random() < 0.02:
         inst.hard.append(())  # an empty hard clause
     return inst
 
 
 def run_one(solver: list[str], config: str, path: str, inst: Instance, optimum: dict,
-            timeout: float) -> Failure | None:
+            timeout: float, exit_codes: frozenset[int] = frozenset({0})) -> Failure | None:
     try:
         proc = subprocess.run(solver + shlex.split(config) + [path],
                               capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
         return Failure("timeout", f"no answer within {timeout} s", config)
-    if proc.returncode != 0:
+    if proc.returncode not in exit_codes:
         tail = " | ".join(proc.stderr.strip().splitlines()[-3:])
         return Failure("exit", f"exit code {proc.returncode}" + (f": {tail}" if tail else ""), config)
     errors = check.check_output(inst, proc.stdout, optimum)
@@ -121,7 +126,7 @@ def run_one(solver: list[str], config: str, path: str, inst: Instance, optimum: 
     return None
 
 
-def run_text(solver, configs, text, workdir, timeout, max_vars):
+def run_text(solver, configs, text, workdir, timeout, max_vars, exit_codes=frozenset({0})):
     """Runs every configuration on an instance given as WCNF text. The
     instance is parsed back from the text, so the brute force and the checker
     see exactly what the solver reads."""
@@ -132,7 +137,7 @@ def run_text(solver, configs, text, workdir, timeout, max_vars):
         f.write(text)
     try:
         return [f for config in configs
-                if (f := run_one(solver, config, path, inst, optimum, timeout)) is not None]
+                if (f := run_one(solver, config, path, inst, optimum, timeout, exit_codes)) is not None]
     finally:
         os.unlink(path)
 
@@ -229,15 +234,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-shrinks", type=int, default=3, help="failures to shrink and save per run")
     parser.add_argument("--shrink-budget", type=int, default=1000, help="solver runs per shrink")
     parser.add_argument("--no-regressions", action="store_true", help="skip the saved regressions")
+    parser.add_argument("--unweighted", action="store_true", help="give every soft clause weight 1")
+    parser.add_argument("--exit-codes", default="0", help="accepted exit codes, comma-separated (default 0)")
     args = parser.parse_args(argv)
 
     solver = shlex.split(args.solver)
     configs = args.config if args.config is not None else load_configs(args.configs)
+    exit_codes = frozenset(int(code) for code in args.exit_codes.split(","))
     failures = 0
     shrinks = 0
     with tempfile.TemporaryDirectory() as workdir:
         def run(text, config_list):
-            return run_text(solver, config_list, text, workdir, args.timeout, args.max_vars)
+            return run_text(solver, config_list, text, workdir, args.timeout, args.max_vars, exit_codes)
 
         regressions = [] if args.no_regressions else sorted(args.save_dir.glob("*.wcnf"))
         for path in regressions:
@@ -248,7 +256,7 @@ def main(argv: list[str] | None = None) -> int:
 
         def job(i):
             rng = random.Random(args.seed * 1000003 + i)
-            text = instance_text(random_instance(rng, args.max_vars))
+            text = instance_text(random_instance(rng, args.max_vars, args.unweighted))
             return i, text, run(text, configs)
 
         with ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:

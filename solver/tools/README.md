@@ -15,6 +15,7 @@ The Python tooling for the solver. It needs Python 3.11 or newer (for `tomllib`)
   - It shrinks each failing instance and saves it to `tests/regressions/`. Later runs replay the saved files first.
   - A ticket that adds a switch adds its combinations to `fuzz_configs.txt`.
   - `tests/fake_solver.py` stands in for AccuSolver in the harness's own tests, and can inject faults.
+  - The MaxACDC fork (part 2 of the plan) handles unweighted instances only and exits with the evaluation's codes. Its gate is `python3 tools/fuzz.py --solver maxacdc/code/simp/maxacdc --configs tools/fuzz_configs_maxacdc.txt --unweighted --exit-codes 20,30 --save-dir tests/regressions_maxacdc`, which keeps its regressions apart from AccuSolver's.
 - `run.py` is the experiment runner (T16).
   - A grid file in `grids/` names the configurations (AccuSolver switches), the instance sets (glob patterns, with extra switches such as `--format=maxcut`), the local-search seeds, the timeout and, optionally, a CSV of known optima.
   - Each run's `c stats` line becomes one row of `results/NAME.csv`, with the set, the configuration, the seed, the status (TIMEOUT for runs it killed), the wall time, the CPU and the OS. The raw output goes to `results/raw/NAME/`, which git ignores.
