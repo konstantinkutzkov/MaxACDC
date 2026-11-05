@@ -1,6 +1,6 @@
 # Datasets
 
-This file plans the instance sets for experiments with the pruning constraints. For each set, the file records where to get it, what it contains, and how close it is to Max 2-SAT. Links and sizes were checked on 2026-10-28. The sizes come from directory listings, HTTP headers, or the papers. Step 1 of the downloads was done on 2026-11-03; Section 5 lists what is in place.
+This file plans the instance sets for experiments with the pruning constraints. For each set, the file records where to get it, what it contains, and how close it is to Max 2-SAT. Links and sizes were checked on 2026-10-28. The sizes come from directory listings, HTTP headers, or the papers. Step 1 of the downloads was done on 2026-11-03; Section 5 lists what is in place. Section 6 counts hard and soft clauses in the MaxSAT collection.
 
 ## Storage
 
@@ -89,7 +89,7 @@ Random families of growing size show how the running time scales with n. The pub
 ## 4. Order of downloads
 
 1. Small sets with known optima: Biq Mac (9.6 MB), Gset (10.6 MB), Borchers and Furman, and the MaxSAT Lib family `maxcut` (0.8 MB). Done on 2026-11-03, except Gset: its graphs have 800–20,000 nodes, far beyond exact search, and most of its values are not proven optimal.
-2. The MaxSAT metadata (52 MB). From `base.db`, select the instances whose soft clauses have length at most 2 and that have few hard clauses. Then download only those families.
+2. The MaxSAT metadata (52 MB). From `base.db`, select the instances whose soft clauses have length at most 2 and that have few hard clauses. Then download only those families. The metadata was downloaded on 2026-11-05 to `mse/metadata/` (Zenodo record 21283148, the 2026 version; MD5 checked). The selection is still open.
 3. The application sets, smallest first: `generalized-ising` (5 MB), `bio-repair` (58 MB), `haplotyping-pedigrees` (558 MB), protein design (1.7 GB), single-cell phylogeny (5.2 GB).
 4. Generated families, for the scaling experiments.
 
@@ -120,3 +120,22 @@ The generated families use seeds 1–10. Their sizes were chosen so that the fai
 `biqmac/ising/ising_all.tar.gz` was downloaded too, but its chains are identical to those in `biqmac/all/mac/ising/`, so the sets do not use it.
 
 msolver confirms the known optima of the 16 Biq Mac instances it solves quickly: the tori `t2g10` and `t3g5` and the graphs `pm1s_80`. The results are in `solver/results/t17_confirm.csv`. The dense Biq Mac graphs, such as `g05_60`, take more than 2 minutes.
+
+## 6. Hard and soft clauses in the MaxSAT collection (2026-11-05)
+
+`python3 -I mse_shares.py` reads the metadata in `mse/metadata/` (step 2 of Section 4). For each instance, `base.db` gives the numbers of hard and soft clauses of each length, and `meta.db` gives the family and the tracks. Since 2017, the evaluations have had unweighted and weighted tracks, without random instances. From 2009 to 2016, they had industrial, crafted and random categories.
+
+| Instances | Count | With hard clauses | Hard clauses among all clauses, median | All soft clauses are units | Variables in no soft clause, median lower bound |
+|---|---:|---:|---:|---:|---:|
+| Tracks 2017–2026 | 6,005 | 92.8% | 98.0% | 83.2% | 85.0% |
+| Tracks 2017–2026, exact or complete | 5,768 | 92.8% | 98.0% | 83.3% | 85.0% |
+| 2009–2016, industrial | 2,136 | 94.3% | 98.1% | 87.6% | 91.0% |
+| 2009–2016, crafted | 1,993 | 75.2% | 88.1% | 59.2% | – |
+| 2009–2016, random | 1,865 | 22.5% | 0.0% | 0.0% | – |
+| Whole collection | 50,745 | 91.3% | 94.8% | 71.6% | 54.5% |
+
+- The last column counts only the instances with hard clauses and without soft clauses longer than 9. It is a lower bound: the soft clauses have Σ<sub>k</sub> k·s<sub>k</sub> literal occurrences, where s<sub>k</sub> is the number of soft clauses of length k, so they contain at most that many variables. For crafted and random instances, the median bound is 0, which says nothing.
+- The whole collection includes the submitted instances that no track used: only 12,253 of its 50,745 instances are in a track.
+- 433 instances of the tracks since 2017 (7%) have no hard clauses. They come from 11 families: max-cut (144), SeanSafarpour (83), ramsey-numbers (39), drmx-cryptogen (37), frb (35), drmx-atmostk (35), set-covering (24), generalized-ising-model (21), circuit-debugging (9), random-maxcut (5) and packup (1).
+
+So a typical instance of the tracks since 2017, and of the industrial category before, consists almost entirely of hard clauses, with soft unit clauses as the objective, and most of its variables occur in no soft clause. For such a variable, C(v) allows the nonpreferred value only where a hard clause forces it (Lemma 2.4′ in `solver/notes/practical_design_notes.md`, Section 1). The 560 instances of Section 5 resemble the 7% without hard clauses. T19 in `solver/PLAN.md` tests whether hard clauses weaken C(v).
