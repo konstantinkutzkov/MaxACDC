@@ -176,7 +176,6 @@ them.
 *Where it is weak.* Under an exactly-one constraint, changing any single one
 of its variables falsifies a hard clause. For these variables, some R is false
 in every feasible assignment of the branch v = 0, so C(v) never excludes one.
-Such groups would need a lemma for swapping two variables.
 
 ## 2. Representation and propagation
 
