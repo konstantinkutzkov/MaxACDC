@@ -15,10 +15,15 @@ In the finished T20 runs, the MaxCDCL family was 5–10× faster than AccuSolver
 - A constraint is added only after a branch is refuted. When the conflict analysis after a bound conflict learns a clause that refutes β ∧ ℓ, with β the rest of the clause, MaxACDC may add (β ∧ ¬ℓ) → C(ℓ). C(ℓ) is the constraint of Lemma 2.4′ (design notes, Section 1), computed with only β fixed.
 - Every assignment that the constraint excludes has a flip in the refuted region β ∧ ℓ, so it is no better than the incumbent. The constraint is therefore justified by the incumbent, like MaxCDCL's own clauses from bound conflicts. It stays valid after backjumps and restarts, whatever preferences other restarts use.
 - Hard conflicts give nothing: after one, the flip is always blocked.
+- The refuted branch plays the role of the first branch in DPLL. After the backjump, the learned clause forces ¬ℓ, which is the second branch, and the constraint acts there at once. Backjumping skips only levels whose branches would end in the same conflict, so the search stays exhaustive. After a restart, the learned clauses keep it exhaustive.
+- A branch that ends with a new best solution gives no constraint: MaxCDCL then lowers the incumbent and restarts from the root (`cancelUntil(0)`).
+- No residual formula has to be extracted. Written over the original soft clauses and conditioned on β ∧ ¬ℓ, C(ℓ) evaluated under the current assignment is the C(ℓ) of the residual formula: a satisfied clause drops out on both sides, and a clause reduced to a unit moves a constant into the bound.
+- If ℓ is an auxiliary literal of MaxCDCL (see below), C(ℓ) is empty and nothing is added.
+- Besides pruning, a tight constraint forces its open terms, which MaxCDCL's lookahead can then use for a stronger bound.
 
 ### What MaxCDCL requires (read from its code, 5 Nov)
 
-- **Soft literals.** MaxCDCL replaces each non-unit soft clause by a new literal p, with p ⇔ clause (`createHardClausesFromLits`). A flip of v is meant in the original formula: flip v and re-evaluate these literals. The hard part of C(ℓ) uses only the original hard clauses.
+- **Soft literals.** MaxCDCL replaces each non-unit soft clause by a new literal p, with p ⇔ clause (`createHardClausesFromLits`), and never branches on these literals. A flip of v is meant in the original formula: flip v and re-evaluate these literals. The hard part of C(ℓ) uses only the original hard clauses. The design notes state the lemma in this form ("MaxCDCL's extended formula"), and `tools/analysis/c03_lemma_toys.py` checks it by brute force.
 - **Reasons.** The conflict analysis is MiniSat-style, so a constraint that propagates supplies a reason clause, generated lazily. Clauses learned through such reasons are justified by the incumbent too.
 - **Simplification during the search.** `search()` calls `eliminate` and `eliminateEqLits`. A constraint that mentions an eliminated or substituted variable is dropped first. Dropping is always safe.
 - **Names.** MaxCDCL minimizes the cost, so in its code UB is the incumbent's cost and LB the lower bound. These notes keep the names of part 1.
@@ -29,9 +34,9 @@ In the finished T20 runs, the MaxCDCL family was 5–10× faster than AccuSolver
 |---|---|---|---|---|
 | C01 | Fork of MaxCDCL 2026 | closed | – | |
 | C02 | Exactness harness for the fork | closed | C01 | |
-| C03 | Constraints at bound conflicts, observed only | open | C02 | yes |
-| C04 | The constraints for Max 2-SAT | open | C03 | yes |
-| C05 | Ablation | open | C04 | |
+| C03 | Constraints at bound conflicts, observed only | merged into C04 | C02 | |
+| C04 | The constraints for Max 2-SAT | open | C02 | |
+| C05 | Ablation | merged into C04 | C04 | |
 | C06 | General Max-SAT | open | C04 | yes |
 | C07 | Weighted instances | open | C04 | yes |
 
@@ -60,20 +65,23 @@ When a ticket closes, update its status here and commit locally with the message
   - `tests/fake_external.py` now also prints that line, and two new tests cover the two options.
   - The unchanged fork passed 1,000 random instances against brute force (seed 1); 5 of the first 300 have unsatisfiable hard clauses. Its failures would be saved to `tests/regressions_maxacdc/`, apart from AccuSolver's. The command is in `maxacdc/FORK.md`.
 
-**C03 Constraints at bound conflicts, observed only (discuss first).**
-- At each bound conflict, log the refuted β ∧ ℓ and the constraint C(ℓ) it would give: its terms, its slack, and the size of β. Nothing is pruned.
-- Measure how often a constraint could act, on the generated and Borchers sets.
-- Done when there is a note with the statistics and the design of C04 is decided.
+**C03 Constraints at bound conflicts, observed only.** Merged into C04 (5 Nov). A dry run that computes the constraints, counts them and discards them would show neither whether they are computed correctly nor whether they help. Its one useful part, a check for a show-stopper, is step 1 of C04.
 
-**C04 The constraints for Max 2-SAT (discuss first).**
-- Store (β ∧ ¬ℓ) → C(ℓ) as a linear constraint in which the condition literals carry a large weight. In Max 2-SAT every term of C(ℓ) is a literal.
-- Propagate with counters, generate reasons lazily for the conflict analysis, and drop constraints before `eliminate` and `eliminateEqLits`.
-- A switch turns the constraints on. Without it, the fork behaves as MaxCDCL.
-- Done when C02 passes with the constraints on.
+**C04 The constraints for Max 2-SAT.** Four steps, in this order.
+1. **A quick count, before building anything.** At each bound conflict, count how often the refuted literal p is an original variable, and how loose C(p) is right after the backjump. If p is almost always an auxiliary literal, or C(p) almost always far from tight, we rethink before step 2.
+2. **The constraints.**
+   - At each bound conflict whose learned clause refutes β ∧ p with p an original variable, add (β ∧ ¬p) → C(p).
+   - C(p) is computed from p's original soft clauses through the definitions (design notes, "MaxCDCL's extended formula"). In Max 2-SAT every term is a literal.
+   - Store it as a linear constraint in which the condition literals carry a large weight.
+   - Propagate it with counters, generate reasons lazily for the conflict analysis, and drop constraints before `eliminate` and `eliminateEqLits`.
+   - A switch turns the constraints on. Without it, the fork behaves as MaxCDCL.
+3. **Two checks.**
+   - Soundness: the exactness harness (C02) passes with the constraints on. A constraint that excludes too much shows up as a wrong optimum.
+   - Exactness: on small instances, the fork prints every constraint it creates (p, β, the terms and the bound), and a script recomputes each one independently from the instance and the learned clause, as `tools/analysis/c03_lemma_toys.py` does. This catches a constraint that is sound but not the intended one, for example one with a term missing.
+4. **The comparison (formerly C05).** Run the fork with and without the constraints on the T17 sets, comparing decisions, conflicts and time.
+- Done when both checks pass and the comparison table exists.
 
-**C05 Ablation.**
-- Run the fork with and without the constraints on the T17 sets, comparing decisions, conflicts and time.
-- Done when there is a comparison table.
+**C05 Ablation.** Merged into C04 as its step 4 (5 Nov).
 
 **C06 General Max-SAT (discuss first).**
 - For soft clauses of length 3 or more, the terms [E = 1] need an extra literal or a weaker term.
