@@ -1,6 +1,80 @@
 # Solver work plan
 
-This file tracks the engineering work on the exact Max-SAT solver with pruning constraints. The design discussion is in `notes/practical_design_notes.md` and `notes/practical_handoff.md`.
+This file tracks the engineering work on the exact Max-SAT solver with pruning constraints. The design discussion is in `notes/practical_design_notes.md` and `notes/practical_handoff.md`. Part 2 (from 5 Nov) builds MaxACDC on MaxCDCL; part 1 is AccuSolver, the DPLL prototype.
+
+## Part 2: MaxACDC (from 5 Nov)
+
+MaxACDC, Max-SAT with Accumulating Comparison-Driven Constraints, adds the pruning constraints to MaxCDCL 2026. AccuSolver stays as the prototype. The runner, the exactness harness, the data sets and the baselines of part 1 serve MaxACDC too, and part 1's conventions apply unless this part says otherwise.
+
+### Why
+
+In the finished T20 runs, the MaxCDCL family was 5–10× faster than AccuSolver on the Borchers sets. AccuSolver lacks the branching heuristics, clause learning and hardening that MaxCDCL has. The constraints are meant as a new technique on top of such a solver, so they go into MaxCDCL itself.
+
+### Approach (5 Nov)
+
+- A constraint is added only after a branch is refuted. When the conflict analysis after a bound conflict learns a clause that refutes β ∧ ℓ, with β the rest of the clause, MaxACDC may add (β ∧ ¬ℓ) → C(ℓ). C(ℓ) is the constraint of Lemma 2.4′ (design notes, Section 1), computed with only β fixed.
+- Every assignment that the constraint excludes has a flip in the refuted region β ∧ ℓ, so it is no better than the incumbent. The constraint is therefore justified by the incumbent, like MaxCDCL's own clauses from bound conflicts. It stays valid after backjumps and restarts, whatever preferences other restarts use.
+- Hard conflicts give nothing: after one, the flip is always blocked.
+
+### What MaxCDCL requires (read from its code, 5 Nov)
+
+- **Soft literals.** MaxCDCL replaces each non-unit soft clause by a new literal p, with p ⇔ clause (`createHardClausesFromLits`). A flip of v is meant in the original formula: flip v and re-evaluate these literals. The hard part of C(ℓ) uses only the original hard clauses.
+- **Reasons.** The conflict analysis is MiniSat-style, so a constraint that propagates supplies a reason clause, generated lazily. Clauses learned through such reasons are justified by the incumbent too.
+- **Simplification during the search.** `search()` calls `eliminate` and `eliminateEqLits`. A constraint that mentions an eliminated or substituted variable is dropped first. Dropping is always safe.
+- **Names.** MaxCDCL minimizes the cost, so in its code UB is the incumbent's cost and LB the lower bound. These notes keep the names of part 1.
+
+### Status of part 2
+
+| ID | Title | Status | Depends on | Discuss |
+|---|---|---|---|---|
+| C01 | Fork of MaxCDCL 2026 | open | – | |
+| C02 | Exactness harness for the fork | open | C01 | |
+| C03 | Constraints at bound conflicts, observed only | open | C02 | yes |
+| C04 | The constraints for Max 2-SAT | open | C03 | yes |
+| C05 | Ablation | open | C04 | |
+| C06 | General Max-SAT | open | C04 | yes |
+| C07 | Weighted instances | open | C04 | yes |
+
+When a ticket closes, update its status here and commit locally with the message `Cnn: <title>`.
+
+### Tickets of part 2
+
+**C01 Fork of MaxCDCL 2026.**
+- Copy the source of MaxCDCL 2026, the unweighted solver in `external/maxcdcl-2026/`, into `maxacdc/` as tracked files. Keep its MIT notice and README.
+- Build it on macOS without SCIP, as in `external/README.md`. The binary is `maxacdc`.
+- Add it to the runner like the other external solvers.
+- Done when the unchanged fork gives the same results as MaxCDCL in the finished T20 runs on the generated and Borchers sets.
+
+**C02 Exactness harness for the fork.**
+- `tools/fuzz.py` runs AccuSolver configurations on small random instances against brute force. Extend it to an external command line, here the fork with its own configurations, and to MaxCDCL's output.
+- The instances are unweighted, with hard clauses and clause lengths 1–4.
+- Done when the unchanged fork passes.
+
+**C03 Constraints at bound conflicts, observed only (discuss first).**
+- At each bound conflict, log the refuted β ∧ ℓ and the constraint C(ℓ) it would give: its terms, its slack, and the size of β. Nothing is pruned.
+- Measure how often a constraint could act, on the generated and Borchers sets.
+- Done when there is a note with the statistics and the design of C04 is decided.
+
+**C04 The constraints for Max 2-SAT (discuss first).**
+- Store (β ∧ ¬ℓ) → C(ℓ) as a linear constraint in which the condition literals carry a large weight. In Max 2-SAT every term of C(ℓ) is a literal.
+- Propagate with counters, generate reasons lazily for the conflict analysis, and drop constraints before `eliminate` and `eliminateEqLits`.
+- A switch turns the constraints on. Without it, the fork behaves as MaxCDCL.
+- Done when C02 passes with the constraints on.
+
+**C05 Ablation.**
+- Run the fork with and without the constraints on the T17 sets, comparing decisions, conflicts and time.
+- Done when there is a comparison table.
+
+**C06 General Max-SAT (discuss first).**
+- For soft clauses of length 3 or more, the terms [E = 1] need an extra literal or a weaker term.
+- For hard clauses, the hard part of Lemma 2.4′.
+
+**C07 Weighted instances (discuss first).**
+- The same in WMaxCDCL 2026, which is a separate code base.
+
+## Part 1: AccuSolver, the DPLL prototype (2–5 Nov)
+
+The sections below are part 1. On 5 Nov, part 2 superseded its open tickets, except T20, whose baselines and runs serve MaxACDC too.
 
 ## Decisions
 
@@ -34,7 +108,7 @@ This file tracks the engineering work on the exact Max-SAT solver with pruning c
 
 ## Status
 
-Status: open, in progress, or closed. "Discuss" means the design is not settled yet, so we talk before coding.
+Status: open, in progress, closed, or superseded (by part 2, on 5 Nov). "Discuss" means the design is not settled yet, so we talk before coding.
 
 | ID | Title | Status | Depends on | Discuss |
 |---|---|---|---|---|
@@ -46,23 +120,23 @@ Status: open, in progress, or closed. "Discuss" means the design is not settled 
 | T06 | Iterative branch and bound with the trivial UB | closed | T05 | |
 | T07 | Initial incumbent by local search | closed | T06 | |
 | T08 | UB: unit cancellation and inconsistent subsets | closed | T06 | done |
-| T09 | Branching heuristics | open | T06 | yes |
+| T09 | Branching heuristics | superseded | T06 | yes |
 | T10 | Statistics and machine-readable output | closed | T06 | |
-| T22 | Hardening by the bound | open | T08 | |
-| T23 | Choosing the variables for failed literals | open | T08 | |
-| T24 | Linear-time 2-SAT test in the UB | open | T08 | yes |
+| T22 | Hardening by the bound | superseded | T08 | |
+| T23 | Choosing the variables for failed literals | superseded | T08 | |
+| T24 | Linear-time 2-SAT test in the UB | superseded | T08 | yes |
 | T11 | Constraint store with counters | closed | T05 | |
 | T12 | C(v) on the nonpreferred branch | closed | T11 | done |
 | T13 | Constraint propagation | closed | T12 | |
 | T14 | Running sum check | closed | T12 | |
-| T15 | Partial constraints and orientation modes | open | T13 | yes |
-| T25 | When to add C(v) | open | T12, T18 | yes |
+| T15 | Partial constraints and orientation modes | superseded | T13 | yes |
+| T25 | When to add C(v) | superseded | T12, T18 | yes |
 | T16 | Experiment runner | closed | T10 | |
 | T17 | Benchmark sets | closed | T03 | done |
 | T18 | Ablation study 1 | closed | T14, T16, T17 | |
-| T19 | Strength of C(v) on application instances | open | T03 | yes |
+| T19 | Strength of C(v) on application instances | superseded | T03 | yes |
 | T20 | External baselines | in progress | T16, T17 | |
-| T21 | UB from the pruning constraints | open | T08, T13, T14 | yes |
+| T21 | UB from the pruning constraints | superseded | T08, T13, T14 | yes |
 
 Order of work (3 Nov): the basics come first, in this order: T10, T11–T14, then T16–T18. The more advanced tickets come later: T09, T15, T19–T23. T14 went before T13, to test the sum of the constraints, the mechanism of the paper's dense case, first.
 
