@@ -236,7 +236,15 @@ Order of work (3 Nov): the basics come first, in this order: T10, T11–T14, the
 **T25 When to add C(v) (discuss first).**
 - Raised on 4 Nov. In T18, C(v) made a node 10–17% more expensive in cycles on the three dense instances profiled, with C(v) alone, mostly through counter updates in the failed-literal probes. On the dense sets (effective degree 16 or more) it cut at most 2.8% of the leaves, except on random_support (9.2%). With effective degree at most 10, failed-full was better than failed on 245 instances and worse on 33; from 16 on, it was better on 21 and worse on 220.
 - So the search should add C(v) only where it is likely to act. Leaving a constraint out never costs exactness, since a constraint only prunes. T12 already skips a C(v) that no completion can violate.
-- The test has to predict whether C(v) will prune or force anything below its node. It prunes only once its true terms outweigh its slack, and a term comes true only when a variable of its clause is assigned, by a branch or by propagation. That depends on:
+- **First filter (agreed 5 Nov).** Build C(v) only after unit propagation and the other simplifications in its branch have run. Add it only if the branch does not already imply it, since an implied constraint never prunes. Exact implication is a satisfiability question, so the filter uses cheap sufficient tests:
+  - the values fixed by propagation already satisfy C(v) for every completion (T12's test, applied after propagation);
+  - a single clause of the branch implies C(v);
+  - possibly one propagation probe: assume that C(v) is violated and propagate. A conflict means that C(v) is implied.
+- *Example of the filter:* a one-hot group a, b, c with the hard clauses (a ∨ b ∨ c), (¬a ∨ ¬b), (¬a ∨ ¬c), (¬b ∨ ¬c), and C(v) with the hard term of Lemma 2.4′ (T15).
+  - If ℓ_a = ¬a, the constraint of a restricts the branch a = 1. Propagation sets b = c = 0 there, so the rest (b ∨ c) of the blocking clause (a ∨ b ∨ c) is false, and the constraint holds for every completion.
+  - If ℓ_a = a, it restricts the branch a = 0. There the clause (b ∨ c) implies its hard part.
+  - Either way, it never prunes.
+- After the first filter, the test has to predict whether C(v) will prune or force anything below its node. It prunes only once its true terms outweigh its slack, and a term comes true only when a variable of its clause is assigned, by a branch or by propagation. That depends on:
   - the constraint: its number of terms, its slack and its term weights, for example the fewest of its heaviest terms that outweigh the slack;
   - its literals: if many of its terms are on infrequent variables, the search is less likely to branch on them. The index order ignores frequency, but the rules of T09 would not;
   - the depth of the search below the node, which the UB decides. Under unit cancellation, C(v) cut 20–56% of the leaves on most dense sets, and under failed literals 0.2–2.8% (T18 stage 2).
