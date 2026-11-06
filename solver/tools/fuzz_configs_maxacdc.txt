@@ -3,3 +3,4 @@
 # Run with --unweighted --exit-codes 20,30, since the fork handles unweighted
 # instances only and exits with the evaluation's codes.
 -
+-c04-count                       # C04 step 1: counts at bound conflicts, search unchanged

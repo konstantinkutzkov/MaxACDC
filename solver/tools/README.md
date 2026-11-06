@@ -34,6 +34,7 @@ The Python tooling for the solver. It needs Python 3.11 or newer (for `tomllib`)
   - `t18_profile.py`, `t18_profile_parts.py` and `t18_counters.py`: the profiles of failed, failed-cv and failed-full on four instances, their split into the parts of the search, and the instructions, cycles and memory (macOS: `/usr/bin/sample` and `/usr/bin/time -l`).
 - For C01, `c01_compare.py` compares the unchanged MaxACDC fork (`../maxacdc/`) with MaxCDCL in the finished T20 runs.
 - For C03, `c03_lemma_toys.py` checks Lemma 2.4′ in MaxCDCL's extended formula by brute force on toy instances (design notes, Section 1).
+- For C04, `c04_count.py` sums the counts of the fork's `-c04-count` switch per set (step 1 of C04).
 
 Examples, run in `solver/`:
 

@@ -155,6 +155,7 @@ static void SIGINT_exit(int signum) {
     printf("\n");
     printf("c *** INTERRUPTED ***\n");
   }
+  if (solver->c04Count) solver->c04Print();  // MaxACDC
   _exit(1);
 }
 
@@ -205,6 +206,11 @@ int main(int argc, char** argv) {
                              INT64_MAX, Int64Range(0, INT64_MAX));
     Int64Option user_init_lb("MAIN", "init-lb", "The initial lower bound.\n", 0,
                              Int64Range(0, INT64_MAX));
+    BoolOption c04_count("MAXACDC", "c04-count",
+                         "Count the refuted literals of bound conflicts and the "
+                         "constraints C(p) they would give (C04, step 1); the "
+                         "search is unchanged.",
+                         false);
 
 #ifdef FLAG_USE_SCIP
     IntOption scip_cpu_lim("MAIN", "scip-cpu-lim",
@@ -221,6 +227,7 @@ int main(int argc, char** argv) {
 
     S.parsing = true;
     S.verbosity = verb;
+    S.c04Count = c04_count;
     if (drup || strlen(drup_file)) {
       S.drup_file = strlen(drup_file) ? fopen(drup_file, "wb") : stdout;
       if (S.drup_file == NULL) {
@@ -236,6 +243,7 @@ int main(int argc, char** argv) {
     // respond to interrupts:
     signal(SIGINT, SIGINT_exit);
     signal(SIGXCPU, SIGINT_exit);
+    if (S.c04Count) signal(SIGTERM, SIGINT_exit);  // MaxACDC: print the count at the timeout
 
     // Set limit on CPU-time:
     if (cpu_lim != INT32_MAX) {
@@ -361,6 +369,7 @@ int main(int argc, char** argv) {
      // }
     }
 
+    if (S.c04Count) S.c04Print();  // MaxACDC
     printf(bestsol > 0 ? "\ns OPTIMUM FOUND\n" : "\ns UNSATISFIABLE\n");
 #ifdef FLAG_MAXHS
     if (bestsol == 1) mhs.printSol();

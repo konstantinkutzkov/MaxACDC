@@ -19,10 +19,11 @@ MaxACDC (Max-SAT with Accumulating Comparison-Driven Constraints) adds the pruni
 
 - `code/simp/Makefile`: the binary is `maxacdc` instead of `maxcdcl`.
 - File permissions: the archive marks every file as executable; here they are 644.
+- The switch `-c04-count` (C04, step 1). At each bound conflict, it counts the refuted literal p and the constraint C(p) it would give, evaluated right after the backjump, and prints one line `c c04 {...}` at the end, also at SIGTERM. The search is unchanged: with and without the switch, the improving solutions and the conflict counts are identical. The code is marked "MaxACDC" in `core/Solver.h`, `core/Solver.cc` (the end of the file, and two places in `search()` and `addHardClausesForSoftClauses()`) and `simp/Main.cc`.
 
 ## Build
 
-On macOS, without SCIP: `make -C code/simp` gives `code/simp/maxacdc`. Without options, this binary is the configuration MaxCDCL2026 of the evaluation. It handles unweighted instances only: on a weighted file in the 2022 format, it stops at the assertion `weight == 1`.
+On macOS, without SCIP: `make -C code/simp` gives `code/simp/maxacdc`. After changing a header, run `make -C code/simp clean` first: the Makefile does not rebuild every object file that includes the header, and objects built against an older class layout make the binary crash. Without options, this binary is the configuration MaxCDCL2026 of the evaluation. It handles unweighted instances only: on a weighted file in the 2022 format, it stops at the assertion `weight == 1`.
 
 ## Exactness
 

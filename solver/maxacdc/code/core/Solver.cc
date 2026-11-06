@@ -5285,9 +5285,15 @@ lbool Solver::search(int& nof_conflicts) {
       }
       learnt_clause.clear();
       bool softClauseAdded = false;
+      Lit c04P = lit_Undef;  // MaxACDC: the literal the bound conflict refutes
+      bool c04PDecision = false;
       if (softConflictFlag) {
         softConflicts++;
         analyzeSoftConflict(learnt_clause, backtrack_level, lbd);
+        if (c04Count && learnt_clause.size() > 0) {
+          c04P = ~learnt_clause[0];
+          c04PDecision = reason(var(c04P)) == CRef_Undef;
+        }
         softConflictFlag = false;
         softClauseAdded = true;
       } else {
@@ -5374,6 +5380,8 @@ lbool Solver::search(int& nof_conflicts) {
         if (value(ca[cr][1]) == l_False && value(ca[cr][0]) == l_Undef)
           uncheckedEnqueue(ca[cr][0], level(var(ca[cr][1])), cr);
       }
+      if (c04P != lit_Undef)
+        c04Observe(c04P, c04PDecision, learnt_clause.size() - 1);
       if (drup_file) {
 #ifdef BIN_DRUP
         binDRUP('a', learnt_clause, drup_file);
@@ -6683,6 +6691,7 @@ void Solver::addHardClausesForSoftClauses() {
   int nbNonUnitSoft = 0;
   hardSoftClauses.clear();
   nbOrignalVars = nVars();
+  if (c04Count) c04Init();  // MaxACDC: before the soft literals are added
   unitSoftLits.clear();
   nonUnitSoftLits.clear();
   allSoftLits.clear();
@@ -9298,4 +9307,110 @@ void Solver::garbageCollect() {
   //        ca.size()*ClauseAllocator::Unit_Size,
   //        to.size()*ClauseAllocator::Unit_Size);
   to.moveTo(ca);
+}
+
+//=================================================================================================
+// MaxACDC, C04 step 1: counting the constraints of bound conflicts (solver/PLAN.md, part 2).
+// Nothing here changes the search.
+
+void Solver::c04Init() {
+  // The original soft and hard clauses: satisfied at level 0 dropped, false
+  // literals removed. They form the formula F of the design notes' "MaxCDCL's
+  // extended formula"; MaxCDCL's soft literals are not yet created.
+  std::vector<Lit> lits;
+  auto clean = [&](const Clause& c) {
+    lits.clear();
+    for (int j = 0; j < c.size(); j++) {
+      if (value(c[j]) == l_True) return false;
+      if (value(c[j]) == l_Undef) lits.push_back(c[j]);
+    }
+    return !lits.empty();
+  };
+  for (int i = 0; i < softClauses.size(); i++)
+    if (clean(ca[softClauses[i]])) c04Soft.push_back(lits);
+  for (int i = 0; i < clauses.size(); i++)
+    if (clean(ca[clauses[i]])) c04Hard.push_back(lits);
+  c04SoftOcc.assign(2 * nVars(), std::vector<int>());
+  c04HardOcc.assign(2 * nVars(), std::vector<int>());
+  for (int i = 0; i < (int)c04Soft.size(); i++)
+    for (Lit l : c04Soft[i]) c04SoftOcc[toInt(l)].push_back(i);
+  for (int i = 0; i < (int)c04Hard.size(); i++)
+    for (Lit l : c04Hard[i]) c04HardOcc[toInt(l)].push_back(i);
+}
+
+void Solver::c04Observe(Lit p, bool decision, int betaSize) {
+  // Called right after the backjump of a bound conflict that refutes beta and
+  // p, where the learned clause forces not p. The constraint would be
+  //   sum over soft (p v D) of [D = 0] + sum over soft (-p v E) of [E = 1]
+  //     <= d(-p) - d1(p) - 1 + (d(p) + 1) * #{hard (-p v R) : R = 0}.
+  c04BoundConfl++;
+  if (var(p) >= nbOrignalVars) {  // a soft literal of MaxCDCL: no constraint
+    c04Aux++;
+    return;
+  }
+  c04Orig++;
+  if (decision) c04Decision++;
+  c04BetaSum += betaSize;
+  int64_t dP = 0, dNP = 0, d1P = 0, sure = 0, open = 0, blocked = 0, blockOpen = 0;
+  for (int i : c04SoftOcc[toInt(p)]) {
+    const std::vector<Lit>& c = c04Soft[i];
+    dP++;
+    if (c.size() == 1) {
+      d1P++;
+      continue;
+    }
+    bool t = false, u = false;  // a literal of D true, unassigned
+    for (Lit l : c)
+      if (l != p) {
+        if (value(l) == l_True) t = true;
+        else if (value(l) == l_Undef) u = true;
+      }
+    if (!t) (u ? open : sure)++;
+  }
+  for (int i : c04SoftOcc[toInt(~p)]) {
+    const std::vector<Lit>& c = c04Soft[i];
+    dNP++;
+    if (c.size() == 1) continue;
+    bool t = false, u = false;  // a literal of E true, unassigned
+    for (Lit l : c)
+      if (l != ~p) {
+        if (value(l) == l_True) t = true;
+        else if (value(l) == l_Undef) u = true;
+      }
+    if (t) sure++;
+    else if (u) open++;
+  }
+  for (int i : c04HardOcc[toInt(~p)]) {
+    bool t = false, u = false;  // a literal of R true, unassigned
+    for (Lit l : c04Hard[i])
+      if (l != ~p) {
+        if (value(l) == l_True) t = true;
+        else if (value(l) == l_Undef) u = true;
+      }
+    if (!t) (u ? blockOpen : blocked)++;
+  }
+  int64_t bound = dNP - d1P - 1 + (dP + 1) * blocked;
+  c04TermsSum += sure + open;
+  if (sure > bound)
+    c04Violated++;  // the branch would be pruned at once
+  else if (sure == bound && open > 0 && blockOpen == 0) {
+    c04Tight++;  // every open term would be forced to 0
+    c04Forced += open;
+  } else {
+    c04Loose++;
+    c04SlackSum += bound - sure;
+    if (bound - sure < open || blockOpen > 0) c04CouldLater++;
+  }
+}
+
+void Solver::c04Print() {
+  printf("c c04 {\"conflicts\": %" PRIu64 ", \"bound_conflicts\": %" PRIu64 ", \"aux\": %" PRIu64
+         ", \"original\": %" PRIu64 ", \"decision\": %" PRIu64 ", \"beta_sum\": %" PRIu64
+         ", \"violated\": %" PRIu64 ", \"tight\": %" PRIu64 ", \"forced\": %" PRIu64
+         ", \"loose\": %" PRIu64 ", \"slack_sum\": %" PRIu64 ", \"could_later\": %" PRIu64
+         ", \"terms_sum\": %" PRIu64 ", \"soft_clauses\": %zu, \"hard_clauses\": %zu}\n",
+         conflicts, c04BoundConfl, c04Aux, c04Orig, c04Decision, c04BetaSum, c04Violated,
+         c04Tight, c04Forced, c04Loose, c04SlackSum, c04CouldLater, c04TermsSum,
+         c04Soft.size(), c04Hard.size());
+  fflush(stdout);
 }

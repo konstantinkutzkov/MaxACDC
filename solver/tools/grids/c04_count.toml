@@ -1,0 +1,47 @@
+# C04, step 1: the fork with -c04-count on the unweighted generated and
+# Borchers sets. It counts, at each bound conflict, the refuted literal and
+# the constraint C(p) it would give (tools/analysis/c04_count.py).
+name = "c04_count"
+timeout = 60
+
+[external.maxacdc-count]
+unweighted = "maxacdc/code/simp/maxacdc -c04-count"
+
+[sets.gen-gnp-d4]
+files = ["../data/generated/gnp-d4/*.wcnf"]
+
+[sets.gen-gnp-d6]
+files = ["../data/generated/gnp-d6/*.wcnf"]
+
+[sets.gen-gnp-d10]
+files = ["../data/generated/gnp-d10/*.wcnf"]
+
+[sets.gen-gnp-d16]
+files = ["../data/generated/gnp-d16/*.wcnf"]
+
+[sets.gen-paper-unbiased]
+files = ["../data/generated/paper-unbiased/*.wcnf"]
+
+[sets.gen-paper-biased]
+files = ["../data/generated/paper-biased/*.wcnf"]
+
+[sets.gen-paper-random_support]
+files = ["../data/generated/paper-random_support/*.wcnf"]
+
+[sets.gen-maxcut-reg3]
+files = ["../data/generated/maxcut-reg3/*.mc"]
+options = "--format=maxcut"
+
+[sets.gen-maxcut-reg4]
+files = ["../data/generated/maxcut-reg4/*.mc"]
+options = "--format=maxcut"
+
+[sets.gen-maxcut-sbm]
+files = ["../data/generated/maxcut-sbm/*.mc"]
+options = "--format=maxcut"
+
+[sets.borchers-2sat]
+files = ["../data/borchers/*varprobs/2satprobs/*.cnf"]
+
+[sets.borchers-3sat]
+files = ["../data/borchers/*varprobs/3satprobs/*.cnf"]

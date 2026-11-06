@@ -69,6 +69,10 @@ When a ticket closes, update its status here and commit locally with the message
 
 **C04 The constraints for Max 2-SAT.** Four steps, in this order.
 1. **A quick count, before building anything.** At each bound conflict, count how often the refuted literal p is an original variable, and how loose C(p) is right after the backjump. If p is almost always an auxiliary literal, or C(p) almost always far from tight, we rethink before step 2.
+   - Done (5 Nov). The fork's switch `-c04-count` counts without changing the search: the improving solutions and conflict counts are the same as without it, and the exactness harness passes in both configurations. `tools/grids/c04_count.toml` ran it on the 128 unweighted generated and Borchers instances; `tools/analysis/c04_count.py` sums the counts per set.
+   - No show-stopper. Of 3.2 million conflicts, 82% are bound conflicts. Their p is one of MaxCDCL's soft literals in only 3% (at most 17%, on `gen-gnp-d4`), and a decision in 97% of the rest. β has 13.9 literals on average.
+   - Right after the backjump, C(p) is violated in 5% of cases (the branch would be pruned at once) and tight in 6%, where it forces 4.1 literals on average. It is loose in 89%, and nearly all of those could still act later in the branch: their slack is below the number of their open terms.
+   - It acts at once most often on `gen-maxcut-reg3` (7% violated, 29% tight) and `gen-gnp-d4` (15%, 19%), and least on the paper's classes (at most 2% and 1%) and Borchers 3-SAT (never). Whether the loose ones act later can be seen only with step 2.
 2. **The constraints.**
    - At each bound conflict whose learned clause refutes β ∧ p with p an original variable, add (β ∧ ¬p) → C(p).
    - C(p) is computed from p's original soft clauses through the definitions (design notes, "MaxCDCL's extended formula"). In Max 2-SAT every term is a literal.

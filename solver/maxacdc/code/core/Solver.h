@@ -61,6 +61,8 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 #include "mtl/Vec.h"
 #include "utils/Options.h"
 
+#include <vector>  // MaxACDC
+
 // Don't change the actual numbers.
 #define LOCAL 0
 #define TIER2 2
@@ -640,6 +642,22 @@ class Solver {
   bool simplifyLearnt_local();
 
   int nbOrignalVars;
+
+  // MaxACDC, C04 step 1 (solver/PLAN.md, part 2): at each bound conflict,
+  // the refuted literal p and the constraint C(p) it would give, evaluated
+  // right after the backjump. Counting only: with -c04-count, the search is
+  // unchanged. C(p) is computed from the original clauses, as in "MaxCDCL's
+  // extended formula" of the design notes.
+  bool c04Count = false;
+  std::vector<std::vector<Lit>> c04Soft, c04Hard;        // original clauses, cleaned at level 0
+  std::vector<std::vector<int>> c04SoftOcc, c04HardOcc;  // literal index -> clauses containing it
+  uint64_t c04BoundConfl = 0, c04Aux = 0, c04Orig = 0, c04Decision = 0, c04BetaSum = 0;
+  uint64_t c04Violated = 0, c04Tight = 0, c04Forced = 0, c04Loose = 0, c04CouldLater = 0;
+  uint64_t c04SlackSum = 0, c04TermsSum = 0;
+  void c04Init();
+  void c04Observe(Lit p, bool decision, int betaSize);
+  void c04Print();
+
   void addHardClausesForSoftClauses();
   bool auxiVar(Var v);
   vec<Lit> falseLits;
