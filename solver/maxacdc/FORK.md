@@ -19,7 +19,7 @@ MaxACDC (Max-SAT with Accumulating Comparison-Driven Constraints) adds the pruni
 
 - `code/simp/Makefile`: the binary is `maxacdc` instead of `maxcdcl`.
 - File permissions: the archive marks every file as executable; here they are 644.
-- The switch `-c04-count` (C04, step 1). At each bound conflict, it counts the refuted literal p and the constraint C(p) it would give, evaluated right after the backjump, and prints one line `c c04 {...}` at the end, also at SIGTERM. The search is unchanged: with and without the switch, the improving solutions and the conflict counts are identical. The code is marked "MaxACDC" in `core/Solver.h`, `core/Solver.cc` (the end of the file, and two places in `search()` and `addHardClausesForSoftClauses()`) and `simp/Main.cc`.
+- The switch `-c04-count` (C04, step 1). At each bound conflict, it counts the refuted literal ℓ and the constraint C(ℓ) it would give, evaluated right after the backjump, and prints one line `c c04 {...}` at the end, also at SIGTERM. The search is unchanged: with and without the switch, the improving solutions and the conflict counts are identical. The code is marked "MaxACDC" in `core/Solver.h`, `core/Solver.cc` (the end of the file, and two places in `search()` and `addHardClausesForSoftClauses()`) and `simp/Main.cc`.
 
 ## Build
 

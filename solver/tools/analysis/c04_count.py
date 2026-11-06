@@ -6,10 +6,10 @@
 Reads the last "c c04 {...}" line of every raw output in RAW_DIR (default
 results/raw/c04_count/), sums the counters per set and prints:
 - the bound conflicts among all conflicts;
-- among them, those whose refuted literal p is one of MaxCDCL's soft
-  literals, which give no constraint;
-- for an original p: how often p is a decision, the mean size of beta, and
-  how the constraint C(p) stands right after the backjump: violated (the
+- among them, those whose refuted literal ℓ is a literal of an auxiliary
+  variable (a p_c or a cardinality variable), which give no constraint;
+- for an original ℓ: how often ℓ is a decision, the mean size of β, and
+  how the constraint C(ℓ) stands right after the backjump: violated (the
   branch would be pruned at once), tight (its open terms would be forced; the
   number of forced literals per tight constraint), or loose, and among the
   loose ones those that could still act later (slack below the open terms).
@@ -40,7 +40,7 @@ def row(name, runs, s):
 
 def main() -> None:
     raw = Path(sys.argv[1]) if len(sys.argv) > 1 else SOLVER / "results" / "raw" / "c04_count"
-    print("| set | runs | conflicts | bound conflicts | p auxiliary | p a decision | mean size of β | "
+    print("| set | runs | conflicts | bound conflicts | ℓ auxiliary | ℓ a decision | mean size of β | "
           "violated | tight | forced per tight | loose | loose, could act later |")
     print("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
     total, total_runs, missing = dict.fromkeys(KEYS, 0), 0, 0

@@ -10,20 +10,28 @@ MaxACDC, Max-SAT with Accumulating Comparison-Driven Constraints, adds the pruni
 
 In the finished T20 runs, the MaxCDCL family was 5–10× faster than AccuSolver on the Borchers sets. AccuSolver lacks the branching heuristics, clause learning and hardening that MaxCDCL has. The constraints are meant as a new technique on top of such a solver, so they go into MaxCDCL itself.
 
-### Approach (5 Nov)
+### Approach (5 Nov; β′ added 6 Nov)
 
-- A constraint is added only after a branch is refuted. When the conflict analysis after a bound conflict learns a clause that refutes β ∧ ℓ, with β the rest of the clause, MaxACDC may add (β ∧ ¬ℓ) → C(ℓ). C(ℓ) is the constraint of Lemma 2.4′ (design notes, Section 1), computed with only β fixed.
-- Every assignment that the constraint excludes has a flip in the refuted region β ∧ ℓ, so it is no better than the incumbent. The constraint is therefore justified by the incumbent, like MaxCDCL's own clauses from bound conflicts. It stays valid after backjumps and restarts, whatever preferences other restarts use.
+Notation: ℓ is the literal that a conflict refutes, and p_c is only the dummy variable of a soft clause c (see "What MaxCDCL requires"). The fork's code calls the refuted literal `p`, as MiniSat does.
+
+- A constraint is added only after a branch is refuted. When the conflict analysis after a bound conflict learns the clause ¬β ∨ ¬ℓ, which refutes β ∧ ℓ, MaxACDC may add the constraint ¬β′ ∨ C(ℓ), with β′ as below. Under β′, propagation forces ¬ℓ, so C(ℓ) acts in the second branch.
+- C(ℓ) is the C(v) of Lemma 2.4 for v = ℓ (Lemma 2.4′ with hard clauses, design notes, Section 1), computed on the original formula. In Max 2-SAT it contains only literals of original variables, never a p_c.
+- Every assignment that the constraint excludes is no better than its flip, which sets ℓ to 1 and lets the p_c follow. The clause ¬β′ ∨ ¬ℓ follows by resolution from the learned clause and the reasons used for β′, so β′ ∧ ℓ is refuted too, and the flip keeps β′. So the flip lies in a refuted region, and the excluded assignment is no better than the incumbent. The constraint is therefore justified by the incumbent, like MaxCDCL's own clauses from bound conflicts. It stays valid after backjumps and restarts, whatever preferences other restarts use.
+- β′ is β with every literal that the flip of ℓ can change replaced by the other literals of its reason, repeated until none is left. Each step goes back along the trail, so this ends.
+  - In Max 2-SAT these are the true p_c of soft clauses c that contain ¬ℓ: after the flip, c depends on its other literal, which may be false. A true p_c of a clause with ℓ stays true, and a p_c of a clause without ℓ's variable does not change. A false p_c of a clause with ℓ's variable cannot be in β: it would fix ℓ's variable at an earlier level.
+  - Literals of MaxCDCL's cardinality variables (see "What MaxCDCL requires") are replaced the same way. If such a literal is a decision, it has no reason, and nothing is added.
+  - When nothing is replaced, β′ = β, and the constraint is exactly as general as the learned clause. The decisions above ℓ would also be a valid condition, but a much less general one, as in the decision scheme of clause learning.
 - Hard conflicts give nothing: after one, the flip is always blocked.
 - The refuted branch plays the role of the first branch in DPLL. After the backjump, the learned clause forces ¬ℓ, which is the second branch, and the constraint acts there at once. Backjumping skips only levels whose branches would end in the same conflict, so the search stays exhaustive. After a restart, the learned clauses keep it exhaustive.
 - A branch that ends with a new best solution gives no constraint: MaxCDCL then lowers the incumbent and restarts from the root (`cancelUntil(0)`).
-- No residual formula has to be extracted. Written over the original soft clauses and conditioned on β ∧ ¬ℓ, C(ℓ) evaluated under the current assignment is the C(ℓ) of the residual formula: a satisfied clause drops out on both sides, and a clause reduced to a unit moves a constant into the bound.
-- If ℓ is an auxiliary literal of MaxCDCL (see below), C(ℓ) is empty and nothing is added.
+- No residual formula has to be extracted. Written over the original soft clauses and conditioned on β′ ∧ ¬ℓ, C(ℓ) evaluated under the current assignment is the C(ℓ) of the residual formula: a satisfied clause drops out on both sides, and a clause reduced to a unit moves a constant into the bound.
+- If ℓ is a literal of an auxiliary variable, a p_c or a cardinality variable (see below), nothing is added.
 - Besides pruning, a tight constraint forces its open terms, which MaxCDCL's lookahead can then use for a stronger bound.
 
 ### What MaxCDCL requires (read from its code, 5 Nov)
 
-- **Soft literals.** MaxCDCL replaces each non-unit soft clause by a new literal p, with p ⇔ clause (`createHardClausesFromLits`), and never branches on these literals. A flip of v is meant in the original formula: flip v and re-evaluate these literals. The hard part of C(ℓ) uses only the original hard clauses. The design notes state the lemma in this form ("MaxCDCL's extended formula"), and `tools/analysis/c03_lemma_toys.py` checks it by brute force.
+- **Dummy variables.** MaxCDCL replaces each non-unit soft clause c by a new variable p_c, with p_c ⇔ c (`createHardClausesFromLits`), so that every soft clause becomes a unit. It never branches on the p_c. A flip of v is meant in the original formula: flip v and re-evaluate the p_c. The hard part of C(ℓ) uses only the original hard clauses. The design notes state the lemma in this form ("MaxCDCL's extended formula"), and `tools/analysis/c03_lemma_toys.py` checks it by brute force.
+- **Cardinality variables (6 Nov).** At the root, whenever the incumbent has improved, MaxCDCL 2026 adds the constraint that fewer soft clauses are falsified than in the incumbent, over the open soft literals, if its encoding is small (open soft literals × bound ≤ 10,000). The encoding has new variables (sequential counter in `Sinz.cc`, totalizer in `addCardinalityConstraintsMTO`), and MaxCDCL branches on them (`newAuxiVarForCardinality`). So not every decision is an original variable, and a flip can change what these variables count.
 - **Reasons.** The conflict analysis is MiniSat-style, so a constraint that propagates supplies a reason clause, generated lazily. Clauses learned through such reasons are justified by the incumbent too.
 - **Simplification during the search.** `search()` calls `eliminate` and `eliminateEqLits`. A constraint that mentions an eliminated or substituted variable is dropped first. Dropping is always safe.
 - **Names.** MaxCDCL minimizes the cost, so in its code UB is the incumbent's cost and LB the lower bound. These notes keep the names of part 1.
@@ -68,20 +76,20 @@ When a ticket closes, update its status here and commit locally with the message
 **C03 Constraints at bound conflicts, observed only.** Merged into C04 (5 Nov). A dry run that computes the constraints, counts them and discards them would show neither whether they are computed correctly nor whether they help. Its one useful part, a check for a show-stopper, is step 1 of C04.
 
 **C04 The constraints for Max 2-SAT.** Four steps, in this order.
-1. **A quick count, before building anything.** At each bound conflict, count how often the refuted literal p is an original variable, and how loose C(p) is right after the backjump. If p is almost always an auxiliary literal, or C(p) almost always far from tight, we rethink before step 2.
+1. **A quick count, before building anything.** At each bound conflict, count how often the refuted literal ℓ is an original variable, and how loose C(ℓ) is right after the backjump. If ℓ is almost always an auxiliary literal, or C(ℓ) almost always far from tight, we rethink before step 2.
    - Done (5 Nov). The fork's switch `-c04-count` counts without changing the search: the improving solutions and conflict counts are the same as without it, and the exactness harness passes in both configurations. `tools/grids/c04_count.toml` ran it on the 128 unweighted generated and Borchers instances; `tools/analysis/c04_count.py` sums the counts per set.
-   - No show-stopper. Of 3.2 million conflicts, 82% are bound conflicts. Their p is one of MaxCDCL's soft literals in only 3% (at most 17%, on `gen-gnp-d4`), and a decision in 97% of the rest. β has 13.9 literals on average.
-   - Right after the backjump, C(p) is violated in 5% of cases (the branch would be pruned at once) and tight in 6%, where it forces 4.1 literals on average. It is loose in 89%, and nearly all of those could still act later in the branch: their slack is below the number of their open terms.
+   - No show-stopper. Of 3.2 million conflicts, 82% are bound conflicts. Their ℓ is a literal of an auxiliary variable (a p_c or a cardinality variable) in only 3% (at most 17%, on `gen-gnp-d4`), and a decision in 97% of the rest. β has 13.9 literals on average.
+   - Right after the backjump, C(ℓ) is violated in 5% of cases (the branch would be pruned at once) and tight in 6%, where it forces 4.1 literals on average. It is loose in 89%, and nearly all of those could still act later in the branch: their slack is below the number of their open terms.
    - It acts at once most often on `gen-maxcut-reg3` (7% violated, 29% tight) and `gen-gnp-d4` (15%, 19%), and least on the paper's classes (at most 2% and 1%) and Borchers 3-SAT (never). Whether the loose ones act later can be seen only with step 2.
 2. **The constraints.**
-   - At each bound conflict whose learned clause refutes β ∧ p with p an original variable, add (β ∧ ¬p) → C(p).
-   - C(p) is computed from p's original soft clauses through the definitions (design notes, "MaxCDCL's extended formula"). In Max 2-SAT every term is a literal.
-   - Store it as a linear constraint in which the condition literals carry a large weight.
+   - At each bound conflict whose learned clause ¬β ∨ ¬ℓ has ℓ a literal of an original variable, add ¬β′ ∨ C(ℓ) (Approach), unless β′ cannot be formed.
+   - C(ℓ) is computed on the original formula. In Max 2-SAT every term is a literal of an original variable.
+   - Open (6 Nov), the next point of discussion: how the constraint is stored and when it acts. The first proposal was a linear constraint in which the condition literals carry a large weight.
    - Propagate it with counters, generate reasons lazily for the conflict analysis, and drop constraints before `eliminate` and `eliminateEqLits`.
    - A switch turns the constraints on. Without it, the fork behaves as MaxCDCL.
 3. **Two checks.**
    - Soundness: the exactness harness (C02) passes with the constraints on. A constraint that excludes too much shows up as a wrong optimum.
-   - Exactness: on small instances, the fork prints every constraint it creates (p, β, the terms and the bound), and a script recomputes each one independently from the instance and the learned clause, as `tools/analysis/c03_lemma_toys.py` does. This catches a constraint that is sound but not the intended one, for example one with a term missing.
+   - Exactness: on small instances, the fork prints every constraint it creates (ℓ, β′, the terms and the bound), and a script recomputes each one independently from the instance and the learned clause, as `tools/analysis/c03_lemma_toys.py` does. This catches a constraint that is sound but not the intended one, for example one with a term missing.
 4. **The comparison (formerly C05).** Run the fork with and without the constraints on the T17 sets, comparing decisions, conflicts and time.
 - Done when both checks pass and the comparison table exists.
 

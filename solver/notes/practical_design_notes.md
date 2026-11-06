@@ -217,9 +217,13 @@ the identity follows from the one for F.
   C(v) is a sum of literals of F̂ at most a bound. For longer E, the term needs
   a new literal for E, or a weaker term such as one literal of E. A weaker
   term is still sound, since the left-hand side only gets smaller.
-- The proofs of Lemmas 3.1 and 4.1, as extended above, and the incumbent
-  argument of MaxACDC (PLAN.md, part 2) carry over through the same
-  correspondence.
+- The proofs of Lemmas 3.1 and 4.1, as extended above, carry over through the
+  same correspondence. The incumbent argument of MaxACDC (PLAN.md, part 2)
+  needs one more condition, added 6 November: the flip, with the p_c
+  following, must keep the condition β of the learned clause. A true p_c of a
+  soft clause that contains ¬v can become false with the flip, and so can
+  literals of the cardinality variables that MaxCDCL 2026 adds during the
+  search. Such literals are first replaced by their reasons (β′ in PLAN.md).
 - The variables p_c get no constraint: they are functions of the variables of
   F, and MaxCDCL never branches on them.
 - Applied mechanically to F̂, with single changes of its variables and the
