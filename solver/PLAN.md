@@ -47,6 +47,7 @@ Notation: ℓ is the literal that a conflict refutes, and p_c is only the dummy 
 | C05 | Ablation | merged into C04 | C04 | |
 | C06 | General Max-SAT | open | C04 | yes |
 | C07 | Weighted instances | open | C04 | yes |
+| C08 | Sums of constraints | open | C04 | yes |
 
 When a ticket closes, update its status here and commit locally with the message `Cnn: <title>`.
 
@@ -101,6 +102,15 @@ When a ticket closes, update its status here and commit locally with the message
 
 **C07 Weighted instances (discuss first).**
 - The same in WMaxCDCL 2026, which is a separate code base.
+
+**C08 Sums of constraints (discuss first; found 6 Nov).** At a node, the active constraints are the C(ℓ) whose condition holds, and their sum can prune where every single constraint is still satisfiable, through cancellation of complementary literals (the paper's "Infeasibility by summation"). The paper adds up all comparisons on a branch, because its analysis fixes the sum; in a solver nothing does. The problem: which active constraints to add up, and with which weights, so that the sum prunes much and its reason stays short. What we know so far:
+- Any nonnegative combination of active constraints is valid.
+- There is no monotonicity: adding a constraint raises the bound by its slack, so a subset whose sum is infeasible can become feasible in a larger sum. Example: x + y ≤ 0 and ¬x + ¬y ≤ 0 sum to 2 ≤ 0, but with z₁ + z₂ ≤ 5 added the sum is z₁ + z₂ ≤ 3 after cancellation.
+- The best weights for an infeasibility test come from an LP: some weighted sum has a negative bound after cancellation exactly when the LP relaxation of the active constraints over [0, 1] is infeasible (Farkas' lemma). Likely too expensive at every node.
+- Cancellation needs complementary literals: C(ℓ₁) and C(ℓ₂) cancel on u when u ∈ N(ℓ₁) ∩ N(¬ℓ₂). So the natural candidates for a sum are constraints whose literals have common neighbors of opposite sign.
+- A small subset also gives a short reason for the conflict analysis.
+- A sum is kept with two coefficients per variable: adding or removing a constraint costs its size, and an assignment updates its variable's contribution in O(1). A sum does not replace the single constraints: one violated constraint can disappear in a sum when the others have slack.
+- The single constraints of C04 are the baseline that any sum must beat.
 
 ## Part 1: AccuSolver, the DPLL prototype (2–5 Nov)
 
