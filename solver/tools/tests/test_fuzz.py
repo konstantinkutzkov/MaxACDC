@@ -75,6 +75,16 @@ class FuzzTest(unittest.TestCase):
             inst = fuzz.random_instance(random.Random(seed), 12, unweighted=True)
             self.assertTrue(all(w == 1 for w, _ in inst.soft), seed)
 
+    def test_max2sat_instances_have_no_hard_or_long_clauses(self):
+        for seed in range(50):
+            inst = fuzz.random_instance(random.Random(seed), 12, unweighted=True, max2sat=True)
+            self.assertEqual(inst.hard, [], seed)
+            self.assertTrue(all(w == 1 for w, _ in inst.soft), seed)
+            for _, lits in inst.soft:
+                clause = set(lits)
+                if not any(-lit in clause for lit in clause):  # tautologies drop out
+                    self.assertLessEqual(len(clause), 2, (seed, lits))
+
     def test_evaluation_exit_codes_are_accepted_only_when_given(self):
         external = f"{sys.executable} {FAKE_EXTERNAL}"
         with tempfile.TemporaryDirectory() as save:

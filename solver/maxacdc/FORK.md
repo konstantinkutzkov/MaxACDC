@@ -43,4 +43,10 @@ Every change must pass the exactness harness against brute force, run in `solver
 python3 tools/fuzz.py --solver maxacdc/code/simp/maxacdc --configs tools/fuzz_configs_maxacdc.txt --unweighted --exit-codes 20,30 --save-dir tests/regressions_maxacdc --count 1000
 ```
 
+```bash
+python3 tools/fuzz.py --solver maxacdc/code/simp/maxacdc --configs tools/fuzz_configs_maxacdc.txt --unweighted --max2sat --exit-codes 20,30 --save-dir tests/regressions_maxacdc --count 1000
+```
+
+The second run draws Max 2-SAT: soft clauses of one or two literals and no hard clauses. Only there do the constraints of `-acdc-fixed` act often: on about half of its instances, against 1 in 300 on the default draw, whose hard clauses and longer clauses leave few variables a constraint (7 Nov).
+
 The unchanged fork passed 1,000 random instances (seed 1) on 2026-11-05.
