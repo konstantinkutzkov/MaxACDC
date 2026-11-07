@@ -298,6 +298,7 @@ int main(int argc, char** argv) {
     if (S.initUB < INT64_MAX) {
       bestsol = 4;
       printf("\no %" PRId64 "\n", S.initUB);
+      fflush(stdout);  // MaxACDC: the o line must survive a SIGTERM at the timeout
     }
 
     printf("c initial UB: %" PRId64 "\n", S.initUB);

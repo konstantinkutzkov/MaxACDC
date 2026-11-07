@@ -28,6 +28,7 @@ MaxACDC (Max-SAT with Accumulating Comparison-Driven Constraints) adds the pruni
   - One change outside the constraints, also only with the switch: when a new solution in `search()` leaves UB = 1, the free soft literals are hardened at level 0, as `solve_()` does before a try with UB = 1, because `lookahead_()` asserts that they are all assigned then. On 500 random Max 2-SAT instances, MaxCDCL without the switch never took this path; with the switch, one instance did and stopped at that assertion (7 Nov).
   - At the end and at SIGTERM, it prints one line `c c04fixed {...}`.
   - The code is marked "MaxACDC" in `core/Solver.h`, `core/Solver.cc` (the end of the file, `propagate()`, `lPropagate()`, `search()` and `addHardClausesForSoftClauses()`) and `simp/Main.cc`.
+- `o` lines are flushed when they are printed, in every configuration (`search()`, the SCIP branch of `solve_()`, and `simp/Main.cc` for a given initial bound; marked "MaxACDC"). MaxCDCL does not catch SIGTERM, so a run killed at the timeout lost the `o` lines still in its output buffer, and the runner recorded a stale best cost (7 Nov). The search is unchanged.
 
 ## Build
 

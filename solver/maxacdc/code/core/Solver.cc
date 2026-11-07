@@ -5544,6 +5544,7 @@ lbool Solver::search(int& nof_conflicts) {
         //  relaxedCost+nbCompSoftLitPairs);
         printf("\no %" PRIu64 "\n", UB + solutionCost + fixedCostBySearch +
                                       derivedCost + nbCompSoftLitPairs);
+        fflush(stdout);  // MaxACDC: the o line must survive a SIGTERM at the timeout
         checkSolution();
         WithNewUB = true;
         model.growTo(nVars());
@@ -8539,6 +8540,7 @@ lbool Solver::solve_() {
       feasible = true;
       printf("\no %" PRIu64 "\n", UB + solutionCost + fixedCostBySearch +
                                     derivedCost + nbCompSoftLitPairs);
+      fflush(stdout);  // MaxACDC: as above
       optimal = solutionCost + UB + fixedCostBySearch + derivedCost +
                 nbCompSoftLitPairs;
       return l_True;
