@@ -156,6 +156,7 @@ static void SIGINT_exit(int signum) {
     printf("c *** INTERRUPTED ***\n");
   }
   if (solver->c04Count) solver->c04Print();  // MaxACDC
+  if (solver->pcOn) solver->pcPrint();       // MaxACDC
   _exit(1);
 }
 
@@ -211,6 +212,11 @@ int main(int argc, char** argv) {
                          "constraints C(p) they would give (C04, step 1); the "
                          "search is unchanged.",
                          false);
+    BoolOption c04_fixed("MAXACDC", "c04-fixed",
+                         "Add the pruning constraints of the fixed orientation: "
+                         "one per variable, oriented by the sign of the gap "
+                         "(C04, step 2, first version).",
+                         false);
 
 #ifdef FLAG_USE_SCIP
     IntOption scip_cpu_lim("MAIN", "scip-cpu-lim",
@@ -228,6 +234,7 @@ int main(int argc, char** argv) {
     S.parsing = true;
     S.verbosity = verb;
     S.c04Count = c04_count;
+    S.pcOn = c04_fixed;
     if (drup || strlen(drup_file)) {
       S.drup_file = strlen(drup_file) ? fopen(drup_file, "wb") : stdout;
       if (S.drup_file == NULL) {
@@ -243,7 +250,7 @@ int main(int argc, char** argv) {
     // respond to interrupts:
     signal(SIGINT, SIGINT_exit);
     signal(SIGXCPU, SIGINT_exit);
-    if (S.c04Count) signal(SIGTERM, SIGINT_exit);  // MaxACDC: print the count at the timeout
+    if (S.c04Count || S.pcOn) signal(SIGTERM, SIGINT_exit);  // MaxACDC: print the counts at the timeout
 
     // Set limit on CPU-time:
     if (cpu_lim != INT32_MAX) {
@@ -370,6 +377,7 @@ int main(int argc, char** argv) {
     }
 
     if (S.c04Count) S.c04Print();  // MaxACDC
+    if (S.pcOn) S.pcPrint();       // MaxACDC
     printf(bestsol > 0 ? "\ns OPTIMUM FOUND\n" : "\ns UNSATISFIABLE\n");
 #ifdef FLAG_MAXHS
     if (bestsol == 1) mhs.printSol();

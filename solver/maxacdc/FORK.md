@@ -20,6 +20,14 @@ MaxACDC (Max-SAT with Accumulating Comparison-Driven Constraints) adds the pruni
 - `code/simp/Makefile`: the binary is `maxacdc` instead of `maxcdcl`.
 - File permissions: the archive marks every file as executable; here they are 644.
 - The switch `-c04-count` (C04, step 1). At each bound conflict, it counts the refuted literal ℓ and the constraint C(ℓ) it would give, evaluated right after the backjump, and prints one line `c c04 {...}` at the end, also at SIGTERM. The search is unchanged: with and without the switch, the improving solutions and the conflict counts are identical. The code is marked "MaxACDC" in `core/Solver.h`, `core/Solver.cc` (the end of the file, and two places in `search()` and `addHardClausesForSoftClauses()`) and `simp/Main.cc`.
+- The switch `-c04-fixed` (C04, step 2, first version): the pruning constraints of the fixed orientation (`../PLAN.md`, part 2).
+  - Each variable that occurs in no hard clause and in no soft clause of more than two literals gets one constraint C(ℓ_v). ℓ_v is the paper's preferred literal, by the sign of the effective gap. Equal terms are merged into weights, and complementary terms cancel.
+  - Only the main search's propagation (`lPropagate`) checks the constraints: a constraint is checked when ℓ_v becomes false and when one of its terms becomes true. A check recounts the true terms, because other routines assign and undo literals on the trail without `cancelUntil`. It forces the open terms whose weight exceeds the slack, or returns a conflict clause.
+  - A variable already assigned at level 0 when the constraints are built gets no constraint either: MaxCDCL may have removed, as satisfied, a hard clause that blocks its flip. The exactness harness found this case (7 Nov): with x₅ = 0 forced by two hard clauses that were already removed, C(x₅) excluded the optimum.
+  - Reason and conflict clauses are created at once, as MaxCDCL's cardinality reasoning does, and kept as learned clauses of the local tier.
+  - One change outside the constraints, also only with the switch: when a new solution in `search()` leaves UB = 1, the free soft literals are hardened at level 0, as `solve_()` does before a try with UB = 1, because `lookahead_()` asserts that they are all assigned then. On 500 random Max 2-SAT instances, MaxCDCL without the switch never took this path; with the switch, one instance did and stopped at that assertion (7 Nov).
+  - At the end and at SIGTERM, it prints one line `c c04fixed {...}`.
+  - The code is marked "MaxACDC" in `core/Solver.h`, `core/Solver.cc` (the end of the file, `propagate()`, `lPropagate()`, `search()` and `addHardClausesForSoftClauses()`) and `simp/Main.cc`.
 
 ## Build
 

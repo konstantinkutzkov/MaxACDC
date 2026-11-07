@@ -4,3 +4,4 @@
 # instances only and exits with the evaluation's codes.
 -
 -c04-count                       # C04 step 1: counts at bound conflicts, search unchanged
+-c04-fixed                       # C04 step 2: the constraints of the fixed orientation

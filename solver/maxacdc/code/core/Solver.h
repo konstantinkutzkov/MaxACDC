@@ -658,6 +658,29 @@ class Solver {
   void c04Observe(Lit p, bool decision, int betaSize);
   void c04Print();
 
+  // MaxACDC, C04 step 2, first version (solver/PLAN.md, part 2): the fixed
+  // orientation. With -c04-fixed, each eligible variable v gets one preferred
+  // literal l_v and the constraint C(l_v), a weighted sum of term literals at
+  // most a bound, which acts whenever l_v is false. Only the main search's
+  // propagation (lPropagate) checks the constraints, and a check recounts the
+  // true terms, since other routines assign and undo literals on the trail
+  // without cancelUntil.
+  bool pcOn = false;
+  bool pcArmed = false;  // set by lPropagate
+  std::vector<Lit> pcPref;  // variable -> l_v, or lit_Undef without constraint
+  std::vector<int> pcBound;
+  std::vector<std::vector<std::pair<Lit, int>>> pcTerms;  // (term, weight)
+  std::vector<std::vector<Var>> pcOcc;  // literal index -> constraints with that term
+  vec<Lit> pcLits, pcClause;
+  uint64_t pcConstraints = 0, pcSkipHard = 0, pcSkipFixed = 0, pcSkipNeg = 0, pcSkipNever = 0;
+  uint64_t pcChecks = 0, pcForced = 0, pcConflicts = 0;
+  void pcInit();
+  bool pcGone(Var v);
+  CRef pcAddClause(vec<Lit>& ps);
+  CRef pcCheck(Var c);
+  CRef pcPropagateLit(Lit p);
+  void pcPrint();
+
   void addHardClausesForSoftClauses();
   bool auxiVar(Var v);
   vec<Lit> falseLits;
