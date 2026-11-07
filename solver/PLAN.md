@@ -120,6 +120,13 @@ When a ticket closes, update its status here and commit locally with the message
 3. **Two checks.**
    - Soundness: the exactness harness (C02) passes with the constraints on, on its default draw and with `--max2sat`, where the constraints act. A constraint that excludes too much shows up as a wrong optimum.
    - Exactness: on small instances, the fork prints every constraint it uses (its literal, β′ in the variant, the terms and the bound), and a script recomputes each one independently from the instance (and, in the variant, from the learned clause), as `tools/analysis/c03_lemma_toys.py` does. This catches a constraint that is sound but not the intended one, for example one with a term missing.
+   - Done for the default (7 Nov).
+     - Soundness: after the last change below, the harness passes with seeds 1 and 2 on both draws (1,000 instances × 3 configurations each).
+     - Exactness: `-acdc-dump` prints at the start the level-0 literals, the variables MaxCDCL has already eliminated, and every variable's constraint or why it has none; `tools/analysis/c04_recompute.py` recomputes them from the instance. On instances with hard clauses and at most 20 variables, it also tests exactly, over all assignments, that no variable with a constraint can break a hard clause by a flip, the property soundness needs.
+     - No difference on 4,000 harness instances (1,000 of each draw, seeds 1 and 2; 14,671 constraints) and on the 128 benchmark instances (11,745 constraints), and no variable with a constraint whose flip can break a hard clause.
+     - The recomputation led to one change: MaxCDCL keeps some clauses only partly reduced by the level-0 literals when the constraints are built, so the gaps depended on the order in which it read the clauses. The fork now reduces them itself.
+     - It also explained why the fork can see fewer hard clauses than the file: by then MaxCDCL has eliminated some variables, replacing their clauses by resolvents, and dropped subsumed clauses. Both are sound for the constraints.
+     - For the variant, this step is still to do.
 4. **The comparison (formerly C05).** Run the fork without constraints, with the default and with the variant on the T17 sets, comparing decisions, conflicts and time.
 - Done when both checks pass and the comparison table exists.
 

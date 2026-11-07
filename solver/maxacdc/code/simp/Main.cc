@@ -217,6 +217,10 @@ int main(int argc, char** argv) {
                          "one per variable, oriented by the sign of the gap "
                          "(C04, step 2, first version).",
                          false);
+    BoolOption c04_dump("MAXACDC", "acdc-dump",
+                        "With -acdc-fixed, print every variable's constraint, "
+                        "or why it has none, at the start (C04, step 3).",
+                        false);
 
 #ifdef FLAG_USE_SCIP
     IntOption scip_cpu_lim("MAIN", "scip-cpu-lim",
@@ -235,6 +239,7 @@ int main(int argc, char** argv) {
     S.verbosity = verb;
     S.c04Count = c04_count;
     S.pcOn = c04_fixed;
+    S.pcDump = c04_dump;
     if (drup || strlen(drup_file)) {
       S.drup_file = strlen(drup_file) ? fopen(drup_file, "wb") : stdout;
       if (S.drup_file == NULL) {

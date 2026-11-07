@@ -9443,6 +9443,11 @@ void Solver::pcInit() {
   // two literals: then no flip is blocked and every term is a literal. Called
   // before MaxCDCL adds its soft literals, so clauses holds the hard clauses
   // of the input.
+  //   The clauses are first reduced by the level-0 literals: a satisfied
+  // clause drops out, false and repeated literals are removed, and a
+  // tautology drops out. MaxCDCL keeps some clauses only partly reduced at
+  // this point, so without this the formula behind the gaps and terms would
+  // depend on the order in which it read the clauses (found in C04, step 3).
   int n = nVars();
   pcPref.assign(n, lit_Undef);
   pcBound.assign(n, 0);
@@ -9451,21 +9456,34 @@ void Solver::pcInit() {
   std::vector<char> skip(n, 0);
   std::vector<int> d1(2 * n, 0), d2(2 * n, 0);
   std::vector<std::vector<Lit>> nb(2 * n);  // literal -> the other literals of its binary soft clauses
-  for (int i = 0; i < clauses.size(); i++) {
-    Clause& c = ca[clauses[i]];
-    for (int j = 0; j < c.size(); j++) skip[var(c[j])] = 1;
-  }
+  std::vector<Lit> lits;
+  auto reduce = [&](Clause& c) {  // false if the clause drops out
+    lits.clear();
+    for (int j = 0; j < c.size(); j++) {
+      if (value(c[j]) == l_True) return false;
+      if (value(c[j]) == l_Undef) lits.push_back(c[j]);
+    }
+    std::sort(lits.begin(), lits.end());
+    lits.erase(std::unique(lits.begin(), lits.end()), lits.end());
+    for (size_t j = 1; j < lits.size(); j++)
+      if (lits[j] == ~lits[j - 1]) return false;  // sorted: x and -x are neighbors
+    return true;
+  };
+  for (int i = 0; i < clauses.size(); i++)
+    if (reduce(ca[clauses[i]]))
+      for (Lit l : lits) skip[var(l)] = 1;
   for (int i = 0; i < softClauses.size(); i++) {
-    Clause& c = ca[softClauses[i]];
-    if (c.size() == 1 || (c.size() == 2 && c[0] == c[1]))
-      d1[toInt(c[0])]++;
-    else if (c.size() == 2 && c[0] != ~c[1]) {  // (x v -x) never changes
-      d2[toInt(c[0])]++;
-      d2[toInt(c[1])]++;
-      nb[toInt(c[0])].push_back(c[1]);
-      nb[toInt(c[1])].push_back(c[0]);
-    } else if (c.size() > 2)
-      for (int j = 0; j < c.size(); j++) skip[var(c[j])] = 1;
+    if (!reduce(ca[softClauses[i]])) continue;
+    if (lits.size() == 1)
+      d1[toInt(lits[0])]++;
+    else if (lits.size() == 2) {
+      d2[toInt(lits[0])]++;
+      d2[toInt(lits[1])]++;
+      nb[toInt(lits[0])].push_back(lits[1]);
+      nb[toInt(lits[1])].push_back(lits[0]);
+    } else
+      for (Lit l : lits)
+        if (!skip[var(l)]) skip[var(l)] = 3;
   }
   // A variable already assigned at level 0 is skipped too: MaxCDCL may have
   // removed, as satisfied, a hard clause that blocks its flip. This runs in
@@ -9473,12 +9491,30 @@ void Solver::pcInit() {
   // stay for the whole run.
   for (Var v = 0; v < n; v++)
     if (!skip[v] && value(v) != l_Undef) skip[v] = 2;
+  // With -acdc-dump, every variable's constraint, or why it has none, is
+  // printed (C04, step 3: tools/analysis/c04_recompute.py recomputes them).
+  auto dimacs = [](Lit l) { return (var(l) + 1) * (sign(l) ? -1 : 1); };
+  if (pcDump) {
+    printf("c acdc-dump level0");
+    for (Var v = 0; v < n; v++)
+      if (value(v) != l_Undef) printf(" %d", value(v) == l_True ? v + 1 : -(v + 1));
+    printf(" 0\n");
+    // Variables MaxCDCL has already eliminated or substituted; their hard
+    // clauses are gone, replaced by resolvents.
+    printf("c acdc-dump gone");
+    for (Var v = 0; v < n; v++)
+      if (pcGone(v)) printf(" %d", v + 1);
+    printf(" 0\n");
+  }
   std::vector<int> w(2 * n, 0);  // the weights of the terms of one constraint
   std::vector<int> touched;
   std::vector<std::pair<Lit, int>> terms;
   for (Var v = 0; v < n; v++) {
     if (skip[v]) {
-      (skip[v] == 1 ? pcSkipHard : pcSkipFixed)++;
+      (skip[v] == 2 ? pcSkipFixed : pcSkipHard)++;
+      if (pcDump)
+        printf("c acdc-dump var %d %s\n", v + 1,
+               skip[v] == 1 ? "hard" : skip[v] == 3 ? "long" : "fixed");
       continue;
     }
     Lit x = mkLit(v);
@@ -9503,6 +9539,13 @@ void Solver::pcInit() {
       total += w[t];
       w[t] = 0;
     }
+    const char* status = bound < 0 ? "negative" : total <= bound ? "never" : "constraint";
+    if (pcDump) {
+      printf("c acdc-dump var %d %s pref %d bound %d terms", v + 1, status, dimacs(pref), bound);
+      for (size_t i = 0; i < terms.size(); i++)
+        printf(" %d:%d", dimacs(terms[i].first), terms[i].second);
+      printf(" 0\n");
+    }
     if (bound < 0) {  // l_v = 0 is never allowed; left to MaxCDCL
       pcSkipNeg++;
       continue;
@@ -9518,6 +9561,7 @@ void Solver::pcInit() {
     pcTerms[v] = terms;
     pcConstraints++;
   }
+  if (pcDump) fflush(stdout);
 }
 
 bool Solver::pcGone(Var v) {

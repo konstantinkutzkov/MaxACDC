@@ -666,6 +666,7 @@ class Solver {
   // true terms, since other routines assign and undo literals on the trail
   // without cancelUntil.
   bool pcOn = false;
+  bool pcDump = false;   // -acdc-dump: print the constraints at the start
   bool pcArmed = false;  // set by lPropagate
   std::vector<Lit> pcPref;  // variable -> l_v, or lit_Undef without constraint
   std::vector<int> pcBound;
