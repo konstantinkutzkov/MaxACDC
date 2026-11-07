@@ -10,10 +10,21 @@ MaxACDC, Max-SAT with Accumulating Comparison-Driven Constraints, adds the pruni
 
 In the finished T20 runs, the MaxCDCL family was 5–10× faster than AccuSolver on the Borchers sets. AccuSolver lacks the branching heuristics, clause learning and hardening that MaxCDCL has. The constraints are meant as a new technique on top of such a solver, so they go into MaxCDCL itself.
 
-### Approach (5 Nov; β′ added 6 Nov)
+### Approach (5 Nov; revised 6 Nov)
 
-Notation: ℓ is the literal that a conflict refutes, and p_c is only the dummy variable of a soft clause c (see "What MaxCDCL requires"). The fork's code calls the refuted literal `p`, as MiniSat does.
+Notation: ℓ is the literal that a conflict refutes, ℓ_v the preferred literal of a variable **v**, and p_c only the dummy variable of a soft clause c (see "What MaxCDCL requires"). The fork's code calls the refuted literal `p`, as MiniSat does.
 
+There are two designs (decided 6 Nov). The default is the fixed orientation; the incumbent version is the variant it is compared with. The two are not combined: on a tie, C(ℓ_v) and an incumbent-based C(¬ℓ_v) could exclude both an assignment and its flip, so combining them would need its own proof.
+
+**The default: fixed orientation.**
+- Each variable **v** gets one preferred literal ℓ_v and the single constraint C(ℓ_v), which restricts the branch ℓ_v = 0; C(¬ℓ_v) is never used. The argument is the one in the paper's correctness proof for LiteralGap (Lemma 3.1 in these notes): among the optimal assignments, take one with the most variables at their preferred values. For a variable on its nonpreferred side, the flip cannot gain, by optimality, and cannot tie, since it would give another optimum with one more preferred value. So the flip strictly loses, and the assignment satisfies every C(ℓ_v).
+- C(ℓ_v) is the C(v) of Lemma 2.4 for v = ℓ_v (Lemma 2.4′ with hard clauses), computed once on the original formula. It acts whenever ℓ_v = 0, whether set by a decision or by propagation, without any condition: no refutation, no mark, no β′. Its reasons are ¬ℓ_v and the true terms, so they stay short.
+- It is not justified by the incumbent: it may exclude optimal assignments, but always keeps one. MaxCDCL then solves F with the constraints added, whose optimum is OPT(F), and its learned clauses are valid for that formula.
+- Postponing and swapping. A variable may stay without a constraint until a heuristic gives a clear preference, and its constraint may be swapped for the other one, as long as it has never been used in any inference: it has forced no literal, caused no conflict, and entered no bound or sum. Then nothing learned or pruned depends on it. At the end, every constraint that was used belongs to one orientation (variables never oriented take either literal), and Lemma 3.1 applies to it. Once used, the orientation of **v** is frozen. This needs one "used" flag per constraint. The simplest moment to orient or swap is a restart; a constraint added in the middle of the search can be violated at once at a lower level and then needs a backjump.
+- The heuristic is free: correctness does not depend on how ℓ_v is chosen. The paper uses the sign of the gap g_v.
+- Per-path orientation (Lemma 4.1 in these notes) is not safe with clause learning. Learned clauses are shared between paths, so clauses learned under C(ℓ) can exclude the optimum that C(¬ℓ) keeps on another path, and restarts rebuild the tree anyway. It would need the condition under which C(ℓ) was chosen in every learned clause, which is what the incumbent version does with β′.
+
+**The variant: the incumbent version.**
 - A constraint is added only after a branch is refuted. When the conflict analysis after a bound conflict learns the clause ¬β ∨ ¬ℓ, which refutes β ∧ ℓ, MaxACDC may add the constraint ¬β′ ∨ C(ℓ), with β′ as below. Under β′, propagation forces ¬ℓ, so C(ℓ) acts in the second branch.
 - C(ℓ) is the C(v) of Lemma 2.4 for v = ℓ (Lemma 2.4′ with hard clauses, design notes, Section 1), computed on the original formula. In Max 2-SAT it contains only literals of original variables, never a p_c.
 - Every assignment that the constraint excludes is no better than its flip, which sets ℓ to 1 and lets the p_c follow. The clause ¬β′ ∨ ¬ℓ follows by resolution from the learned clause and the reasons used for β′, so β′ ∧ ℓ is refuted too, and the flip keeps β′. So the flip lies in a refuted region, and the excluded assignment is no better than the incumbent. The constraint is therefore justified by the incumbent, like MaxCDCL's own clauses from bound conflicts. It stays valid after backjumps and restarts, whatever preferences other restarts use.
@@ -21,6 +32,7 @@ Notation: ℓ is the literal that a conflict refutes, and p_c is only the dummy 
   - In Max 2-SAT these are the true p_c of soft clauses c that contain ¬ℓ: after the flip, c depends on its other literal, which may be false. A true p_c of a clause with ℓ stays true, and a p_c of a clause without ℓ's variable does not change. A false p_c of a clause with ℓ's variable cannot be in β: it would fix ℓ's variable at an earlier level.
   - Literals of MaxCDCL's cardinality variables (see "What MaxCDCL requires") are replaced the same way. If such a literal is a decision, it has no reason, and nothing is added.
   - When nothing is replaced, β′ = β, and the constraint is exactly as general as the learned clause. The decisions above ℓ would also be a valid condition, but a much less general one, as in the decision scheme of clause learning.
+- Storage (6 Nov). C(ℓ) does not depend on β′, so it is stored once per literal. Per conflict, only the condition is kept, as the clause ¬β′ ∨ ¬ℓ with a mark: MaxCDCL's own learned clause when β′ = β, the resolvent otherwise. C(ℓ) acts while a marked clause forces ¬ℓ, with the reasons β′ and the true terms. Missed case: if ¬ℓ is already set when β′ becomes true, the clause forces nothing and C(ℓ) is not activated, although it would be valid; catching it needs extra watches on β′.
 - Hard conflicts give nothing: after one, the flip is always blocked.
 - The refuted branch plays the role of the first branch in DPLL. After the backjump, the learned clause forces ¬ℓ, which is the second branch, and the constraint acts there at once. Backjumping skips only levels whose branches would end in the same conflict, so the search stays exhaustive. After a restart, the learned clauses keep it exhaustive.
 - A branch that ends with a new best solution gives no constraint: MaxCDCL then lowers the incumbent and restarts from the root (`cancelUntil(0)`).
@@ -32,7 +44,7 @@ Notation: ℓ is the literal that a conflict refutes, and p_c is only the dummy 
 
 - **Dummy variables.** MaxCDCL replaces each non-unit soft clause c by a new variable p_c, with p_c ⇔ c (`createHardClausesFromLits`), so that every soft clause becomes a unit. It never branches on the p_c. A flip of v is meant in the original formula: flip v and re-evaluate the p_c. The hard part of C(ℓ) uses only the original hard clauses. The design notes state the lemma in this form ("MaxCDCL's extended formula"), and `tools/analysis/c03_lemma_toys.py` checks it by brute force.
 - **Cardinality variables (6 Nov).** At the root, whenever the incumbent has improved, MaxCDCL 2026 adds the constraint that fewer soft clauses are falsified than in the incumbent, over the open soft literals, if its encoding is small (open soft literals × bound ≤ 10,000). The encoding has new variables (sequential counter in `Sinz.cc`, totalizer in `addCardinalityConstraintsMTO`), and MaxCDCL branches on them (`newAuxiVarForCardinality`). So not every decision is an original variable, and a flip can change what these variables count.
-- **Reasons.** The conflict analysis is MiniSat-style, so a constraint that propagates supplies a reason clause, generated lazily. Clauses learned through such reasons are justified by the incumbent too.
+- **Reasons.** The conflict analysis is MiniSat-style, so a constraint that propagates supplies a reason clause, generated lazily. Clauses learned through such reasons are valid for F with the constraints in the default, and justified by the incumbent in the variant.
 - **Simplification during the search.** `search()` calls `eliminate` and `eliminateEqLits`. A constraint that mentions an eliminated or substituted variable is dropped first. Dropping is always safe.
 - **Names.** MaxCDCL minimizes the cost, so in its code UB is the incumbent's cost and LB the lower bound. These notes keep the names of part 1.
 
@@ -82,16 +94,15 @@ When a ticket closes, update its status here and commit locally with the message
    - No show-stopper. Of 3.2 million conflicts, 82% are bound conflicts. Their ℓ is a literal of an auxiliary variable (a p_c or a cardinality variable) in only 3% (at most 17%, on `gen-gnp-d4`), and a decision in 97% of the rest. β has 13.9 literals on average.
    - Right after the backjump, C(ℓ) is violated in 5% of cases (the branch would be pruned at once) and tight in 6%, where it forces 4.1 literals on average. It is loose in 89%, and nearly all of those could still act later in the branch: their slack is below the number of their open terms.
    - It acts at once most often on `gen-maxcut-reg3` (7% violated, 29% tight) and `gen-gnp-d4` (15%, 19%), and least on the paper's classes (at most 2% and 1%) and Borchers 3-SAT (never). Whether the loose ones act later can be seen only with step 2.
-2. **The constraints.**
-   - At each bound conflict whose learned clause ¬β ∨ ¬ℓ has ℓ a literal of an original variable, add ¬β′ ∨ C(ℓ) (Approach), unless β′ cannot be formed.
-   - C(ℓ) is computed on the original formula. In Max 2-SAT every term is a literal of an original variable.
-   - Open (6 Nov), the next point of discussion: how the constraint is stored and when it acts. The first proposal was a linear constraint in which the condition literals carry a large weight.
-   - Propagate it with counters, generate reasons lazily for the conflict analysis, and drop constraints before `eliminate` and `eliminateEqLits`.
-   - A switch turns the constraints on. Without it, the fork behaves as MaxCDCL.
+2. **The constraints.** Decided 6 Nov (Approach): the default first, then the variant.
+   - Default, fixed orientation: compute C(ℓ_v) once per variable from the original formula, and keep it active while ℓ_v = 0. In Max 2-SAT every term is a literal of an original variable. The preferred literal comes from a heuristic, which is still open (the paper's choice is the sign of the gap g_v); it may be postponed, or swapped while unused.
+   - Variant, incumbent version: C(ℓ) stored once per literal, and a mark on the clause ¬β′ ∨ ¬ℓ at each bound conflict whose ℓ is a literal of an original variable, unless β′ cannot be formed. C(ℓ) acts while a marked clause forces ¬ℓ. The first proposal, a separate linear constraint per conflict with heavy condition literals, is dropped: every assignment to its condition literals, about 14 per constraint, would update its counters, and it would need its own deletion policy.
+   - Both: propagate with counters, generate reasons lazily for the conflict analysis (¬ℓ_v and the true terms in the default, β′ and the true terms in the variant), and drop constraints before `eliminate` and `eliminateEqLits`.
+   - A switch turns each design on. Without them, the fork behaves as MaxCDCL.
 3. **Two checks.**
    - Soundness: the exactness harness (C02) passes with the constraints on. A constraint that excludes too much shows up as a wrong optimum.
-   - Exactness: on small instances, the fork prints every constraint it creates (ℓ, β′, the terms and the bound), and a script recomputes each one independently from the instance and the learned clause, as `tools/analysis/c03_lemma_toys.py` does. This catches a constraint that is sound but not the intended one, for example one with a term missing.
-4. **The comparison (formerly C05).** Run the fork with and without the constraints on the T17 sets, comparing decisions, conflicts and time.
+   - Exactness: on small instances, the fork prints every constraint it uses (its literal, β′ in the variant, the terms and the bound), and a script recomputes each one independently from the instance (and, in the variant, from the learned clause), as `tools/analysis/c03_lemma_toys.py` does. This catches a constraint that is sound but not the intended one, for example one with a term missing.
+4. **The comparison (formerly C05).** Run the fork without constraints, with the default and with the variant on the T17 sets, comparing decisions, conflicts and time.
 - Done when both checks pass and the comparison table exists.
 
 **C05 Ablation.** Merged into C04 as its step 4 (5 Nov).
@@ -103,12 +114,12 @@ When a ticket closes, update its status here and commit locally with the message
 **C07 Weighted instances (discuss first).**
 - The same in WMaxCDCL 2026, which is a separate code base.
 
-**C08 Sums of constraints (discuss first; found 6 Nov).** At a node, the active constraints are the C(ℓ) whose condition holds, and their sum can prune where every single constraint is still satisfiable, through cancellation of complementary literals (the paper's "Infeasibility by summation"). The paper adds up all comparisons on a branch, because its analysis fixes the sum; in a solver nothing does. The problem: which active constraints to add up, and with which weights, so that the sum prunes much and its reason stays short. What we know so far:
+**C08 Sums of constraints (discuss first; found 6 Nov).** At a node, the active constraints are those in force there (C(ℓ_v) with ℓ_v = 0 in the default; C(ℓ) whose marked clause has forced ¬ℓ in the variant), and their sum can prune where every single constraint is still satisfiable, through cancellation of complementary literals (the paper's "Infeasibility by summation"). The paper adds up all comparisons on a branch, because its analysis fixes the sum; in a solver nothing does. The problem: which active constraints to add up, and with which weights, so that the sum prunes much and its reason stays short. What we know so far:
 - Any nonnegative combination of active constraints is valid.
 - There is no monotonicity: adding a constraint raises the bound by its slack, so a subset whose sum is infeasible can become feasible in a larger sum. Example: x + y ≤ 0 and ¬x + ¬y ≤ 0 sum to 2 ≤ 0, but with z₁ + z₂ ≤ 5 added the sum is z₁ + z₂ ≤ 3 after cancellation.
 - The best weights for an infeasibility test come from an LP: some weighted sum has a negative bound after cancellation exactly when the LP relaxation of the active constraints over [0, 1] is infeasible (Farkas' lemma). Likely too expensive at every node.
 - Cancellation needs complementary literals: C(ℓ₁) and C(ℓ₂) cancel on u when u ∈ N(ℓ₁) ∩ N(¬ℓ₂). So the natural candidates for a sum are constraints whose literals have common neighbors of opposite sign.
-- A small subset also gives a short reason for the conflict analysis.
+- A small subset also gives a short reason for the conflict analysis. In the default, each constraint in a sum adds only ¬ℓ_v and its true terms.
 - A sum is kept with two coefficients per variable: adding or removing a constraint costs its size, and an assignment updates its variable's contribution in O(1). A sum does not replace the single constraints: one violated constraint can disappear in a sum when the others have slack.
 - The single constraints of C04 are the baseline that any sum must beat.
 
