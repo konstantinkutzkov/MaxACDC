@@ -157,6 +157,7 @@ static void SIGINT_exit(int signum) {
   }
   if (solver->c04Count) solver->c04Print();  // MaxACDC
   if (solver->pcOn) solver->pcPrint();       // MaxACDC
+  fflush(stdout);                            // MaxACDC: _exit() does not flush
   _exit(1);
 }
 
@@ -255,7 +256,7 @@ int main(int argc, char** argv) {
     // respond to interrupts:
     signal(SIGINT, SIGINT_exit);
     signal(SIGXCPU, SIGINT_exit);
-    if (S.c04Count || S.pcOn) signal(SIGTERM, SIGINT_exit);  // MaxACDC: print the counts at the timeout
+    signal(SIGTERM, SIGINT_exit);  // MaxACDC: print the statistics and counts at the timeout
 
     // Set limit on CPU-time:
     if (cpu_lim != INT32_MAX) {

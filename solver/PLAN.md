@@ -66,6 +66,10 @@ There are two designs (decided 6 Nov). The default is the fixed orientation; the
 | C06 | General Max-SAT | open | C04 | yes |
 | C07 | Weighted instances | open | C04 | yes |
 | C08 | Sums of constraints | open | C04 | yes |
+| C09 | When to use the constraints | open | C04, C10 | yes |
+| C10 | How the constraints change MaxCDCL's search | closed | C04 | |
+
+Order of work (agreed 7 Nov): C10 first, since it decides how every later comparison is run; then the variant of C04 (its steps 2 and 3); then C08; C09 last, since it needs the long runs. C06 and C07 are not placed yet.
 
 When a ticket closes, update its status here and commit locally with the message `Cnn: <title>`.
 
@@ -128,6 +132,17 @@ When a ticket closes, update its status here and commit locally with the message
      - It also explained why the fork can see fewer hard clauses than the file: by then MaxCDCL has eliminated some variables, replacing their clauses by resolvents, and dropped subsumed clauses. Both are sound for the constraints.
      - For the variant, this step is still to do.
 4. **The comparison (formerly C05).** Run the fork without constraints, with the default and with the variant on the T17 sets, comparing decisions, conflicts and time.
+   - **Pilot at 60 s (7 Nov), not results for the paper.** A 60 s timeout shows little about the optimality proof: MaxCDCL proves lower bounds only in its doubling phase (1, 2, 4, …) and then at the optimum. The evaluation for the paper is still to be planned with the user: hard instances, runs of hours, and a way to report progress.
+     - `tools/grids/c04_compare.toml` ran the fork without and with `-acdc-fixed` on 273 instances, with 4 parallel jobs: the 128 of C01 and step 1, the MSE spin glasses and bipartite graphs, and the Biq Mac `pm1s` graphs (`results/c04_compare.csv`; tables from `tools/analysis/c04_compare.py`). Before it, the fork was changed to catch SIGTERM in every configuration, so that timed-out runs keep their conflict and decision counts (`maxacdc/FORK.md`).
+     - Same costs wherever both finished, and the solved `pm1s` runs match the Biq Mac optima. Solved: 142 with the constraints against 139 without. Only with them: one 4-regular Max-Cut instance and two spin glasses; only without: none.
+     - Gains on sparse Max-Cut. Medians, with against without, on the instances both solved: 4-regular 0.48 of the conflicts and 0.51 of the time (better on all 9); 3-regular 0.78 and 0.76; spin glasses 0.79 and 0.88 (fewer conflicts on 15 of 16); Borchers 2-SAT 0.85 and 0.78.
+     - A loss on dense G(n, p): with degree 16, 1.48 times the conflicts and 1.81 times the time, on all 10. On the paper's classes the constraints act in only 2–5 of 10 runs and change nothing; Borchers 3-SAT gets none.
+     - No gain on `pm1s`, although it is sparse (degree 7–10): 0.96 of the conflicts and 1.21 of the time. Why is open.
+     - On the bipartite graphs, which neither configuration solves, the best cost at 60 s is lower with the constraints on 70 of 100 and higher on 16; the proven bounds are the same.
+     - The constraints cost time per conflict: on the unsolved instances, 0.88 times the conflicts per second on the bipartite graphs, 0.84 on `pm1s` and 0.67 on the spin glasses.
+     - The pilot cannot show whether the gain grows with n: each family has one size.
+     - Decided after the pilot (user, 7 Nov): we are still designing MaxACDC, not evaluating it. The comparison for the paper waits until the design choices are settled. Its crucial observation, that the constraints change the path of the search, is ticket C10.
+     - The user's reading (7 Nov): there is no conflict with the theory. The constraints were expected to help more on sparse formulas, where they are shorter; the theory's point is that no algorithm in time c^n with c < 2 and polynomial space was known for the dense classes. The user still expects dense classes, possibly random ones, where the constraints help in practice.
 - Done when both checks pass and the comparison table exists.
 
 **C05 Ablation.** Merged into C04 as its step 4 (5 Nov).
@@ -145,6 +160,43 @@ When a ticket closes, update its status here and commit locally with the message
 - The best weights for an infeasibility test come from an LP: some weighted sum has a negative bound after cancellation exactly when the LP relaxation of the active constraints over [0, 1] is infeasible (Farkas' lemma). Likely too expensive at every node.
 - Cancellation needs complementary literals: C(ℓ₁) and C(ℓ₂) cancel on u when u ∈ N(ℓ₁) ∩ N(¬ℓ₂). So the natural candidates for a sum are constraints whose literals have common neighbors of opposite sign.
 - A small subset also gives a short reason for the conflict analysis. In the default, each constraint in a sum adds only ¬ℓ_v and its true terms.
+
+**C09 When to use the constraints (discuss first; 7 Nov).** The fast test of the JAIR goals: whether pruning constraints will help.
+- Per instance, constraints on or off (the user, 7 Nov): the decision a practitioner needs. Only for hard, larger instances, where a preprocessing step of, say, 30 s pays off. A classic, fast ML model, trained on runs with and without the constraints. Its features come from the formula and from the constraints, which the default design builds at the start.
+- With the constraints on, heuristics decide which ones to keep, possibly also with a simple classifier.
+- Points from the discussion (7 Nov):
+  - The baseline to beat is a threshold on the effective degree (0.92 in T18, with AccuSolver).
+  - A label per instance needs two long runs, so the long runs of the evaluation should also record the features. Cross-validation holds out whole families, since the instances of a family are alike.
+  - Labels per constraint are cheap: how often each constraint forces a literal or causes a conflict.
+  - Structural features take milliseconds. 30 s only make sense for a short probe, and early in a run the search is mostly finding solutions, not proving the optimum.
+  - Sparseness alone is not enough: in the pilot of C04, the Biq Mac `pm1s` graphs (degree 7–10) show no gain.
+- The candidate features and tests of T25 (part 1) carry over.
+- After C10: the test should predict systematic effects of the constraints, not the random variation of the search.
+
+**C10 How the constraints change MaxCDCL's search (7 Nov).**
+- The observation, from the pilot of C04 step 4: the largest losses come with 1.5–1.6 times the conflicts (`maxcut-reg3_s5`, `pm1s_80.1`, `gnp-d16_s9`), not from the cost of checking the constraints. In a tree search with a fixed branching order and no learning, a cut only removes work. MaxCDCL instead learns its order and values from the conflicts, so a cut changes the path of the rest of the run. The channels, read from its code:
+  - branching order: every conflict raises the activity of the variables in the clauses its analysis resolves, our reason clauses included (VSIDS and CHB alternate);
+  - values: phase saving reuses a variable's last value, so the literals our constraints force become saved values;
+  - learned clauses: our reason clauses stay in the clause database and propagate later; the conflicts, the learned clauses and the backjump levels differ;
+  - restarts: their timing depends on the conflicts;
+  - randomness: at each node MaxCDCL draws a random number to decide whether to run its lookahead bound, and with the constraints a draw falls on a different node;
+  - solutions: the constraints exclude some optima, so the sequence of improving solutions differs, and with it the bound constraint added after each.
+- Goal: find out how much of the effect is random variation of the search, and how much the constraints steer it, and through which channel.
+- Steps, in this order:
+  1. **Seed variance.** First check that `-rnd-seed` (and `-rnd-init`, random initial activities) change the path. Then run the fork without and with `-acdc-fixed` with about 10 seeds on the instances of the pilot with the largest gains and losses, and measure the spread of conflicts and time per instance. If the plain fork alone varies by a factor 1.5 across seeds, every later comparison needs several seeds per instance. Agreed design (7 Nov): the three largest losses (`maxcut-reg3_s5`, `pm1s_80.1`, `gnp-d16_s9`) and the three largest gains (`maxcut-reg4_s10`, `_s4`, `_s7`), 10 seeds each, both configurations, a 10-minute timeout only as a guard (all six finished within 35 s in the pilot): 120 runs, about 10 minutes with 4 parallel jobs.
+     - **Done (7 Nov).** `-rnd-seed` changes the path, and a seed reproduces its run. `tools/grids/c10_seeds.toml` gives each seed its own configuration, since the runner has no seeds for external solvers; `tools/analysis/c10_seeds.py` makes the table (`results/c10_seeds.csv`). All 120 runs found the optimum.
+     - The search alone varies a lot: over the 10 seeds, the plain fork's conflicts vary by a factor 1.5–4.2 per instance (max/min), its time by 1.6–6.6. A single run per instance cannot measure the effect of the constraints, and the pilot's single-run ratios were off in both directions.
+     - The pilot's losses in conflicts were noise. Medians over the seeds, with/without: `reg3_s5` 0.95, `pm1s_80.1` 1.09, `gnp-d16_s9` 1.12 (pilot 1.51–1.63); a run with the constraints beats a run without in 37–53% of the seed pairs, p 0.35–0.85.
+     - Their losses in time are real but come from the cost per conflict, not from extra search: on `gnp-d16_s9` and `pm1s_80.1` a conflict takes 1.30 and 1.35 times as long with the constraints (time ratio 1.46 and 1.49, p 0.001 and 0.054). On the regular Max-Cut graphs it takes 1.02–1.11 times as long. Where the time goes is open: the constraints are checked only 4–9 times per conflict, against 2,500–8,000 propagations per conflict in MaxCDCL's lookahead, so the checks cannot explain it. The reason clauses enlarge the clause database (1.9 new clauses per conflict on `gnp-d16_s9`, but only 0.3 on `pm1s_80.1`), which is at most part of the story. A profile would show it.
+     - The gains on 4-regular Max-Cut are real: 0.30–0.40 of the conflicts and 0.32–0.46 of the time, smaller than the pilot's single runs suggested (0.14–0.25), but a run with the constraints beats a run without in 99–100% of the seed pairs.
+     - With the constraints, the spread over the seeds is smaller on the Max-Cut graphs (`reg4_s7`: a factor 4.2 without, 1.9 with).
+     - Consequence: every later comparison runs several seeds per instance (10 gave clear answers here).
+- **Closed (7 Nov) after step 1**, with the user's agreement; the note is in `notes/results.md`. Step 3 is dropped, since the extra search was noise. The shadow mode of step 2 stays an optional later step. The shorter reasons, step 3's candidate, belong to the open question of where the time per conflict goes.
+  2. **Shadow mode.** A new switch (name to be agreed, `-acdc-<something>`): the plain search runs unchanged, and the constraints are only checked. At each node, record whether a constraint would have cut it, and how much of the search below it the cut would have saved (the conflicts until the search backtracks above the node). This measures the pruning on the plain search's own path, without the change of path. Step 1 of C04 did a first version at bound conflicts only.
+  3. Depending on 1 and 2: switch off one channel at a time, for example no activity bumps from our reason clauses, or reason clauses removed when the search backtracks over them, and see which channel causes the extra search.
+     - A candidate (7 Nov): shorter reasons. The fork's reason and conflict clauses contain all true terms of the constraint, although a conflict needs only true terms whose weight exceeds the bound, and forcing a term t only true terms whose weight exceeds the bound minus t's weight. Longer reasons give longer, less general learned clauses and bump more variables. Also, every forced literal gets its own clause, so a tight constraint with many open terms creates many long clauses at once.
+- Every run is discussed with the user first: instances, seeds, timeouts.
+- Done when a note in `notes/results.md` explains the losses of the pilot: random or systematic, and through which channel.
 - A sum is kept with two coefficients per variable: adding or removing a constraint costs its size, and an assignment updates its variable's contribution in O(1). A sum does not replace the single constraints: one violated constraint can disappear in a sum when the others have slack.
 - The single constraints of C04 are the baseline that any sum must beat.
 

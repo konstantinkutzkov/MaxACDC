@@ -373,3 +373,33 @@ Summary:
 - The search trees are the same on the dense instances, so they lose per node, not by searching more. On gnp d10 a similar cost per node buys 22% fewer nodes with C(v) alone, and 66% fewer with propagation and the sum check.
 - In stage 1, C(v) is added on every branch to the nonpreferred value; no constraint was skipped. On the paper's two classes and the dense Max-Cut sets it acts almost never: the medians per set are 0.00–0.01 prunes and 0.00–0.19 forced literals per constraint. On the sparse Max 2-SAT and Max-Cut sets and on Ising they are 0.13–0.62 prunes and 0.52–2.23 forced literals.
 - Two remedies follow. The UB could leave the counters alone, since it undoes its assignments before the node continues; that removes the cost on every instance. Or C(v) could be left out where it cannot act, for example by the effective degree; that removes the cost wherever it is left out.
+
+## C10: how the constraints change MaxCDCL's search (7 November)
+
+The pilot of C04 step 4 (60 s, one run per instance with the default seed) showed losses with 1.5–1.6 times the conflicts. In MaxCDCL a cut also changes the path of the rest of the run: the activities, the saved phases, the learned clauses, the restarts, the random draws and the sequence of solutions (`PLAN.md`, C10). Step 1 asks how much of the difference is the random variation of the search.
+
+The fork ran without and with `-acdc-fixed`, each with the seeds 1–10 (`-rnd-seed`), on the pilot's three largest losses and three largest gains: 120 runs, all of which found the optimum, with 4 parallel jobs (`tools/grids/c10_seeds.toml`, `results/c10_seeds.csv`, table from `tools/analysis/c10_seeds.py`). Medians over the seeds, the spread as max/min over the seeds, the ratio with/without of the medians, the share of the 100 seed pairs in which the run with the constraints is lower, the Mann–Whitney p-value, and the ratio of the pilot's single runs:
+
+| instance | measure | without: median (spread) | with: median (spread) | with / without | P(with < without) | p | pilot |
+|---|---|---:|---:|---:|---:|---:|---:|
+| pm1s_80.1 | conflicts | 6,195 (1.88×) | 6,744 (2.25×) | 1.09 | 0.45 | 0.734 | 1.63 |
+| pm1s_80.1 | time | 2.4 s (2.67×) | 3.5 s (2.59×) | 1.49 | 0.24 | 0.054 | 2.45 |
+| gnp-d16_s9 | conflicts | 8,472 (1.50×) | 9,490 (1.72×) | 1.12 | 0.37 | 0.345 | 1.51 |
+| gnp-d16_s9 | time | 2.9 s (1.59×) | 4.2 s (1.67×) | 1.46 | 0.06 | 0.001 | 2.49 |
+| maxcut-reg3_s5 | conflicts | 48,317 (3.04×) | 45,676 (1.53×) | 0.95 | 0.53 | 0.850 | 1.57 |
+| maxcut-reg3_s5 | time | 10.9 s (4.03×) | 11.7 s (1.81×) | 1.07 | 0.41 | 0.521 | 1.82 |
+| maxcut-reg4_s10 | conflicts | 41,412 (3.95×) | 16,680 (1.82×) | 0.40 | 0.99 | 0.000 | 0.14 |
+| maxcut-reg4_s10 | time | 8.6 s (5.70×) | 4.0 s (2.29×) | 0.46 | 0.92 | 0.002 | 0.10 |
+| maxcut-reg4_s4 | conflicts | 40,246 (2.02×) | 15,626 (2.10×) | 0.39 | 1.00 | 0.000 | 0.22 |
+| maxcut-reg4_s4 | time | 8.7 s (2.49×) | 3.6 s (2.65×) | 0.42 | 0.96 | 0.001 | 0.19 |
+| maxcut-reg4_s7 | conflicts | 113,773 (4.19×) | 34,469 (1.88×) | 0.30 | 1.00 | 0.000 | 0.25 |
+| maxcut-reg4_s7 | time | 33.9 s (6.55×) | 10.7 s (2.17×) | 0.32 | 1.00 | 0.000 | 0.25 |
+
+- The search alone varies a lot: over the seeds, the plain fork's conflicts vary by a factor 1.5–4.2 per instance and its time by 1.6–6.6. One run per instance cannot measure the effect of the constraints; the pilot's ratios were off in both directions. Comparisons from now on run several seeds per instance.
+- The pilot's losses in conflicts were noise: 0.95–1.12 over the seeds, p 0.35–0.85.
+- Their losses in time are real, but come from a higher time per conflict, not from more search: a conflict takes 1.30 times as long with the constraints on gnp-d16_s9 (334 against 434 µs, medians over the seeds) and 1.35 times on pm1s_80.1 (387 against 524 µs), and 1.02–1.11 times on the regular Max-Cut graphs.
+- Where this time goes is open. The constraints are checked only 4–9 times per conflict, and a check reads at most 17 terms, while MaxCDCL's lookahead makes 2,500–8,000 propagations per conflict and the main search about 50. So the checks cannot explain up to 137 µs more per conflict. Each forced literal and each conflict of a constraint adds a clause: 1.9 per conflict on gnp-d16_s9, on top of MaxCDCL's one learned clause, which enlarges the clause database that every propagation, the lookahead's included, has to scan. But on pm1s_80.1 it is only 0.3 per conflict, so this is not the whole story. A profile, as in T18, would show it.
+- The gains on 4-regular Max-Cut are real: 0.30–0.40 of the conflicts and 0.32–0.46 of the time, smaller than the pilot suggested, and the run with the constraints is lower in 99–100% of the seed pairs.
+- With the constraints, the spread over the seeds is smaller on the Max-Cut graphs (reg4_s7: 4.2 without, 1.9 with).
+
+C10 closed after step 1 (the user, 7 November). Step 3, which channel causes the extra search, was dropped, since the extra search was noise. The shadow mode of step 2, how much of a gain the cuts alone give on the plain search's path, stays as an optional later step.

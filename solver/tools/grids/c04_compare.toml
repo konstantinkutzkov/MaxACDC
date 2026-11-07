@@ -1,0 +1,64 @@
+# C04, step 4, first part: the fork without and with the constraints of
+# -acdc-fixed. The instances are the 128 unweighted generated and Borchers
+# instances of C01 and step 1, and the sparse Max-Cut sets that are still hard
+# for MaxCDCL: the MSE spin glasses and bipartite graphs, and the Biq Mac pm1s
+# graphs (273 instances). The rest of the unweighted T17 instances (MSE DIMACS
+# and random, Biq Mac g05 and pm1d) come later, in a grid of their own.
+name = "c04_compare"
+timeout = 60
+optima = "../data/sets.csv"
+
+[external.maxacdc]
+unweighted = "maxacdc/code/simp/maxacdc"
+
+[external.maxacdc-fixed]
+unweighted = "maxacdc/code/simp/maxacdc -acdc-fixed"
+
+[sets.gen-gnp-d4]
+files = ["../data/generated/gnp-d4/*.wcnf"]
+
+[sets.gen-gnp-d6]
+files = ["../data/generated/gnp-d6/*.wcnf"]
+
+[sets.gen-gnp-d10]
+files = ["../data/generated/gnp-d10/*.wcnf"]
+
+[sets.gen-gnp-d16]
+files = ["../data/generated/gnp-d16/*.wcnf"]
+
+[sets.gen-paper-unbiased]
+files = ["../data/generated/paper-unbiased/*.wcnf"]
+
+[sets.gen-paper-biased]
+files = ["../data/generated/paper-biased/*.wcnf"]
+
+[sets.gen-paper-random_support]
+files = ["../data/generated/paper-random_support/*.wcnf"]
+
+[sets.gen-maxcut-reg3]
+files = ["../data/generated/maxcut-reg3/*.mc"]
+options = "--format=maxcut"
+
+[sets.gen-maxcut-reg4]
+files = ["../data/generated/maxcut-reg4/*.mc"]
+options = "--format=maxcut"
+
+[sets.gen-maxcut-sbm]
+files = ["../data/generated/maxcut-sbm/*.mc"]
+options = "--format=maxcut"
+
+[sets.borchers-2sat]
+files = ["../data/borchers/*varprobs/2satprobs/*.cnf"]
+
+[sets.borchers-3sat]
+files = ["../data/borchers/*varprobs/3satprobs/*.cnf"]
+
+[sets.mse-maxcut-spinglass]
+files = ["../data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/*/*.wcnf"]
+
+[sets.mse-maxcut-bipartite]
+files = ["../data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/*.wcnf"]
+
+[sets.biqmac-pm1s]
+files = ["../data/biqmac/all/mac/rudy/pm1s_*"]
+options = "--format=maxcut"

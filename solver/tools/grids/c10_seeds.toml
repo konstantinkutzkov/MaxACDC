@@ -1,0 +1,86 @@
+# C10, step 1: the seed variance. The fork without and with -acdc-fixed, each
+# with the random seeds 1-10 (-rnd-seed; MaxCDCL draws random numbers, for
+# example to decide at a node whether to run its lookahead bound), on the
+# three largest losses and the three largest gains of the pilot of C04 step 4.
+# The timeout is only a guard: all six instances finished within 35 s in the
+# pilot. The runner has no seeds for external solvers, so each seed is a
+# configuration of its own.
+name = "c10_seeds"
+timeout = 600
+optima = "../data/sets.csv"
+
+[external.maxacdc-seed1]
+unweighted = "maxacdc/code/simp/maxacdc -rnd-seed=1"
+
+[external.maxacdc-seed2]
+unweighted = "maxacdc/code/simp/maxacdc -rnd-seed=2"
+
+[external.maxacdc-seed3]
+unweighted = "maxacdc/code/simp/maxacdc -rnd-seed=3"
+
+[external.maxacdc-seed4]
+unweighted = "maxacdc/code/simp/maxacdc -rnd-seed=4"
+
+[external.maxacdc-seed5]
+unweighted = "maxacdc/code/simp/maxacdc -rnd-seed=5"
+
+[external.maxacdc-seed6]
+unweighted = "maxacdc/code/simp/maxacdc -rnd-seed=6"
+
+[external.maxacdc-seed7]
+unweighted = "maxacdc/code/simp/maxacdc -rnd-seed=7"
+
+[external.maxacdc-seed8]
+unweighted = "maxacdc/code/simp/maxacdc -rnd-seed=8"
+
+[external.maxacdc-seed9]
+unweighted = "maxacdc/code/simp/maxacdc -rnd-seed=9"
+
+[external.maxacdc-seed10]
+unweighted = "maxacdc/code/simp/maxacdc -rnd-seed=10"
+
+[external.maxacdc-fixed-seed1]
+unweighted = "maxacdc/code/simp/maxacdc -acdc-fixed -rnd-seed=1"
+
+[external.maxacdc-fixed-seed2]
+unweighted = "maxacdc/code/simp/maxacdc -acdc-fixed -rnd-seed=2"
+
+[external.maxacdc-fixed-seed3]
+unweighted = "maxacdc/code/simp/maxacdc -acdc-fixed -rnd-seed=3"
+
+[external.maxacdc-fixed-seed4]
+unweighted = "maxacdc/code/simp/maxacdc -acdc-fixed -rnd-seed=4"
+
+[external.maxacdc-fixed-seed5]
+unweighted = "maxacdc/code/simp/maxacdc -acdc-fixed -rnd-seed=5"
+
+[external.maxacdc-fixed-seed6]
+unweighted = "maxacdc/code/simp/maxacdc -acdc-fixed -rnd-seed=6"
+
+[external.maxacdc-fixed-seed7]
+unweighted = "maxacdc/code/simp/maxacdc -acdc-fixed -rnd-seed=7"
+
+[external.maxacdc-fixed-seed8]
+unweighted = "maxacdc/code/simp/maxacdc -acdc-fixed -rnd-seed=8"
+
+[external.maxacdc-fixed-seed9]
+unweighted = "maxacdc/code/simp/maxacdc -acdc-fixed -rnd-seed=9"
+
+[external.maxacdc-fixed-seed10]
+unweighted = "maxacdc/code/simp/maxacdc -acdc-fixed -rnd-seed=10"
+
+[sets.gen-maxcut-reg3]
+files = ["../data/generated/maxcut-reg3/maxcut-reg3_s5.mc"]
+options = "--format=maxcut"
+
+[sets.gen-maxcut-reg4]
+files = ["../data/generated/maxcut-reg4/maxcut-reg4_s4.mc", "../data/generated/maxcut-reg4/maxcut-reg4_s7.mc",
+         "../data/generated/maxcut-reg4/maxcut-reg4_s10.mc"]
+options = "--format=maxcut"
+
+[sets.gen-gnp-d16]
+files = ["../data/generated/gnp-d16/gnp-d16_s9.wcnf"]
+
+[sets.biqmac-pm1s]
+files = ["../data/biqmac/all/mac/rudy/pm1s_80.1"]
+options = "--format=maxcut"
