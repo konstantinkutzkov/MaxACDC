@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""C04, step 1: the counts of the fork's -c04-count switch, per set.
+"""C04, step 1: the counts of the fork's -acdc-count switch, per set.
 
   python3 tools/analysis/c04_count.py [RAW_DIR]
 
-Reads the last "c c04 {...}" line of every raw output in RAW_DIR (default
-results/raw/c04_count/), sums the counters per set and prints:
+Reads the last "c acdc-count {...}" line of every raw output in RAW_DIR
+(default results/raw/c04_count/), or "c c04 {...}" from runs before 7 Nov,
+when the switch was -c04-count; sums the counters per set and prints:
 - the bound conflicts among all conflicts;
 - among them, those whose refuted literal ℓ is a literal of an auxiliary
   variable (a p_c or a cardinality variable), which give no constraint;
@@ -21,6 +22,7 @@ import sys
 from pathlib import Path
 
 SOLVER = Path(__file__).resolve().parents[2]
+PREFIXES = ("c acdc-count ", "c c04 ")  # the count line, and its name before 7 Nov
 KEYS = ("conflicts", "bound_conflicts", "aux", "original", "decision", "beta_sum", "violated", "tight",
         "forced", "loose", "slack_sum", "could_later")
 
@@ -47,11 +49,12 @@ def main() -> None:
     for set_dir in sorted(p for p in raw.iterdir() if p.is_dir()):
         sums, runs = dict.fromkeys(KEYS, 0), 0
         for name in sorted(os.listdir(set_dir)):  # the names start with "..", so no glob
-            lines = [l for l in (set_dir / name).read_text(errors="replace").splitlines() if l.startswith("c c04 ")]
+            lines = [l for l in (set_dir / name).read_text(errors="replace").splitlines()
+                     if l.startswith(PREFIXES)]
             if not lines:
                 missing += 1
                 continue
-            counts = json.loads(lines[-1][len("c c04 "):])
+            counts = json.loads(lines[-1].split(" ", 2)[2])
             runs += 1
             for k in KEYS:
                 sums[k] += counts[k]
@@ -59,7 +62,7 @@ def main() -> None:
         total_runs += runs
         print(row(set_dir.name, runs, sums))
     print(row("all", total_runs, total))
-    print(f"\nruns without a c04 line: {missing}")
+    print(f"\nruns without a count line: {missing}")
 
 
 if __name__ == "__main__":

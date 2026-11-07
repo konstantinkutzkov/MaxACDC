@@ -1,11 +1,12 @@
-# C04, step 1: the fork with -c04-count on the unweighted generated and
-# Borchers sets. It counts, at each bound conflict, the refuted literal and
-# the constraint C(p) it would give (tools/analysis/c04_count.py).
+# C04, step 1: the fork with -acdc-count (-c04-count until 7 Nov, as in
+# results/c04_count.csv) on the unweighted generated and Borchers sets. It
+# counts, at each bound conflict, the refuted literal and the constraint C(ℓ)
+# it would give (tools/analysis/c04_count.py).
 name = "c04_count"
 timeout = 60
 
 [external.maxacdc-count]
-unweighted = "maxacdc/code/simp/maxacdc -c04-count"
+unweighted = "maxacdc/code/simp/maxacdc -acdc-count"
 
 [sets.gen-gnp-d4]
 files = ["../data/generated/gnp-d4/*.wcnf"]

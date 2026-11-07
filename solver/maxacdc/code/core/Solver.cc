@@ -9417,7 +9417,7 @@ void Solver::c04Observe(Lit p, bool decision, int betaSize) {
 }
 
 void Solver::c04Print() {
-  printf("c c04 {\"conflicts\": %" PRIu64 ", \"bound_conflicts\": %" PRIu64 ", \"aux\": %" PRIu64
+  printf("c acdc-count {\"conflicts\": %" PRIu64 ", \"bound_conflicts\": %" PRIu64 ", \"aux\": %" PRIu64
          ", \"original\": %" PRIu64 ", \"decision\": %" PRIu64 ", \"beta_sum\": %" PRIu64
          ", \"violated\": %" PRIu64 ", \"tight\": %" PRIu64 ", \"forced\": %" PRIu64
          ", \"loose\": %" PRIu64 ", \"slack_sum\": %" PRIu64 ", \"could_later\": %" PRIu64
@@ -9613,7 +9613,7 @@ CRef Solver::pcPropagateLit(Lit p) {
 }
 
 void Solver::pcPrint() {
-  printf("c c04fixed {\"constraints\": %" PRIu64 ", \"skip_hard_or_long\": %" PRIu64
+  printf("c acdc-fixed {\"constraints\": %" PRIu64 ", \"skip_hard_or_long\": %" PRIu64
          ", \"skip_fixed\": %" PRIu64 ", \"skip_negative_bound\": %" PRIu64
          ", \"skip_never_acts\": %" PRIu64 ", \"checks\": %" PRIu64 ", \"forced\": %" PRIu64
          ", \"conflicts\": %" PRIu64 ", \"search_conflicts\": %" PRIu64 "}\n",

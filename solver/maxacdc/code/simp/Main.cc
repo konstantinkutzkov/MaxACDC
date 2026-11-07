@@ -207,12 +207,12 @@ int main(int argc, char** argv) {
                              INT64_MAX, Int64Range(0, INT64_MAX));
     Int64Option user_init_lb("MAIN", "init-lb", "The initial lower bound.\n", 0,
                              Int64Range(0, INT64_MAX));
-    BoolOption c04_count("MAXACDC", "c04-count",
+    BoolOption c04_count("MAXACDC", "acdc-count",
                          "Count the refuted literals of bound conflicts and the "
                          "constraints C(p) they would give (C04, step 1); the "
                          "search is unchanged.",
                          false);
-    BoolOption c04_fixed("MAXACDC", "c04-fixed",
+    BoolOption c04_fixed("MAXACDC", "acdc-fixed",
                          "Add the pruning constraints of the fixed orientation: "
                          "one per variable, oriented by the sign of the gap "
                          "(C04, step 2, first version).",

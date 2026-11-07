@@ -645,7 +645,7 @@ class Solver {
 
   // MaxACDC, C04 step 1 (solver/PLAN.md, part 2): at each bound conflict,
   // the refuted literal p and the constraint C(p) it would give, evaluated
-  // right after the backjump. Counting only: with -c04-count, the search is
+  // right after the backjump. Counting only: with -acdc-count, the search is
   // unchanged. C(p) is computed from the original clauses, as in "MaxCDCL's
   // extended formula" of the design notes.
   bool c04Count = false;
@@ -659,7 +659,7 @@ class Solver {
   void c04Print();
 
   // MaxACDC, C04 step 2, first version (solver/PLAN.md, part 2): the fixed
-  // orientation. With -c04-fixed, each eligible variable v gets one preferred
+  // orientation. With -acdc-fixed, each eligible variable v gets one preferred
   // literal l_v and the constraint C(l_v), a weighted sum of term literals at
   // most a bound, which acts whenever l_v is false. Only the main search's
   // propagation (lPropagate) checks the constraints, and a check recounts the
