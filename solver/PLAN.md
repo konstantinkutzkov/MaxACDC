@@ -68,8 +68,10 @@ There are two designs (decided 6 Nov). The default is the fixed orientation; the
 | C08 | Sums of constraints | open | C04 | yes |
 | C09 | When to use the constraints | open | C04, C10 | yes |
 | C10 | How the constraints change MaxCDCL's search | closed | C04 | |
+| C11 | Where the time per conflict goes | closed | C10 | |
+| C12 | Reasons only for the conflict analysis | open | C11 | |
 
-Order of work (agreed 7 Nov): C10 first, since it decides how every later comparison is run; then the variant of C04 (its steps 2 and 3); then C08; C09 last, since it needs the long runs. C06 and C07 are not placed yet.
+Order of work (agreed 7 Nov): C10 first, since it decides how every later comparison is run (closed 7 Nov); then C11, since every measurement of time depends on it (agreed the same day); then C12, the fix that C11 found (8 Nov); then the variant of C04 (its steps 2 and 3); then C08; C09 last, since it needs the long runs. C06 and C07 are not placed yet.
 
 When a ticket closes, update its status here and commit locally with the message `Cnn: <title>`.
 
@@ -160,6 +162,8 @@ When a ticket closes, update its status here and commit locally with the message
 - The best weights for an infeasibility test come from an LP: some weighted sum has a negative bound after cancellation exactly when the LP relaxation of the active constraints over [0, 1] is infeasible (Farkas' lemma). Likely too expensive at every node.
 - Cancellation needs complementary literals: C(ℓ₁) and C(ℓ₂) cancel on u when u ∈ N(ℓ₁) ∩ N(¬ℓ₂). So the natural candidates for a sum are constraints whose literals have common neighbors of opposite sign.
 - A small subset also gives a short reason for the conflict analysis. In the default, each constraint in a sum adds only ¬ℓ_v and its true terms.
+- A sum is kept with two coefficients per variable: adding or removing a constraint costs its size, and an assignment updates its variable's contribution in O(1). A sum does not replace the single constraints: one violated constraint can disappear in a sum when the others have slack.
+- The single constraints of C04 are the baseline that any sum must beat.
 
 **C09 When to use the constraints (discuss first; 7 Nov).** The fast test of the JAIR goals: whether pruning constraints will help.
 - Per instance, constraints on or off (the user, 7 Nov): the decision a practitioner needs. Only for hard, larger instances, where a preprocessing step of, say, 30 s pays off. A classic, fast ML model, trained on runs with and without the constraints. Its features come from the formula and from the constraints, which the default design builds at the start.
@@ -191,14 +195,58 @@ When a ticket closes, update its status here and commit locally with the message
      - The gains on 4-regular Max-Cut are real: 0.30–0.40 of the conflicts and 0.32–0.46 of the time, smaller than the pilot's single runs suggested (0.14–0.25), but a run with the constraints beats a run without in 99–100% of the seed pairs.
      - With the constraints, the spread over the seeds is smaller on the Max-Cut graphs (`reg4_s7`: a factor 4.2 without, 1.9 with).
      - Consequence: every later comparison runs several seeds per instance (10 gave clear answers here).
-- **Closed (7 Nov) after step 1**, with the user's agreement; the note is in `notes/results.md`. Step 3 is dropped, since the extra search was noise. The shadow mode of step 2 stays an optional later step. The shorter reasons, step 3's candidate, belong to the open question of where the time per conflict goes.
   2. **Shadow mode.** A new switch (name to be agreed, `-acdc-<something>`): the plain search runs unchanged, and the constraints are only checked. At each node, record whether a constraint would have cut it, and how much of the search below it the cut would have saved (the conflicts until the search backtracks above the node). This measures the pruning on the plain search's own path, without the change of path. Step 1 of C04 did a first version at bound conflicts only.
   3. Depending on 1 and 2: switch off one channel at a time, for example no activity bumps from our reason clauses, or reason clauses removed when the search backtracks over them, and see which channel causes the extra search.
      - A candidate (7 Nov): shorter reasons. The fork's reason and conflict clauses contain all true terms of the constraint, although a conflict needs only true terms whose weight exceeds the bound, and forcing a term t only true terms whose weight exceeds the bound minus t's weight. Longer reasons give longer, less general learned clauses and bump more variables. Also, every forced literal gets its own clause, so a tight constraint with many open terms creates many long clauses at once.
 - Every run is discussed with the user first: instances, seeds, timeouts.
 - Done when a note in `notes/results.md` explains the losses of the pilot: random or systematic, and through which channel.
-- A sum is kept with two coefficients per variable: adding or removing a constraint costs its size, and an assignment updates its variable's contribution in O(1). A sum does not replace the single constraints: one violated constraint can disappear in a sum when the others have slack.
-- The single constraints of C04 are the baseline that any sum must beat.
+- **Closed (7 Nov) after step 1**, with the user's agreement; the note is in `notes/results.md`. Step 3 is dropped, since the extra search was noise. The shadow mode of step 2 stays an optional later step. The shorter reasons, step 3's candidate, belong to the open question of where the time per conflict goes (C11).
+
+**C11 Where the time per conflict goes (7 Nov).**
+- The observation, from C10: with the constraints, a conflict takes 1.30 times as long on `gnp-d16_s9` (334 against 434 µs, medians over 10 seeds) and 1.35 times on `pm1s_80.1` (387 against 524 µs), but only 1.02–1.11 times on the regular Max-Cut graphs. The time per conflict is the run's time divided by its conflicts: everything between two conflicts, that is the decisions, the main propagation (about 50 propagations per conflict), MaxCDCL's lookahead bound (2,500–8,000 per conflict), the conflict analysis, the clause management and our constraints.
+- The constraint checks cannot explain it: 4–9 per conflict, each reading at most 17 terms. Candidates:
+  - the reason clauses, one per forced literal and per conflict of a constraint (1.9 per conflict on `gnp-d16_s9`, on top of MaxCDCL's one learned clause, but only 0.3 on `pm1s_80.1`): they enlarge the clause database that every propagation scans, the lookahead's included;
+  - the changed path: how often and how long MaxCDCL runs its lookahead.
+- Steps, in this order:
+  1. **Profile.** macOS `sample` (as in T18) on the fork without and with `-acdc-fixed`, on `gnp-d16_s9`, `pm1s_80.1` and, as a control, `maxcut-reg4_s4`, one run at a time. From the samples, the time per conflict of each part of the search: the main propagation, the lookahead, the conflict analysis, the clause database management, and the constraints' own functions. The design of the runs is discussed with the user first.
+  2. **Analysis.** Which part grows with the constraints, and why.
+  3. **An easy fix, if one follows from step 2** (the user, 7 Nov). Candidates so far: shorter reasons, with only the true terms needed (C10); reason clauses removed once the search backtracks over the literal they forced, instead of staying in the clause database.
+- **Steps 1 and 2 done (8 Nov).** `tools/analysis/c11_profile.py` (`run`, `parts`, `lines`) ran the 18 profiles one at a time; the raw reports are in `results/raw/c11_profile/`. CPU time per conflict, medians over the seeds 1–3, without and with the constraints, by part of the search:
+
+  | part | `gnp-d16_s9` | `pm1s_80.1` | `maxcut-reg4_s4` |
+  |---|---:|---:|---:|
+  | total | 343 → 468 µs | 408 → 503 µs | 233 → 244 µs |
+  | MaxCDCL's lookahead | 334 → 440 | 400 → 493 | 220 → 233 |
+  | our constraints' own code | 0 → 1 | 0 → 1 | 0 → 0 |
+  | clause database | 0 → 6 | 0 → 1 | 1 → 1 |
+  | everything else | 9 → 21 | 8 → 9 | 12 → 10 |
+
+  - The lookahead takes 94–98% of the time per conflict without the constraints, and nearly all of the extra time with them. Our constraints' own code costs about 1 µs per conflict.
+  - Two mechanisms. On `gnp-d16_s9` the lookahead makes 11% fewer propagations per conflict (5,415 → 4,818), but each costs about 1.5 times as long. The lines that grow are those where the lookahead's propagation visits a clause in a watch list and looks for a new literal to watch (`propagateForLK`, `Solver.cc` 5772–5825). The suspects are our reason clauses: 1.94 per conflict, each with all true terms. On `pm1s_80.1`, with only 0.31 of our clauses per conflict, the lookahead does more work per conflict instead: 19% more propagations (6,968 → 8,265), and 55 µs more per conflict in `pickAuxiVar`, where it takes the next soft-clause variable to test from a heap and discards those already assigned or locked. Why the constraints make it discard more is open.
+  - So "per conflict" is not a fixed unit: the constraints also change which conflicts happen, and on `pm1s_80.1` the remaining ones need more lookahead work.
+- Why more clauses slow the lookahead's propagation (8 Nov, from MaxCDCL's own counter `lk_ticks`, which adds up the watch-list entries visited and the clause literals scanned in the lookahead's propagation; medians over the 10 seeds of C10):
+  - On `gnp-d16_s9` a lookahead propagation does 4 times as much of this work with the constraints (3.0 → 12.1 ticks), on `pm1s_80.1` 1.4 times. The time per tick falls (19.6 → 7.7 ns on `gnp-d16_s9`; 27.4 → 21.8 on `pm1s_80.1`), so the extra steps are cheap ones. Cache misses would make each step dearer, so there is no sign of a cache problem; hardware counters (instructions per cycle, as in T18) would confirm it.
+  - By the profiled lines, about 60% of the lookahead's extra time on `gnp-d16_s9` is in scanning a clause for a new literal to watch (`Solver.cc` 5797–5825), which grows with the clauses' length, and about 40% in visiting the watchers and loading their clauses (5772–5791), which grows with their number. Shorter reasons (b) attack the first part; fewer clauses (c) both.
+- Step 3, the candidates (8 Nov):
+  - (a) No activity bump for our clauses. Read from the code: the cleanup of the local tier (`reduceDB`, about every 15,000 conflicts, deletes half) ranks clauses by the activities of their variables and by their LBD, not by the clause's own activity; the clause activity only picks the clauses to simplify (`simplifyLearnt_local`, vivification of the most active eighth). Our clauses, bumped at creation (`pcAddClause`), are picked for simplification: on `gnp-d16_s9` it takes 7.0 µs per conflict with the constraints against 0.04 without. So (a) is a one-line fix worth about 7 of the 125 µs, and it does not make the cleanup delete our clauses sooner. Agreed by the user as safe (8 Nov).
+  - (b) Shorter reasons, agreed with the user (8 Nov), then found to help little here. A reason for forcing a term t may drop a true term u only if w(t) − w(u) > slack, and a forced literal always has slack < w(t), so with equal weights every true term is needed. Only conflict clauses, where the true terms exceed the bound, can be shortened, and they are 6% of our clauses on `gnp-d16_s9` (0.115 of 1.94 per conflict). The weights are equal on G(n, p) (1) and on Max-Cut (2, two clauses per edge).
+  - (c) Temporary reasons, not watched and freed on backtracking: the main candidate after the correction of (b). The database grows by up to 1.9 of our clauses per conflict between two cleanups, and the lookahead's propagation scans them. A trade-off: the lookahead does not check our constraints (it has its own propagation, `propagateForLK`), so the kept reason clauses are currently the only way their implications reach it; with (c) the lookahead loses them.
+  - The user's objection (8 Nov): we infer clauses from our more complex constraints and then fix their cost by mimicking CNF propagation; we must first understand how propagation in our constraints should work. Step 3 beyond (a) waits for that design question: where the constraints propagate (the main search, the lookahead), when their implications are written as clauses for the conflict analysis, and what the solver learns from them. Settled for the reasons the same day: they are needed only by the conflict analysis, so (c) and (a) became ticket C12. Whether the constraints act inside the lookahead is open (question (B)).
+- Done when the cause is known and recorded in `notes/results.md`, and the easy fix, if there is one, is in the fork, passes the exactness harness on both draws, and is measured over several seeds. The fix became its own ticket, C12 (8 Nov).
+- **Closed (8 Nov)**, with the user's agreement; the note is in `notes/results.md`. The second mechanism, the lookahead's extra work on `pm1s_80.1`, stays open.
+
+**C12 Reasons only for the conflict analysis (8 Nov).**
+- The problem, from C11. For every literal our constraints force, and every conflict they find, the fork writes a clause at that moment and stores it in MaxCDCL's clause database like a learned clause. MaxCDCL then propagates it again as an ordinary clause: redundantly in the main search, where our own check derives the same literal, and in the lookahead, whose propagation visits and scans these clauses. On `gnp-d16_s9`, 1.94 of our clauses per conflict make a lookahead propagation 1.5 times as slow. The clauses are also picked for simplification (7 µs per conflict, (a) of C11).
+- What a reason is for (discussed with the user, 8 Nov). MaxCDCL's conflict analysis replaces each forced literal of the current level by its causes until one literal of that level is left. For a literal our constraint forced, it needs only the list of causes: ℓ_v = 0 and the terms that were true when the literal was forced. Nothing is verified, and the list is read only if an analysis reaches that literal.
+- The fix. The list is written when forcing, as now, but only for the analysis: a clause object that is never attached to the watch lists, so it never propagates, and is not in MaxCDCL's lists of learned clauses, so it is never simplified (which also does (a)). It is freed when the search no longer needs it. MaxCDCL's code that reads reasons stays unchanged. Writing the list only when an analysis asks for it would need changes at the 31 places that read reasons, and writing it is cheap: all our code, clause creation included, costs about 1 µs per conflict.
+- To settle before coding:
+  1. When to free a list. A reason can be freed once it is no longer the reason of an assigned literal (MiniSat's `locked`). MaxCDCL's chronological backtracking keeps some literals of the undone levels on the trail, with their reasons, so the check is per clause, not per level. A conflict clause of a constraint can become a reason too: when it has a single literal at the conflict level, MaxCDCL backtracks and forces that literal with the conflict clause as its reason (`FindConflictLevel`).
+  2. Whether any MaxCDCL code keeps a reason or a conflict clause after the analysis, for example for its cores or its lookahead.
+  3. Garbage collection (`relocAll`) moves clauses, and the fork's list of its temporary clauses must follow.
+- The new reasons replace the old ones under `-acdc-fixed`; the old behaviour stays available from commit 93d76df for the comparison.
+- The measurement, to be discussed with the user first: the three instances of C11 with 10 seeds each, for the plain fork, the old and the new reasons; conflicts, time and time per conflict, and a profile of the parts.
+- Not part of this ticket: whether the constraints should act inside the lookahead (question (B), to be discussed next). With the fix, the lookahead loses the accidental effect of the stored clauses, which the measurement may show.
+- Done when the fix passes the exactness harness on both draws, the measurement is in `notes/results.md`, and the lookahead's extra time on `gnp-d16_s9` is gone or explained.
 
 ## Part 1: AccuSolver, the DPLL prototype (2–5 Nov)
 

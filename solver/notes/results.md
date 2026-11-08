@@ -403,3 +403,26 @@ The fork ran without and with `-acdc-fixed`, each with the seeds 1–10 (`-rnd-s
 - With the constraints, the spread over the seeds is smaller on the Max-Cut graphs (reg4_s7: 4.2 without, 1.9 with).
 
 C10 closed after step 1 (the user, 7 November). Step 3, which channel causes the extra search, was dropped, since the extra search was noise. The shadow mode of step 2, how much of a gain the cuts alone give on the plain search's path, stays as an optional later step.
+
+## C11: where the time per conflict goes (8 November)
+
+C10 found that with the constraints a conflict takes 1.30 times as long on gnp-d16_s9 and 1.35 times on pm1s_80.1 (medians over 10 seeds), and 1.02–1.11 times on the regular Max-Cut graphs. The time per conflict is the run's time divided by its conflicts, so it covers everything between two conflicts.
+
+The profiles: macOS `sample` every millisecond, attached 0.5 s after the start, one run at a time; the fork without and with `-acdc-fixed`, seeds 1–3, on gnp-d16_s9, pm1s_80.1 and, as a control, maxcut-reg4_s4 (`tools/analysis/c11_profile.py`; the raw reports are in `results/raw/c11_profile/`, which git ignores). CPU time per conflict by part of the search, medians over the seeds, without → with:
+
+| part | gnp-d16_s9 | pm1s_80.1 | maxcut-reg4_s4 |
+|---|---:|---:|---:|
+| total | 343 → 468 µs | 408 → 503 µs | 233 → 244 µs |
+| MaxCDCL's lookahead | 334 → 440 | 400 → 493 | 220 → 233 |
+| our constraints' own code | 0 → 1 | 0 → 1 | 0 → 0 |
+| clause database | 0 → 6 | 0 → 1 | 1 → 1 |
+| everything else | 9 → 21 | 8 → 9 | 12 → 10 |
+
+- The lookahead, MaxCDCL's bound computation, takes 94–98% of the time per conflict without the constraints, and nearly all of the extra time with them. The constraints' own checks cost about 1 µs per conflict.
+- On gnp-d16_s9 the lookahead makes 11% fewer propagations per conflict (5,415 → 4,818), but each takes about 1.5 times as long. MaxCDCL's counter of the lookahead's propagation work (`lk_ticks`: the watch-list entries visited and the clause literals scanned) shows 4 times as much work per propagation (3.0 → 12.1, medians over the 10 seeds of C10), at a lower time per unit (19.6 → 7.7 ns): the extra steps are cheap ones, and there is no sign of a cache problem. By the profiled source lines, about 60% of the extra time is spent scanning clauses for a new literal to watch and 40% visiting the watchers and loading their clauses.
+- The cause: for every literal it forces and every conflict it finds, the fork writes a reason or conflict clause and stores it in MaxCDCL's clause database like a learned clause, 1.94 per conflict on gnp-d16_s9 against MaxCDCL's one learned clause. The lookahead's propagation then visits and scans these clauses. MaxCDCL also picks them for simplification (vivification of the most active learned clauses, chosen by the clause activity that the fork raises at creation): 7.0 µs per conflict on gnp-d16_s9 against 0.04 without.
+- On pm1s_80.1, with only 0.31 of our clauses per conflict, the lookahead does more work per conflict instead: 19% more propagations, and 55 µs more per conflict in `pickAuxiVar`, where it takes the next soft-clause variable to test from a heap and discards those already assigned or locked. Why the constraints make it discard more is open. So a conflict is not a fixed unit of work: the constraints also change which conflicts happen.
+- Shorter reasons would help little here: with equal term weights, the reason for a forced literal needs every true term, and only conflict clauses can be shortened (6% of our clauses on gnp-d16_s9).
+- The fix is ticket C12: the reasons are written only for the conflict analysis and never stored as clauses that MaxCDCL propagates.
+
+C11 closed (8 November).

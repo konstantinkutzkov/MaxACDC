@@ -36,6 +36,7 @@ The Python tooling for the solver. It needs Python 3.11 or newer (for `tomllib`)
 - For C03, `c03_lemma_toys.py` checks Lemma 2.4′ in MaxCDCL's extended formula by brute force on toy instances (design notes, Section 1).
 - For C04, `c04_count.py` sums the counts of the fork's `-acdc-count` switch per set (step 1 of C04). `c04_recompute.py` (step 3) recomputes the constraints of `-acdc-fixed` from the instance and compares them with the fork's `-acdc-dump`. On instances with hard clauses and at most 20 variables, it also tests exactly that no variable with a constraint can break a hard clause by a flip. `c04_compare.py` (step 4) compares the fork without and with `-acdc-fixed` from the runner's CSV files and raw outputs (grid `grids/c04_compare.toml`).
 - For C10, `c10_seeds.py` (step 1) measures how much the fork's conflicts and time vary with the random seed (`-rnd-seed`), without and with `-acdc-fixed`, and whether the difference between the two is larger than that spread (grid `grids/c10_seeds.toml`).
+- For C11, `c11_profile.py` profiles the fork with macOS `sample` (`run`), splits the time per conflict into the parts of the search (`parts`), and lists the lookahead's source lines whose time grows with the constraints (`lines`).
 
 Examples, run in `solver/`:
 
