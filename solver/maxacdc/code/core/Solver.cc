@@ -2816,6 +2816,7 @@ void Solver::cancelUntil(int blevel) {
       Var x = var(add_tmp[i]);
       uncheckedEnqueue(add_tmp[i], level(x), reason(x));
     }
+    if (pcOn) pcFreeReasons(blevel);  // MaxACDC (C12): the reasons of the undone literals
   }
 }
 
@@ -2862,6 +2863,9 @@ Lit Solver::pickBranchLit() {
 }
 
 void Solver::reduceClause(CRef cr, int pathC) {
+  // MaxACDC (C12): a temporary clause of the constraints is neither attached
+  // nor kept, so it is not strengthened.
+  if (pcOn && pcTemp(ca[cr])) return;
   nbFlyReduced++;
   Clause& c = ca[cr];
   assert(value(c[0]) == l_True);
@@ -5326,11 +5330,13 @@ lbool Solver::search(int& nof_conflicts) {
                                               : binConflCRef));
           } else
             uncheckedEnqueue(ca[confl][0], level(var(ca[confl][1])), confl);
+          if (pcOn) pcFlushConflicts();  // MaxACDC (C12): the conflict clause may now be a reason
           continue;
         }
         analyze(confl, learnt_clause, backtrack_level, lbd);
       }
       cancelUntil(backtrack_level);
+      if (pcOn) pcFlushConflicts();  // MaxACDC (C12): the conflict has been analyzed
       // if (conflicts==5619)
       //   printf("c break\n");
       if (backtrack_level == 0 && learnt_clause.size() == 0) {
@@ -6836,6 +6842,7 @@ void Solver::removeLearntClauses() {
 }
 
 void Solver::cancelUntilBeginning(int begnning) {
+  if (pcOn) pcDropAll();  // MaxACDC (C12): the reset clears every reason and rebuilds the clauses
   for (int c = trail.size() - 1; c >= begnning; c--) {
     Var x = var(trail[c]);
     if (!VSIDS) {
@@ -9179,6 +9186,7 @@ lbool Solver::presolveByScip(vec<lbool>& scipOptmodel, int64_t& scipcostUB,
 }
 
 void Solver::relocAll(ClauseAllocator& to) {
+  if (pcOn) pcFlushConflicts();  // MaxACDC (C12): before any clause is moved
   nbGrbgCllct++;
   // All watchers:
   //
@@ -9570,15 +9578,101 @@ bool Solver::pcGone(Var v) {
   return isEliminated(v) || rpr[toInt(mkLit(v))] != lit_Undef;
 }
 
-CRef Solver::pcAddClause(vec<Lit>& ps) {
-  // A reason or conflict clause of a constraint, kept like a learned clause of
-  // MaxCDCL's local tier, so that its clause database management removes it.
-  CRef cr = ca.alloc(ps, true);
-  ca[cr].set_lbd(computeLBD(ps));
-  learnts_local.push(cr);
-  claBumpActivity(ca[cr]);
-  attachClause(cr);
+CRef Solver::pcNewClause(vec<Lit>& ps) {
+  // C12: a reason or conflict clause of a constraint, only for the conflict
+  // analysis. Non-learned, so MaxCDCL never moves it into a clause list or
+  // bumps it; never attached, so it never propagates; in no clause list.
+  // pcFreeReasons, pcFlushConflicts and pcDropAll free it. Tagged (pcTemp) so
+  // that the conflict analysis does not strengthen it in place (reduceClause).
+  if (pcKeep) {
+    // -acdc-keep-reasons: as before C12, a learned clause of the local tier.
+    CRef cr = ca.alloc(ps, true);
+    ca[cr].set_lbd(computeLBD(ps));
+    learnts_local.push(cr);
+    claBumpActivity(ca[cr]);
+    attachClause(cr);
+    return cr;
+  }
+  CRef cr = ca.alloc(ps, false);
+  ca[cr].setLastPoint(0);
   return cr;
+}
+
+void Solver::pcFileReason(Var v) {
+  // v is set, with a reason clause of the fork: file it under v's level.
+  int lev = level(v);
+  if ((int)pcReasonVars.size() <= lev) pcReasonVars.resize(lev + 1);
+  pcReasonVars[lev].push_back(v);
+}
+
+void Solver::pcFreeClause(CRef cr) {
+  assert(!ca[cr].learnt());
+  ca[cr].mark(1);
+  ca.free(cr);
+  pcFreed++;
+}
+
+void Solver::pcFreeReasons(int blevel) {
+  // C12, after cancelUntil(blevel): the variables filed above blevel are no
+  // longer set (cancelUntil puts back only literals of level at most blevel),
+  // so their reasons go. The reason is read from MaxCDCL's record next to the
+  // variable, which a garbage collection keeps up to date, and empties at
+  // level 0.
+  for (int L = (int)pcReasonVars.size() - 1; L > blevel; L--) {
+    std::vector<Var>& vs = pcReasonVars[L];
+    for (size_t i = 0; i < vs.size(); i++) {
+      Var v = vs[i];
+      if (value(v) != l_Undef) {  // not expected: keep it under its level
+        assert(false);
+        if (level(v) <= blevel) pcReasonVars[level(v)].push_back(v);
+        continue;
+      }
+      CRef cr = vardata[v].reason;
+      if (cr != CRef_Undef) {
+        pcFreeClause(cr);
+        vardata[v].reason = CRef_Undef;
+      }
+    }
+    vs.clear();
+  }
+}
+
+void Solver::pcFlushConflicts() {
+  // C12: the conflict clauses of the constraints whose conflict has been
+  // handled. MaxCDCL may have turned one into a reason (FindConflictLevel: a
+  // single literal at the highest level is forced at a lower level with the
+  // clause as its reason); that one is filed like a reason, the others are
+  // freed. Called by search() after each handled conflict and before every
+  // garbage collection (relocAll), so no conflict clause of the fork is ever
+  // moved while it is only referenced here.
+  for (int i = 0; i < pcPendingConfl.size(); i++) {
+    CRef cr = pcPendingConfl[i];
+    Clause& c = ca[cr];
+    if (locked(c)) {
+      int k = c.size() != 2 ? 0 : (value(c[0]) == l_True ? 0 : 1);
+      pcFileReason(var(c[k]));
+    } else
+      pcFreeClause(cr);
+  }
+  pcPendingConfl.clear();
+}
+
+void Solver::pcDropAll() {
+  // C12, at the start of cancelUntilBeginning, which then clears every reason
+  // and rebuilds the clause memory: free every clause of the fork.
+  for (size_t L = 0; L < pcReasonVars.size(); L++) {
+    for (size_t i = 0; i < pcReasonVars[L].size(); i++) {
+      Var v = pcReasonVars[L][i];
+      CRef cr = vardata[v].reason;
+      if (cr != CRef_Undef) {
+        pcFreeClause(cr);
+        vardata[v].reason = CRef_Undef;
+      }
+    }
+    pcReasonVars[L].clear();
+  }
+  for (int i = 0; i < pcPendingConfl.size(); i++) pcFreeClause(pcPendingConfl[i]);
+  pcPendingConfl.clear();
 }
 
 CRef Solver::pcCheck(Var c) {
@@ -9615,7 +9709,9 @@ CRef Solver::pcCheck(Var c) {
       std::swap(pcLits[k], pcLits[best]);
     }
     pcConflicts++;
-    return pcAddClause(pcLits);
+    CRef cr = pcNewClause(pcLits);
+    if (!pcKeep) pcPendingConfl.push(cr);
+    return cr;
   }
   // The literal of the highest level first: it becomes the reason's second
   // watch, and the forced literal gets its level.
@@ -9630,8 +9726,9 @@ CRef Solver::pcCheck(Var c) {
     pcClause.clear();
     pcClause.push(~t);
     for (int j = 0; j < pcLits.size(); j++) pcClause.push(pcLits[j]);
-    CRef cr = pcAddClause(pcClause);
+    CRef cr = pcNewClause(pcClause);
     uncheckedEnqueue(~t, lev, cr);
+    if (!pcKeep) pcFileReason(var(t));
     pcForced++;
   }
   return CRef_Undef;
@@ -9647,21 +9744,64 @@ CRef Solver::pcPropagateLit(Lit p) {
   }
   if (toInt(p) < (int)pcOcc.size()) {
     const std::vector<Var>& occ = pcOcc[toInt(p)];
-    for (size_t i = 0; i < occ.size(); i++)
-      if (value(pcPref[occ[i]]) == l_False) {
+    for (size_t i = 0; i < occ.size(); i++) {
+      lbool pv = value(pcPref[occ[i]]);
+      if (pv == l_False) {
         CRef cr = pcCheck(occ[i]);
         if (cr != CRef_Undef) return cr;
-      }
+      } else if (pv == l_Undef && !pcOneWay)
+        pcCheckPref(occ[i]);  // C12 step 2: the missing direction
+    }
   }
   return CRef_Undef;
+}
+
+void Solver::pcCheckPref(Var c) {
+  // C12 step 2 (9 Nov): l_c is open and a term has just become true. If the
+  // true terms exceed the bound, C(l_c) forces l_c. The reason is l_c and the
+  // negations of true terms, taken by increasing level until their weight
+  // exceeds the bound, so l_c gets the lowest level its causes allow; with
+  // equal weights these are bound + 1 terms.
+  Lit pref = pcPref[c];
+  if (pcGone(c)) return;
+  pcChecksPref++;
+  const std::vector<std::pair<Lit, int>>& terms = pcTerms[c];
+  int count = 0;
+  pcSel.clear();
+  for (size_t i = 0; i < terms.size(); i++) {
+    if (pcGone(var(terms[i].first))) return;
+    if (value(terms[i].first) == l_True) {
+      count += terms[i].second;
+      pcSel.push_back(std::make_pair(level(var(terms[i].first)), (int)i));
+    }
+  }
+  if (count <= pcBound[c]) return;
+  std::sort(pcSel.begin(), pcSel.end());
+  pcClause.clear();
+  pcClause.push(pref);
+  int sum = 0;
+  for (size_t k = 0; k < pcSel.size() && sum <= pcBound[c]; k++) {
+    pcClause.push(~terms[pcSel[k].second].first);
+    sum += terms[pcSel[k].second].second;
+  }
+  // The last term taken has the highest level: it becomes the reason's second
+  // watch, and l_c gets its level.
+  std::swap(pcClause[1], pcClause[pcClause.size() - 1]);
+  int lev = level(var(pcClause[1]));
+  CRef cr = pcNewClause(pcClause);
+  uncheckedEnqueue(pref, lev, cr);
+  if (!pcKeep) pcFileReason(var(pref));
+  pcForcedPref++;
 }
 
 void Solver::pcPrint() {
   printf("c acdc-fixed {\"constraints\": %" PRIu64 ", \"skip_hard_or_long\": %" PRIu64
          ", \"skip_fixed\": %" PRIu64 ", \"skip_negative_bound\": %" PRIu64
          ", \"skip_never_acts\": %" PRIu64 ", \"checks\": %" PRIu64 ", \"forced\": %" PRIu64
-         ", \"conflicts\": %" PRIu64 ", \"search_conflicts\": %" PRIu64 "}\n",
+         ", \"conflicts\": %" PRIu64 ", \"search_conflicts\": %" PRIu64
+         ", \"reasons_freed\": %" PRIu64 ", \"checks_pref\": %" PRIu64
+         ", \"forced_pref\": %" PRIu64 "}\n",
          pcConstraints, pcSkipHard, pcSkipFixed, pcSkipNeg, pcSkipNever, pcChecks, pcForced,
-         pcConflicts, conflicts);
+         pcConflicts, conflicts, pcFreed, pcChecksPref, pcForcedPref);
   fflush(stdout);
 }

@@ -222,6 +222,16 @@ int main(int argc, char** argv) {
                         "With -acdc-fixed, print every variable's constraint, "
                         "or why it has none, at the start (C04, step 3).",
                         false);
+    BoolOption c12_keep("MAXACDC", "acdc-keep-reasons",
+                        "With -acdc-fixed, keep the reason and conflict clauses "
+                        "of the constraints as learned clauses of the local "
+                        "tier, as before C12, instead of freeing them.",
+                        false);
+    BoolOption c12_oneway("MAXACDC", "acdc-one-way",
+                          "With -acdc-fixed, check a constraint only once its "
+                          "preferred literal is false, as before C12 step 2: "
+                          "the check never forces the preferred literal.",
+                          false);
 
 #ifdef FLAG_USE_SCIP
     IntOption scip_cpu_lim("MAIN", "scip-cpu-lim",
@@ -241,6 +251,8 @@ int main(int argc, char** argv) {
     S.c04Count = c04_count;
     S.pcOn = c04_fixed;
     S.pcDump = c04_dump;
+    S.pcKeep = c12_keep;
+    S.pcOneWay = c12_oneway;
     if (drup || strlen(drup_file)) {
       S.drup_file = strlen(drup_file) ? fopen(drup_file, "wb") : stdout;
       if (S.drup_file == NULL) {

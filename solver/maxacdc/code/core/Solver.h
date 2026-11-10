@@ -660,11 +660,13 @@ class Solver {
 
   // MaxACDC, C04 step 2, first version (solver/PLAN.md, part 2): the fixed
   // orientation. With -acdc-fixed, each eligible variable v gets one preferred
-  // literal l_v and the constraint C(l_v), a weighted sum of term literals at
-  // most a bound, which acts whenever l_v is false. Only the main search's
-  // propagation (lPropagate) checks the constraints, and a check recounts the
-  // true terms, since other routines assign and undo literals on the trail
-  // without cancelUntil.
+  // literal l_v and the constraint C(l_v): l_v, or a weighted sum of term
+  // literals at most a bound. When l_v is false, a check forces terms false or
+  // reports a conflict; since C12 step 2, when l_v is open and the true terms
+  // exceed the bound, a check forces l_v. Only the main search's propagation
+  // (lPropagate) checks the constraints, and a check recounts the true terms,
+  // since other routines assign and undo literals on the trail without
+  // cancelUntil.
   bool pcOn = false;
   bool pcDump = false;   // -acdc-dump: print the constraints at the start
   bool pcArmed = false;  // set by lPropagate
@@ -675,10 +677,39 @@ class Solver {
   vec<Lit> pcLits, pcClause;
   uint64_t pcConstraints = 0, pcSkipHard = 0, pcSkipFixed = 0, pcSkipNeg = 0, pcSkipNever = 0;
   uint64_t pcChecks = 0, pcForced = 0, pcConflicts = 0;
+  // C12: the reason and conflict clauses of the constraints serve only the
+  // conflict analysis. They are non-learned, never attached to the watch lists
+  // and in none of MaxCDCL's clause lists, and they are freed when the search
+  // no longer needs them. pcReasonVars[L] holds the variables of level L whose
+  // reason the fork wrote; a variable, not a clause reference, because a
+  // garbage collection moves the clauses and updates only the reason recorded
+  // next to each set literal. pcPendingConfl holds the conflict clauses not yet
+  // freed (MaxCDCL may turn one into a reason, see pcFlushConflicts).
+  // -acdc-keep-reasons keeps the behaviour before C12: the clauses are learned
+  // clauses of the local tier, attached and bumped, and MaxCDCL's clause
+  // database management removes them.
+  bool pcKeep = false;
+  std::vector<std::vector<Var>> pcReasonVars;
+  vec<CRef> pcPendingConfl;
+  uint64_t pcFreed = 0;
   void pcInit();
   bool pcGone(Var v);
-  CRef pcAddClause(vec<Lit>& ps);
+  CRef pcNewClause(vec<Lit>& ps);
+  // A clause of the fork carries lastPoint 0, a value no clause of MaxCDCL has
+  // (its propagation keeps lastPoint at 2 or more); relocation copies it.
+  bool pcTemp(Clause& c) { return c.lastPoint() == 0; }
+  void pcFileReason(Var v);
+  void pcFreeClause(CRef cr);
+  void pcFreeReasons(int blevel);
+  void pcDropAll();
+  void pcFlushConflicts();
   CRef pcCheck(Var c);
+  // C12 step 2 (9 Nov): the missing direction. -acdc-one-way keeps the check
+  // of C04's first version, which never forces l_v, for the comparison.
+  bool pcOneWay = false;
+  uint64_t pcChecksPref = 0, pcForcedPref = 0;
+  std::vector<std::pair<int, int>> pcSel;  // (level, term index) of the true terms
+  void pcCheckPref(Var c);
   CRef pcPropagateLit(Lit p);
   void pcPrint();
 

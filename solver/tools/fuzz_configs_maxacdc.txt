@@ -5,3 +5,6 @@
 -
 -acdc-count                      # C04 step 1: counts at bound conflicts, search unchanged
 -acdc-fixed                      # C04 step 2: the constraints of the fixed orientation
+-acdc-fixed -acdc-keep-reasons   # C12: the reason clauses kept as learned clauses, as before C12
+-acdc-fixed -acdc-one-way        # C12 step 2: the one-way check of C04's first version, which never forces l_v
+-acdc-fixed -acdc-keep-reasons -acdc-one-way   # the fork before C12 (commit caf2539)

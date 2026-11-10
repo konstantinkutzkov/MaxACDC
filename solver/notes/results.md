@@ -426,3 +426,76 @@ The profiles: macOS `sample` every millisecond, attached 0.5 s after the start, 
 - The fix is ticket C12: the reasons are written only for the conflict analysis and never stored as clauses that MaxCDCL propagates.
 
 C11 closed (8 November).
+
+## C12: reasons only for the conflict analysis (9–10 November)
+
+C11 traced the extra time per conflict to the reason and conflict clauses that the fork stored in MaxCDCL's clause database, for every literal its constraints forced and every conflict they found: the lookahead's propagation scans them. C12 writes them only for the conflict analysis: non-learned clauses that are never attached to the watch lists and in none of MaxCDCL's clause lists, filed under the level of the literal they explain and freed when a backtrack undoes it (`maxacdc/FORK.md`). The old behaviour stays available as `-acdc-keep-reasons`. The measurement then showed a defect in the constraints' check, which step 2 repairs.
+
+### Step 1: the reasons only for the analysis (9 November)
+
+The six instances of C10 and `p2500`, seeds 1–10, with the plain fork, the kept reasons and the new reasons: 210 runs, all of which found the optimum, with 4 parallel jobs (`tools/grids/c12_reasons.toml`, `results/c12_reasons.csv`, tables from `tools/analysis/c12_reasons.py`). Medians over the seeds; for new against kept, the Mann–Whitney p-value over the seeds:
+
+| instance | µs per conflict: plain, kept, new | conflicts new / kept | time new / kept | conflicts new / plain | time new / plain |
+|---|---|---:|---:|---:|---:|
+| gnp-d16_s9 | 333, 432, 334 | 1.34 (p 0.004) | 1.02 (p 0.68) | 1.50 | 1.49 |
+| pm1s_80.1 | 380, 516, 417 | 1.15 (p 0.10) | 0.91 (p 1.0) | 1.26 | 1.35 |
+| maxcut-reg3_s5 | 231, 289, 301 | 1.37 (p 0.006) | 1.36 (p 0.045) | 1.30 | 1.75 |
+| maxcut-reg4_s10 | 215, 238, 250 | 1.48 (p 0.001) | 1.52 (p 0.002) | 0.60 | 0.70 |
+| maxcut-reg4_s4 | 215, 233, 237 | 1.76 (p < 0.001) | 1.79 (p 0.001) | 0.68 | 0.74 |
+| maxcut-reg4_s7 | 299, 304, 337 | 1.58 (p < 0.001) | 1.67 (p < 0.001) | 0.48 | 0.52 |
+| p2500 | 174, 200, 192 | 2.63 (p < 0.001) | 2.67 (p < 0.001) | 1.52 | 1.81 |
+
+- The slowdown of C11 is gone where it was large: the time per conflict on gnp-d16_s9 is back to the plain fork's (334 against 333 µs), and on pm1s_80.1 it falls from 516 to 417 µs. On the Max-Cut graphs, with few stored clauses, it did not fall.
+- But the stored clauses were not redundant. Without them, six of the seven instances need significantly more conflicts (1.34–2.63 times). In time, the new reasons lose on the Max-Cut graphs and on p2500 (1.36–2.67 times) and break even on gnp-d16_s9 and pm1s_80.1. On 4-regular Max-Cut the constraints still beat the plain fork, but by far less: 0.52–0.74 of its time, against 0.32–0.46 with the kept reasons (C10).
+- The reasoning that had called them redundant looked only at the main search, where the constraints' own check derives the same literals. It was wrong for two reasons, the second found in step 2: the check worked in one direction only, and MaxCDCL propagates clauses in places where the check is never called.
+
+### Step 2: the check's missing direction (10 November)
+
+The check looked at C(ℓ_v) only once ℓ_v was false, and then forced terms or reported a conflict. A clause works in every direction: (ℓ_v ∨ ¬a₁ ∨ … ∨ ¬a_{b+1}) also forces ℓ_v as soon as its terms are all true. The check never forced ℓ_v: with the true terms over the bound and ℓ_v open, it waited until ℓ_v was set false, and then reported a conflict whose clause holds all the true terms. On 4-regular Max-Cut, for example, the constraint of v says that v = 0 allows at most one neighbour at 0. The clause (v ∨ u₁ ∨ u₂) forces v = 1 once u₁ = u₂ = 0, and the check did not. C04's first version left this direction out without a reason.
+
+The fix: whenever a term of C(ℓ_v) becomes true while ℓ_v is open, the check recounts the true terms, and if their weight exceeds the bound, it forces ℓ_v. The reason is ℓ_v and the negations of true terms, taken by increasing level until their weight exceeds the bound, so ℓ_v gets the lowest level its causes allow. The switch `-acdc-one-way` keeps the old check for the comparison.
+
+The measure is the number of conflicts, not the time: for a given seed it is deterministic, so it does not depend on the load of the machine or on how the check is coded, and the optimizations still on our list will change the time per conflict (the user, 10 Nov: they come before any comparison of running times). Two new configurations ran, with the seeds 1–10 on the seven instances of step 1: the new reasons with the direction (`-acdc-fixed`) and the kept reasons with the direction (`-acdc-fixed -acdc-keep-reasons`): 140 runs, all solved. The plain fork and the two one-way configurations repeat from step 1 (`-acdc-one-way` reproduces their conflict counts exactly), and all 350 runs agree on each optimum (`tools/grids/c12_directions.toml`, `results/c12_directions.csv`, tables from `tools/analysis/c12_directions.py`). Conflicts, medians over the seeds, and the ratios with the Mann–Whitney p-value:
+
+| instance | plain | kept, one way | new, one way | new, both ways | kept, both ways | both / one way (new) | new both / kept one way | kept both / new both | new both / plain |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| gnp-d16_s9 | 8,472 | 9,490 | 12,704 | 8,916 | 8,058 | 0.70 (p 0.001) | 0.94 (p 0.16) | 0.90 (p 0.47) | 1.05 (p 0.68) |
+| maxcut-reg3_s5 | 48,317 | 45,676 | 62,701 | 45,878 | 47,853 | 0.73 (p 0.014) | 1.00 (p 0.57) | 1.04 (p 0.43) | 0.95 (p 0.97) |
+| maxcut-reg4_s10 | 41,412 | 16,680 | 24,733 | 25,517 | 17,214 | 1.03 (p 0.85) | 1.53 (p 0.005) | 0.67 (p 0.054) | 0.62 (p 0.006) |
+| maxcut-reg4_s4 | 40,246 | 15,626 | 27,500 | 23,486 | 17,534 | 0.85 (p 0.14) | 1.50 (p 0.004) | 0.75 (p 0.038) | 0.58 (p 0.002) |
+| maxcut-reg4_s7 | 113,773 | 34,469 | 54,608 | 44,102 | 34,218 | 0.81 (p < 0.001) | 1.28 (p 0.12) | 0.78 (p 0.19) | 0.39 (p < 0.001) |
+| p2500 | 12,334 | 7,124 | 18,748 | 6,556 | 4,910 | 0.35 (p < 0.001) | 0.92 (p 0.47) | 0.75 (p 0.006) | 0.53 (p 0.002) |
+| pm1s_80.1 | 6,195 | 6,744 | 7,778 | 6,196 | 6,374 | 0.80 (p 0.045) | 0.92 (p 0.79) | 1.03 (p 0.62) | 1.00 (p 0.91) |
+
+- **What the direction gives.** Fewer conflicts on five instances (0.35–0.81, significant), and no significant change on two of the 4-regular graphs. It acts often: 4,400–44,000 literals ℓ_v forced per run. The check's own conflicts fall 2- to 20-fold, and the propagation conflicts 1.4- to 2.5-fold (maxcut-reg4_s4 4,898 → 2,762, p2500 3,981 → 1,651). A single seed had misled on pm1s_80.1; over 10 seeds the direction helps there too.
+- **Whether it closes the gap of step 1.** On gnp-d16_s9, maxcut-reg3_s5, p2500 and pm1s_80.1, the new reasons with the direction match the kept reasons of before C12 (0.92–1.00, no significant difference). So there, what the stored clauses had given was the missing direction. On the 4-regular graphs a gap of 1.28–1.53 remains, significant on two of three.
+- **What the stored clauses add on top of the direction.** Nothing significant on gnp-d16_s9, maxcut-reg3_s5 and pm1s_80.1. On the 4-regular graphs they add 0.67–0.78 (significant on maxcut-reg4_s4, p 0.054 on maxcut-reg4_s10) and on p2500 0.75 (p 0.006).
+- **Against the plain fork.** With the direction, the constraints no longer cost conflicts on dense G(n, p): 1.05 on gnp-d16_s9, against 1.50 one way (the loss of the C04 pilot on degree 16 was 1.48). They are level on maxcut-reg3_s5 and pm1s_80.1 and save conflicts on the 4-regular graphs (0.39–0.62) and on p2500 (0.53). With the kept clauses too, the ratios are 0.30–0.44 and 0.40.
+- **The costs, as diagnostics.** The check runs 11–34 times per conflict instead of 4–9, a few hundred term reads per conflict. The lookahead's work per conflict (MaxCDCL's `lk_ticks`) with the new reasons and the direction stays near the plain fork's, 8–23 thousand against 12–38 thousand. With the kept clauses it is 3.2 times the plain fork's on gnp-d16_s9 (54 against 17 thousand), the slowdown of C11.
+
+### What the kept clauses are, and where the remaining effect can come from
+
+Read from the code, to explain why the kept clauses still add something, and why one way and both ways differ with them:
+
+- A kept clause is one clause of the constraint's family, not the constraint. `pcNewClause` writes one clause per event (a forced term, a conflict, a forced ℓ_v), and `pcInit` writes none. It goes to the local tier of learned clauses. It moves to the core or tier-2 list only if a later conflict analysis lowers its LBD. `reduceDB` removes the lower half of the unlocked local clauses, ranked by the VSIDS activity of their variables, at the start of each bound phase, after each new solution and every 15,000 sub-conflicts. The check, in contrast, recounts the constraint from its terms and never forgets it.
+- In `propagate()`, the watch loop of a literal runs before the check. So a clause that is in the database always acts first, in every direction, and the direction of the check then does not matter. Every conflict the check reports and every ℓ_v it forces is a moment at which no clause of the family covered the situation.
+- Hence the kept clauses with one way and with both ways differ exactly where a clause is missing. The counters show how often that is. The check's own forcing events per run (terms and ℓ_v, medians), new reasons against kept reasons, both ways:
+
+  | instance | new | kept | kept / new |
+  |---|---:|---:|---:|
+  | maxcut-reg4_s7 | 130,395 | 4,152 | 0.03 |
+  | maxcut-reg4_s10 | 71,719 | 2,904 | 0.04 |
+  | maxcut-reg4_s4 | 66,122 | 3,028 | 0.05 |
+  | maxcut-reg3_s5 | 81,609 | 4,652 | 0.06 |
+  | pm1s_80.1 | 11,938 | 2,735 | 0.23 |
+  | p2500 | 73,821 | 12,237 | 0.17 |
+  | gnp-d16_s9 | 34,688 | 19,618 | 0.57 |
+
+  The two searches differ, so the ratios are indications. On the Max-Cut graphs, where a family has 6 clauses of three literals per variable, a deleted clause is written again at its next use, so a clause is present at about 95% of the moments, and with the clauses kept the direction should matter little. The conflicts agree: kept both ways against kept one way is 1.05, 1.03, 1.12 and 0.99 on the four Max-Cut graphs (p 0.79, 0.35, 0.014, 0.85) and 0.95 on pm1s_80.1 (p 0.97). The one significant case, maxcut-reg4_s4, goes against the direction: one comparison at p 0.014 among seven is not unusual without an effect (about a 1-in-10 chance), but a small real effect is not excluded. Where a family is large, most situations have no clause: on gnp-d16_s9 the families hold 40.7 million possible clauses, a run writes about 20,000 (one per forced literal and per conflict of the check, 19,618 and 813), and the check still does 57% of the forcing. One way then finds a violation only as a conflict, once ℓ_v is set false, where both ways propagates ℓ_v: kept both ways needs 0.85 of the conflicts of kept one way on gnp-d16_s9 (p 0.16) and 0.69 on p2500 (p < 0.001).
+- What the kept clauses add beyond the real propagation can come only from routines that read clauses but never call the check:
+  - The lookahead (`propagateForLK`), MaxCDCL's bound computation: its own propagation loop over the shared watch lists, called at nearly every node. It takes 94–98% of the time per conflict (C11), and its cuts are 88–95% of the plain fork's conflicts.
+  - `simplifyAll`, called from `search()` after 1,000 sub-conflicts of a bound phase and then at growing intervals: probing by failed literals, which propagates through the blind `propagate()`, and the vivification of learned clauses. Only the core and tier-2 lists are vivified; the call for the local list is commented out, so the kept clauses join it only after a promotion.
+  - The preparation of the soft-literal incompatibilities (`findConflictSoftLits`), which propagates through its own `simplePropagate`.
+- By frequency, the lookahead is the main suspect, probing second, and vivification is hardly a candidate. They are not separated: the fork has no switch for probing or vivification, and the counters cannot tell them apart.
+
+C12 closed (10 November): the slowdown of C11 is gone (the time per conflict on gnp-d16_s9 is the plain fork's), the missing direction is repaired, and the exactness harness passes on both draws (1,000 instances × 6 configurations each, seeds 1 and 2 on 9 November; 300 instances, seed 1, on 10 November). What the stored clauses add on the 4-regular graphs and on p2500 goes to C14, which writes a constraint's family as permanent clauses where it is small (way (a)), and to C13, which brings the constraints into the lookahead where it is large.

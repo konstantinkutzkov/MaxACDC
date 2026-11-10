@@ -1,0 +1,119 @@
+# C12: the measurement of the temporary reasons. The fork without switches,
+# with -acdc-fixed -acdc-keep-reasons (the reason clauses kept as learned
+# clauses, as before C12) and with -acdc-fixed (the reason clauses only for the
+# conflict analysis), each with the random seeds 1-10, on the six instances of
+# C10 and on p2500, where single runs changed most. The timeout is only a guard.
+# The runner has no seeds for external solvers, so each seed is a
+# configuration of its own.
+name = "c12_reasons"
+timeout = 600
+optima = "../data/sets.csv"
+
+[external.maxacdc-seed1]
+unweighted = "maxacdc/code/simp/maxacdc -rnd-seed=1"
+
+[external.maxacdc-seed2]
+unweighted = "maxacdc/code/simp/maxacdc -rnd-seed=2"
+
+[external.maxacdc-seed3]
+unweighted = "maxacdc/code/simp/maxacdc -rnd-seed=3"
+
+[external.maxacdc-seed4]
+unweighted = "maxacdc/code/simp/maxacdc -rnd-seed=4"
+
+[external.maxacdc-seed5]
+unweighted = "maxacdc/code/simp/maxacdc -rnd-seed=5"
+
+[external.maxacdc-seed6]
+unweighted = "maxacdc/code/simp/maxacdc -rnd-seed=6"
+
+[external.maxacdc-seed7]
+unweighted = "maxacdc/code/simp/maxacdc -rnd-seed=7"
+
+[external.maxacdc-seed8]
+unweighted = "maxacdc/code/simp/maxacdc -rnd-seed=8"
+
+[external.maxacdc-seed9]
+unweighted = "maxacdc/code/simp/maxacdc -rnd-seed=9"
+
+[external.maxacdc-seed10]
+unweighted = "maxacdc/code/simp/maxacdc -rnd-seed=10"
+
+[external.maxacdc-keep-seed1]
+unweighted = "maxacdc/code/simp/maxacdc -acdc-fixed -acdc-keep-reasons -rnd-seed=1"
+
+[external.maxacdc-keep-seed2]
+unweighted = "maxacdc/code/simp/maxacdc -acdc-fixed -acdc-keep-reasons -rnd-seed=2"
+
+[external.maxacdc-keep-seed3]
+unweighted = "maxacdc/code/simp/maxacdc -acdc-fixed -acdc-keep-reasons -rnd-seed=3"
+
+[external.maxacdc-keep-seed4]
+unweighted = "maxacdc/code/simp/maxacdc -acdc-fixed -acdc-keep-reasons -rnd-seed=4"
+
+[external.maxacdc-keep-seed5]
+unweighted = "maxacdc/code/simp/maxacdc -acdc-fixed -acdc-keep-reasons -rnd-seed=5"
+
+[external.maxacdc-keep-seed6]
+unweighted = "maxacdc/code/simp/maxacdc -acdc-fixed -acdc-keep-reasons -rnd-seed=6"
+
+[external.maxacdc-keep-seed7]
+unweighted = "maxacdc/code/simp/maxacdc -acdc-fixed -acdc-keep-reasons -rnd-seed=7"
+
+[external.maxacdc-keep-seed8]
+unweighted = "maxacdc/code/simp/maxacdc -acdc-fixed -acdc-keep-reasons -rnd-seed=8"
+
+[external.maxacdc-keep-seed9]
+unweighted = "maxacdc/code/simp/maxacdc -acdc-fixed -acdc-keep-reasons -rnd-seed=9"
+
+[external.maxacdc-keep-seed10]
+unweighted = "maxacdc/code/simp/maxacdc -acdc-fixed -acdc-keep-reasons -rnd-seed=10"
+
+[external.maxacdc-fixed-seed1]
+unweighted = "maxacdc/code/simp/maxacdc -acdc-fixed -rnd-seed=1"
+
+[external.maxacdc-fixed-seed2]
+unweighted = "maxacdc/code/simp/maxacdc -acdc-fixed -rnd-seed=2"
+
+[external.maxacdc-fixed-seed3]
+unweighted = "maxacdc/code/simp/maxacdc -acdc-fixed -rnd-seed=3"
+
+[external.maxacdc-fixed-seed4]
+unweighted = "maxacdc/code/simp/maxacdc -acdc-fixed -rnd-seed=4"
+
+[external.maxacdc-fixed-seed5]
+unweighted = "maxacdc/code/simp/maxacdc -acdc-fixed -rnd-seed=5"
+
+[external.maxacdc-fixed-seed6]
+unweighted = "maxacdc/code/simp/maxacdc -acdc-fixed -rnd-seed=6"
+
+[external.maxacdc-fixed-seed7]
+unweighted = "maxacdc/code/simp/maxacdc -acdc-fixed -rnd-seed=7"
+
+[external.maxacdc-fixed-seed8]
+unweighted = "maxacdc/code/simp/maxacdc -acdc-fixed -rnd-seed=8"
+
+[external.maxacdc-fixed-seed9]
+unweighted = "maxacdc/code/simp/maxacdc -acdc-fixed -rnd-seed=9"
+
+[external.maxacdc-fixed-seed10]
+unweighted = "maxacdc/code/simp/maxacdc -acdc-fixed -rnd-seed=10"
+
+[sets.gen-maxcut-reg3]
+files = ["../data/generated/maxcut-reg3/maxcut-reg3_s5.mc"]
+options = "--format=maxcut"
+
+[sets.gen-maxcut-reg4]
+files = ["../data/generated/maxcut-reg4/maxcut-reg4_s4.mc", "../data/generated/maxcut-reg4/maxcut-reg4_s7.mc",
+         "../data/generated/maxcut-reg4/maxcut-reg4_s10.mc"]
+options = "--format=maxcut"
+
+[sets.gen-gnp-d16]
+files = ["../data/generated/gnp-d16/gnp-d16_s9.wcnf"]
+
+[sets.biqmac-pm1s]
+files = ["../data/biqmac/all/mac/rudy/pm1s_80.1"]
+options = "--format=maxcut"
+
+[sets.borchers-2sat]
+files = ["../data/borchers/100varprobs/2satprobs/p2500.cnf"]
