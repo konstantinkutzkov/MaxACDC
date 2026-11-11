@@ -658,3 +658,43 @@ The count: 425 of the 560 instances run in the fork with `-acdc-fixed -acdc-dump
 - **Not covered.** The weighted instances, among them all 48 spin glasses of Liers, which are the physics application of the paper's conclusion. The fork does not run them; counting them would need the weighted rule (C07).
 
 C14 step 2 is done; the ticket stays open for its steps 3 and 4 (`PLAN.md`).
+
+## C13, step 6: what the constraints gain (11 November)
+
+**Conclusion.** The constraints gain in the main search and nothing net in the lookahead. On the six instances of the panel (30 seeds each), the instructions retired fall by 35%, 48% and 50% on `maxcut-reg4_s4`, `reg4_s7` and `p2500` (the intervals exclude 0), and change by +8%, -8% and -11% on `pm1s_80.1`, `maxcut-reg3_s5` and `gnp-d16_s9` (they do not): about -27% over the six (geometric mean of the ratios of the medians). Letting the lookahead use the constraints (C13) adds +4% over the six: it saves 8% of the conflicts and the work of the counters and the explanations costs about as much, and it loses 27% on `maxcut-reg3_s5`. The families written as clauses cut the conflicts most (-17% to -50% against the check on four of the five instances) and cost more per conflict, so they win on `maxcut-reg4_s4` (-24%), are not resolved on `reg4_s7` (-8%) and `maxcut-reg3_s5` (+9%), and lose on `pm1s_80.1` (+115%) and `p2500` (+51%).
+
+**Design.** `tools/analysis/c13_grid.py`, agreed in `PLAN.md` (C13, design point 6): the panel of C14 and `gnp-d16_s9`, four configurations, seeds 1 to 30, 690 runs (the families of `gnp-d16_s9` have 40.7 million clauses and cannot be written), a frozen copy of the binary (sha 8ea6415539de), three runs at a time, under `/usr/bin/time -l`. The measure is the instructions retired of the whole run: deterministic for a seed, independent of the load of the machine, and including the work of the counters. Conflicts and counters are recorded; running times are not compared. Data: `results/c13_grid.csv`. All 690 runs found the optimum.
+
+**Instructions retired** (billions; the median of 30 seeds; the last two columns are the change of the median, with * where the 95% bootstrap interval of the ratio excludes 1)
+
+| instance | plain | check | c13 | family | main search (check against plain) | lookahead (c13 against check) |
+|---|---:|---:|---:|---:|---:|---:|
+| `maxcut-reg3_s5` | 97.2 | 89.6 | 113.8 | 97.4 | -8% | +27% * |
+| `maxcut-reg4_s4` | 72.1 | 46.7 | 42.4 | 35.3 | -35% * | -9% |
+| `maxcut-reg4_s7` | 197.3 | 102.4 | 104.3 | 94.0 | -48% * | +2% |
+| `pm1s_80.1` | 26.9 | 29.0 | 29.1 | 62.2 | +8% | 0% |
+| `p2500` | 19.6 | 9.9 | 9.6 | 14.8 | -50% * | -2% |
+| `gnp-d16_s9` | 28.2 | 25.0 | 28.3 | | -11% | +13% |
+
+plain: no switches (MaxCDCL 2026). check: `-acdc-fixed`, the constraints in the main search. c13: `-acdc-fixed -acdc-lookahead`. family: `-acdc-fixed -acdc-clauses=1000000`. Geometric mean over the six of the ratios of the medians: check against plain 0.73, c13 against check 1.04, c13 against plain 0.76.
+
+**Conflicts** (thousands; the same layout)
+
+| instance | plain | check | c13 | family | main search | lookahead |
+|---|---:|---:|---:|---:|---:|---:|
+| `maxcut-reg3_s5` | 50.2 | 46.0 | 50.2 | 47.0 | -8% | +9% |
+| `maxcut-reg4_s4` | 38.0 | 24.6 | 19.8 | 17.0 | -35% * | -20% * |
+| `maxcut-reg4_s7` | 89.1 | 45.3 | 41.3 | 37.6 | -49% * | -9% |
+| `pm1s_80.1` | 6.9 | 6.7 | 6.2 | 5.3 | -3% | -8% |
+| `p2500` | 12.1 | 7.8 | 6.4 | 3.9 | -35% * | -18% * |
+| `gnp-d16_s9` | 9.0 | 9.3 | 9.3 | | +4% | 0% |
+
+Geometric mean: check against plain 0.76, c13 against check 0.92, c13 against plain 0.70.
+
+**What the numbers say.**
+- **The gain is in the main search and in three of six instances.** On the 4-regular graphs and `p2500` the check halves the work or comes close; on `maxcut-reg3_s5`, `pm1s_80.1` and `gnp-d16_s9` it does nothing that these 30 seeds can resolve.
+- **The lookahead's use of the constraints does not pay.** It lowers the conflicts on two instances (-20% and -18%, intervals excluding 1) and costs about the same in instructions: a conflict costs 10 to 20% more with it (median instructions per conflict, millions: `maxcut-reg4_s4` 1.90 check, 2.14 c13; `p2500` 1.26 and 1.49). Its successful lookaheads per call are not higher either (0.60 to 0.69, the plain fork 0.65 to 0.71), although 6 to 24% of the sets it finds are beyond plain propagation (step 7b): the new sets do not raise the bound more often.
+- **The families as clauses reach more.** Against the check, the conflicts fall by 31%, 17%, 21% and 50% on `maxcut-reg4_s4`, `reg4_s7`, `pm1s_80.1` and `p2500` (intervals excluding 1), but the instructions per conflict double or triple on the dense two (`pm1s_80.1` 11.7 million against 4.3, `p2500` 3.8 against 1.3). Net: -24% on `maxcut-reg4_s4` (interval excluding 1), -8% on `reg4_s7` (not resolved), +115% and +51% on `pm1s_80.1` and `p2500`.
+- **What the price of the lookahead's use is made of (11 Nov, profile).** From the same runs: the instructions per conflict rise by 12 to 16% on five instances and by 10% on `gnp-d16_s9` (medians: `maxcut-reg4_s4` 1.90 million check, 2.14 million c13), and the instructions per lookahead call by 8 to 14% (geometric mean 1.10), while MaxCDCL's own tick count per call rises by 4% only. `tools/analysis/c13_profile.py` (macOS `sample`, two seeds, attributed by source line) splits the CPU time per conflict: on `maxcut-reg3_s5` 284 µs check, 322 µs c13 (+13%), of which the new code (counters, the three rules, explanations, resets) is 17 µs and MaxCDCL's own lookahead code 21 µs more; on `maxcut-reg4_s4` 242 and 298 µs (+23%), 18 and 38 µs; on `gnp-d16_s9` 321 and 353 µs (+10%), 14 and 15 µs; `p2500` is too short to sample. So the counters and rules are cheap, 5 to 7% of a conflict, and more than half of the price is the lookahead's own propagation and trace-back working on the extra inferences. The price per conflict is about 10 to 20% and does not grow with the instance; to pay, the conflicts must fall below about 0.85 of the check's (1 / 1.15); at these sizes they fall to 0.90 on average, 0.80 on `maxcut-reg4_s4`, 0.82 on `p2500`.
+- **One size per family (the user, 11 Nov).** In an exponential tree a few percent more cuts, if they are not deep, compound with the size, so the percentages above are the effect at these sizes and may grow with larger instances; "the lookahead use saves at most its conflicts" holds at these sizes only. The growth with the size is not measured (C13 in `PLAN.md`).
+- **Limits.** Small instances (1 to 100 seconds a run, 80 to 220 variables), where the paper needs hard ones; the instructions are a proxy for time, and in this grid they follow it: the cycles and the user time recorded in the same runs give the same ratios (check against plain: 0.73 for the instructions, the cycles and the user time, geometric mean over the six; at most 3 points apart on each instance; c13 against check 1.04 for instructions and for user time), and the instructions per cycle are 2.1 to 2.5 in every configuration; but the instances are small and fit in the cache, so the hard ones may differ, and the runs shared the machine (three at a time, with other jobs), so the times are noisy; the intervals are bootstrap intervals of the ratio of medians over 30 seeds, not paired.

@@ -243,6 +243,12 @@ int main(int argc, char** argv) {
                              "lookahead use the constraints, with running "
                              "counts of their true terms (C13).",
                              false);
+    IntOption c13_check("MAXACDC", "acdc-lookahead-check",
+                        "With -acdc-fixed and -acdc-lookahead, check at run time "
+                        "the conditions of Lemma L: the explanations always, the "
+                        "running counts and the fixpoint every N-th time (C13, "
+                        "step 4). A violation aborts. 0: off.",
+                        0, IntRange(0, INT32_MAX));
     StringOption c13_trace("MAXACDC", "acdc-trace",
                            "With -acdc-fixed and -acdc-lookahead, write a trace "
                            "of the lookahead's contradictions to this file "
@@ -272,6 +278,11 @@ int main(int argc, char** argv) {
     S.pcOneWay = c12_oneway;
     S.pcClausesMax = c14_clauses;
     S.pcLookahead = c13_lookahead;
+    S.lkCheck = c13_check;  // MaxACDC (C13, step 4)
+    if (S.lkCheck > 0 && !(c04_fixed && c13_lookahead)) {
+      printf("c acdc-lookahead-check needs -acdc-fixed and -acdc-lookahead\n");
+      exit(1);
+    }
     S.pcTracePath = (const char*)c13_trace;  // MaxACDC (C13, step 7a)
     S.pcTraceOn = !S.pcTracePath.empty();
     if (S.pcTraceOn && !(c04_fixed && c13_lookahead)) {

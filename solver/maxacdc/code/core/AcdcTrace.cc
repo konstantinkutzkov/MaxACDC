@@ -31,6 +31,7 @@ struct Solver::AcdcTraceState {
   // literals) -> how many clauses have it. 'prev' is the one written so far.
   std::unordered_map<uint64_t, int> prev, now;
   std::vector<int> prevN;  // the assignment of the previous call, as literal numbers
+  int nvars = 0;           // the number of variables that the file has announced
   uint64_t lastClLits = 0, lastLtLits = 0;  // the sizes of the database at the last sync
   bool needSync = true;
   uint64_t callId = 0;
@@ -82,6 +83,15 @@ static void putLits(std::string& b, const vec<Lit>& ls) {
   for (int i = 0; i < ls.size(); i++) putU(b, (uint64_t)toInt(ls[i]));
 }
 
+// The encodings of the bound add variables during the search; a record 'H' announces them, before any
+// record that mentions them.
+static void traceVars(const Solver& sv, Solver::AcdcTraceState& s) {
+  if (sv.nVars() == s.nvars) return;
+  s.nvars = sv.nVars();
+  s.buf.push_back('H');
+  putU(s.buf, (uint64_t)s.nvars);
+}
+
 void Solver::traceStart() {
   if (trs) return;
   trs = new AcdcTraceState();
@@ -93,8 +103,7 @@ void Solver::traceStart() {
   }
   trs->buf.reserve(1u << 21);
   trs->buf.append("ACTR\x01", 5);
-  trs->buf.push_back('H');
-  putU(trs->buf, (uint64_t)nVars());
+  traceVars(*this, *trs);
   traceSync();  // the clauses at the start of the search, after preprocessing: D0
   trs->buf.push_back('Z');
   trs->d0 = trs->added;
@@ -104,6 +113,7 @@ void Solver::traceStart() {
 void Solver::traceCall() {
   if (!trs) return;
   AcdcTraceState& s = *trs;
+  traceVars(*this, s);
   s.calls++;
   s.callId = lkCalls;
   const int n = trailRecord;
@@ -127,6 +137,7 @@ void Solver::traceCall() {
 void Solver::traceSync() {
   if (!trs) return;
   AcdcTraceState& s = *trs;
+  traceVars(*this, s);
   // The database changes between calls, and inside a call when a clause is
   // strengthened (reduceClause) or an iset clause is added (learnIsetClause);
   // both change the number of literals of the database.
@@ -175,6 +186,7 @@ void Solver::traceSync() {
 void Solver::traceContradiction(int kind, Lit assumed, const vec<Lit>& group, const vec<Lit>& learned) {
   if (!trs) return;
   AcdcTraceState& s = *trs;
+  traceVars(*this, s);
   const bool used = lkUsed;  // set by the trace-back, cleared by lkContradiction()
   s.seen++;
   if (used) s.seenUsed++;

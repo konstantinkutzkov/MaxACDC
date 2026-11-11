@@ -13,7 +13,8 @@ integer, 7 bits at a time, the low bits first. A literal is its number,
 2 * variable + 1 if negated. h is 8 bytes, little endian: the hash of the set of
 literals of a clause.
 
-    'H' u(variables)
+    'H' u(variables)                      the number of variables; written again when it has
+                                          grown (the encodings of the bound add variables)
     'A' h u(size) size * u(literal)       a clause is added to the database
     'R' h                                 one clause with this hash is removed
     'Z'                                   the end of D0: the clauses so far are

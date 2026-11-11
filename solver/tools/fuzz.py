@@ -37,7 +37,9 @@ Exit code: 0 if every run passed, 1 otherwise.
 from __future__ import annotations
 
 import argparse
+import collections
 import io
+import json
 import os
 import random
 import re
@@ -45,6 +47,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -121,8 +124,40 @@ def random_instance(rng: random.Random, max_vars: int, unweighted: bool = False,
     return inst
 
 
+# The counters of the fork's lookahead mode (C13) that tell whether a run exercised it, by the name in the report.
+COVERAGE_KEYS = [("has constraints", "lk_constraints"), ("lookahead ran", "lk_calls"), ("a rule applied", "lk_acts"),
+                 ("a literal forced", "lk_forced"), ("a conflict", "lk_conflicts"),
+                 ("a contradiction used a constraint", "lk_contras_used"), ("a UB-cut used one", "lk_ub_cuts_used"),
+                 ("explanations checked", "lk_check_explanations")]
+
+
+def record_coverage(cover: dict, lock: threading.Lock, config: str, stdout: str) -> None:
+    """Count, per configuration, the runs in which the fork's lookahead mode did something: the `c acdc-fixed`
+    line has the counters (C13, step 5). A gate that rarely exercises the code proves little."""
+    m = re.findall(r"^c acdc-fixed (\{.*\})", stdout, re.M)
+    if not m:
+        return
+    stats = json.loads(m[-1])
+    with lock:
+        c = cover.setdefault(config, collections.Counter())
+        c["runs"] += 1
+        for name, key in COVERAGE_KEYS:
+            if stats.get(key, 0) > 0:
+                c[name] += 1
+            c[name + " (total)"] += stats.get(key, 0)
+
+
+def print_coverage(cover: dict) -> None:
+    for config, c in cover.items():
+        if "-acdc-lookahead" not in config or not c["runs"]:
+            continue
+        parts = [f"{name} {c[name]} ({c[name + ' (total)']})" for name, _ in COVERAGE_KEYS]
+        print(f"coverage, '{config}': {c['runs']} runs; instances with the counter above 0 (its total): " + ", ".join(parts))
+
+
 def run_one(solver: list[str], config: str, path: str, inst: Instance, optimum: dict,
-            timeout: float, exit_codes: frozenset[int] = frozenset({0})) -> Failure | None:
+            timeout: float, exit_codes: frozenset[int] = frozenset({0}), cover: dict | None = None,
+            lock: threading.Lock | None = None) -> Failure | None:
     try:
         proc = subprocess.run(solver + shlex.split(config) + [path],
                               capture_output=True, text=True, timeout=timeout)
@@ -137,10 +172,12 @@ def run_one(solver: list[str], config: str, path: str, inst: Instance, optimum: 
         return Failure("unsolved", f"s {status}" + "".join(f"; {e}" for e in errors), config)
     if errors:
         return Failure("wrong", "; ".join(errors), config)
+    if cover is not None:
+        record_coverage(cover, lock, config, proc.stdout)
     return None
 
 
-def run_text(solver, configs, text, workdir, timeout, max_vars, exit_codes=frozenset({0})):
+def run_text(solver, configs, text, workdir, timeout, max_vars, exit_codes=frozenset({0}), cover=None, lock=None):
     """Runs every configuration on an instance given as WCNF text. The
     instance is parsed back from the text, so the brute force and the checker
     see exactly what the solver reads."""
@@ -151,7 +188,7 @@ def run_text(solver, configs, text, workdir, timeout, max_vars, exit_codes=froze
         f.write(text)
     try:
         return [f for config in configs
-                if (f := run_one(solver, config, path, inst, optimum, timeout, exit_codes)) is not None]
+                if (f := run_one(solver, config, path, inst, optimum, timeout, exit_codes, cover, lock)) is not None]
     finally:
         os.unlink(path)
 
@@ -260,8 +297,12 @@ def main(argv: list[str] | None = None) -> int:
     failures = 0
     shrinks = 0
     with tempfile.TemporaryDirectory() as workdir:
-        def run(text, config_list):
-            return run_text(solver, config_list, text, workdir, args.timeout, args.max_vars, exit_codes)
+        cover: dict = {}
+        lock = threading.Lock()
+
+        def run(text, config_list, count=False):
+            return run_text(solver, config_list, text, workdir, args.timeout, args.max_vars, exit_codes,
+                            cover if count else None, lock)
 
         regressions = [] if args.no_regressions else sorted(args.save_dir.glob("*.wcnf"))
         for path in regressions:
@@ -273,7 +314,7 @@ def main(argv: list[str] | None = None) -> int:
         def job(i):
             rng = random.Random(args.seed * 1000003 + i)
             text = instance_text(random_instance(rng, args.max_vars, args.unweighted, args.max2sat))
-            return i, text, run(text, configs)
+            return i, text, run(text, configs, count=True)
 
         with ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
             results = list(pool.map(job, range(args.start, args.start + args.count)))
@@ -304,6 +345,7 @@ def main(argv: list[str] | None = None) -> int:
                         line += f"; saved {save_regression(args.save_dir, saved, small, origin)}"
                 print(line)
 
+    print_coverage(cover)
     print(f"fuzz: {len(regressions)} regressions and {args.count} random instances "
           f"(seed {args.seed}) x {len(configs)} configurations: {failures} failures")
     return 1 if failures else 0

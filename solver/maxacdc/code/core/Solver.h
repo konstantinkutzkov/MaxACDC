@@ -798,6 +798,19 @@ class Solver {
   // point), 2 a unit (at level 0); called before lkContradiction().
   void traceContradiction(int kind, Lit assumed, const vec<Lit>& group, const vec<Lit>& learned);
   void traceClose();  // the trailer; the file is closed
+  // C13, step 4 (11 Nov): the conditions of Lemma L, checked at run time with
+  // -acdc-lookahead-check=N (0: off). The explanations are always checked; the
+  // running counts (against a count made again) and the fixpoint (no rule
+  // applies, except those the premise rule leaves out) every N-th time. A
+  // violation prints a line and aborts. The checks read the state and change
+  // none of it.
+  int lkCheck = 0;
+  uint64_t lkCheckTick = 0, lkCheckTick2 = 0, lkCheckedCounts = 0, lkCheckedExpl = 0, lkCheckedFix = 0;
+  void lkRequire(bool ok, const char* what);
+  bool lkPremiseExists(Lit pref, bool prefSet);
+  void lkCheckCounts(Lit p);
+  void lkCheckExplanation(Var c, int kind, Lit implied, int need);
+  void lkCheckFixpoint();
   void lkBegin();
   void lkEnd();
   void lkReset();

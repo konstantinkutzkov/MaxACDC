@@ -113,6 +113,24 @@ class ReaderTest(unittest.TestCase):
         self.assertEqual((summary["groups"], summary["fixes"], summary["units"]), (2, 1, 1))
         self.assertEqual(summary["logged_used"], 2)
 
+    def test_more_variables_announced_later(self):
+        # the encodings of the bound add variables during the search; 'H' is written again before the records that use them
+        def more(parts):
+            trailer = t_rec([2, 4, 2, 4, 2, 4, 2, 2, 1, 1, 2, 2, 4, 1, 16])  # four clauses were added
+            return parts[:5] + [b"H" + u(12), a_rec((9, 11))] + parts[5:-1] + [trailer]
+
+        with tempfile.TemporaryDirectory() as d:
+            summary, problems = T.summarize(small_trace(Path(d), more))
+        self.assertEqual(summary["variables"], 12)
+        self.assertEqual(problems, [])
+        # a literal of a variable that has not been announced is a problem
+        def unannounced(parts):
+            return parts[:5] + [a_rec((9, 11))] + parts[5:4 + 3] + [k_rec(1, 0, 0, 6, (30, 9), (), [])] + parts[7:]
+
+        with tempfile.TemporaryDirectory() as d:
+            summary, problems = T.summarize(small_trace(Path(d), unannounced))
+        self.assertTrue(any("out of range" in p for p in problems), problems)
+
     def test_hash_does_not_depend_on_the_order(self):
         rng = random.Random(3)
         for _ in range(100):

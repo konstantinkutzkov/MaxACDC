@@ -5895,6 +5895,8 @@ CRef Solver::propagateForLK(bool further) {
     // 	if (shortenSoftClauses(p))
     // 	  break;
   }
+  if (lkCheck && lkInCall && confl == CRef_Undef && falseVar == var_Undef && ++lkCheckTick2 % lkCheck == 0)
+    lkCheckFixpoint();  // C13, step 4
   lk_propagations += num_props;
   lk_ticks += myTicks;
   return confl;
@@ -9785,18 +9787,128 @@ void Solver::lkUbCut() {
   if (lkCallUsed) lkUbCutsUsed++;
 }
 
+bool Solver::lkPremiseExists(Lit pref, bool prefSet) {
+  const std::vector<std::pair<Lit, int>>& terms = pcTerms[var(pref)];
+  if (prefSet && level(var(pref)) > decisionLevel()) return true;
+  for (size_t k = 0; k < lkChosen.size(); k++)
+    if (level(var(terms[lkChosen[k]].first)) > decisionLevel()) return true;
+  return false;
+}
+
 bool Solver::lkInCallPremise(Lit pref, bool prefSet) {
   // An inference of the lookahead needs a premise that belongs to the lookahead:
   // a literal assigned after the node began. Without one, it is a consequence of
   // the node alone, which the main search would have drawn, and the analysis of
   // the lookahead, which traces every conflict back to the literals it assumed,
   // does not expect it. Skipping it is sound.
-  const std::vector<std::pair<Lit, int>>& terms = pcTerms[var(pref)];
-  if (prefSet && level(var(pref)) > decisionLevel()) return true;
-  for (size_t k = 0; k < lkChosen.size(); k++)
-    if (level(var(terms[lkChosen[k]].first)) > decisionLevel()) return true;
+  if (lkPremiseExists(pref, prefSet)) return true;
   lkSkipped++;
   return false;
+}
+
+// C13, step 4 (11 Nov): the checks of Lemma L's conditions; see Solver.h.
+void Solver::lkRequire(bool ok, const char* what) {
+  if (ok) return;
+  printf("c LKCHECK FAILED: %s (call %llu, decision level %d)\n", what, (unsigned long long)lkCalls, decisionLevel());
+  fflush(stdout);
+  abort();
+}
+
+void Solver::lkCheckCounts(Lit p) {
+  // The running counts are those of the true terms that were facts of the node, and of the
+  // literals of the call taken off the trail so far, before p, which is being taken off now.
+  lkCheckedCounts++;
+  const int idx = trailIndex(var(p));
+  for (size_t k = 0; k < lkCons.size(); k++) {
+    int c = lkCons[k];
+    if (lkBase[c] == LK_DEAD) continue;
+    const std::vector<std::pair<Lit, int>>& terms = pcTerms[c];
+    int fresh = 0;
+    for (size_t i = 0; i < terms.size(); i++) {
+      if (value(terms[i].first) != l_True) continue;
+      Var tv = var(terms[i].first);
+      // A fact of the node is in the count from the start, a literal of the call once it has been taken off the
+      // trail. The trail index of a fact of the node is not always up to date, so the level decides for those.
+      if (level(tv) <= decisionLevel() || trailIndex(tv) < idx) fresh += terms[i].second;
+    }
+    lkRequire(lkCnt[c] == fresh, "a running count differs from a count made again");
+  }
+}
+
+void Solver::lkCheckExplanation(Var c, int kind, Lit implied, int need) {
+  // The conditions of Lemma L for the explanation in lkChosen. kind 1: K1, a term
+  // is forced false (implied is its negation); 2: K2, a conflict; 3: K3, the
+  // preferred literal is forced.
+  lkCheckedExpl++;
+  const std::vector<std::pair<Lit, int>>& terms = pcTerms[c];
+  Lit pref = pcPref[c];
+  lkRequire(!pcGone(c), "the constraint of a variable that is gone is used");
+  // An original variable can be a soft literal itself (a unit soft clause), so auxiVar() does not tell a dummy
+  // variable p_c from one of F; the dummy variables are those made after the original ones.
+  lkRequire(var(pref) < nbOrignalVars, "the preferred literal is not a literal of F");
+  for (size_t i = 0; i < terms.size(); i++) {
+    Var tv = var(terms[i].first);
+    lkRequire(!pcGone(tv), "a term is a variable that is gone");
+    lkRequire(tv < nbOrignalVars, "a term is not a literal of F");
+  }
+  int sum = 0;
+  for (size_t k = 0; k < lkChosen.size(); k++) {
+    for (size_t j = 0; j < k; j++) lkRequire(lkChosen[j] != lkChosen[k], "a term is chosen twice");
+    lkRequire(value(terms[lkChosen[k]].first) == l_True, "a term of the explanation is not true");
+    sum += terms[lkChosen[k]].second;
+  }
+  lkRequire(sum > need, "the explanation does not exceed the bound");
+  for (size_t k = 0; k < lkChosen.size(); k++)
+    lkRequire(sum - terms[lkChosen[k]].second <= need, "the explanation is not minimal");
+  if (kind == 3) {
+    lkRequire(value(pref) == l_Undef, "K3 on a preferred literal that is set");
+  } else {
+    lkRequire(value(pref) == l_False, "K1 or K2 on a preferred literal that is not false");
+    if (kind == 1) lkRequire(value(implied) == l_Undef, "K1 forces a literal that is set");
+  }
+  if (kind == 2 && lkChosen.size() == 1)
+    lkRequire(level(var(pref)) > decisionLevel() && level(var(terms[lkChosen[0]].first)) > decisionLevel(),
+              "a conflict of two literals that has a fact of the node");
+  else
+    lkRequire(lkPremiseExists(pref, kind != 3), "an inference without a premise from the call");
+}
+
+void Solver::lkCheckFixpoint() {
+  // At the end of a propagation with no conflict, no rule applies, except those
+  // that the premise rule leaves out (and a conflict of two literals with a fact
+  // of the node). This also checks the thresholds that decide when a rule is tried.
+  lkCheckedFix++;
+  for (size_t k = 0; k < lkCons.size(); k++) {
+    int c = lkCons[k];
+    if (lkBase[c] == LK_DEAD) continue;
+    Lit pref = pcPref[c];
+    lbool pv = value(pref);
+    if (pv == l_True) continue;
+    const std::vector<std::pair<Lit, int>>& terms = pcTerms[c];
+    int bound = pcBound[c], W = 0;
+    for (size_t i = 0; i < terms.size(); i++)
+      if (value(terms[i].first) == l_True) W += terms[i].second;
+    if (W > bound) {  // K3 (the preferred literal is open) or K2 (it is false)
+      lkCollect(c);
+      lkChoose(c, bound);
+      if (pv == l_False && lkChosen.size() == 1) {
+        Lit a = pref, b = ~terms[lkChosen[0]].first;
+        lkRequire(level(var(a)) <= decisionLevel() || level(var(b)) <= decisionLevel(), "K2 applies at the fixpoint");
+      } else {
+        lkRequire(!lkPremiseExists(pref, pv == l_False), pv == l_False ? "K2 applies at the fixpoint" : "K3 applies at the fixpoint");
+      }
+    } else if (pv == l_False) {  // K1
+      int slack = bound - W;
+      bool collected = false;
+      for (size_t i = 0; i < terms.size(); i++) {
+        if (terms[i].second <= slack || value(terms[i].first) != l_Undef) continue;
+        if (!collected) lkCollect(c);
+        collected = true;
+        lkChoose(c, bound - terms[i].second);
+        lkRequire(!lkPremiseExists(pref, true), "K1 applies at the fixpoint");
+      }
+    }
+  }
 }
 
 CRef Solver::lkAlloc() {
@@ -9870,6 +9982,7 @@ CRef Solver::lkAct(Var c, bool further) {
   if (pv == l_Undef) {  // K3
     lkChoose(c, bound);
     if (!lkInCallPremise(pref, false)) return CRef_Undef;
+    if (lkCheck) lkCheckExplanation(c, 3, pref, bound);
     lkLits.clear();
     lkLits.push(pref);
     for (size_t k = 0; k < lkChosen.size(); k++) lkLits.push(~terms[lkChosen[k]].first);
@@ -9888,6 +10001,7 @@ CRef Solver::lkAct(Var c, bool further) {
       // it cannot happen where the main check works in both directions.
       Lit a = pref, b = ~terms[lkChosen[0]].first;
       if (level(var(a)) <= decisionLevel() || level(var(b)) <= decisionLevel()) return CRef_Undef;
+      if (lkCheck) lkCheckExplanation(c, 2, pref, bound);
       binConfl[0] = a;
       binConfl[1] = b;
       binConflCRef = CRef_Undef;
@@ -9897,6 +10011,7 @@ CRef Solver::lkAct(Var c, bool further) {
       return CRef_Bin;
     }
     if (!lkInCallPremise(pref, true)) return CRef_Undef;
+    if (lkCheck) lkCheckExplanation(c, 2, pref, bound);
     lkLits.clear();
     lkLits.push(pref);
     for (size_t k = 0; k < lkChosen.size(); k++) lkLits.push(~terms[lkChosen[k]].first);
@@ -9912,6 +10027,7 @@ CRef Solver::lkAct(Var c, bool further) {
     if (w <= slack || value(t) != l_Undef) continue;
     lkChoose(c, bound - w);
     if (!lkInCallPremise(pref, true)) continue;
+    if (lkCheck) lkCheckExplanation(c, 1, ~t, bound - w);
     lkLits.clear();
     lkLits.push(~t);
     lkLits.push(pref);
@@ -9930,6 +10046,7 @@ CRef Solver::lkPropagateLit(Lit p, bool further) {
   // the counts of the constraints it is a term of, and try those whose count
   // has passed its threshold; and try the constraint whose preferred literal
   // p has just made false.
+  if (lkCheck && ++lkCheckTick % lkCheck == 0) lkCheckCounts(p);  // C13, step 4
   int l = toInt(p);
   if (l + 1 < (int)lkStart.size()) {
     const int k0 = lkStart[l], k1 = lkStart[l + 1];
@@ -10251,12 +10368,13 @@ void Solver::pcPrint() {
          ", \"lk_conflicts\": %" PRIu64 ", \"lk_leaked\": %" PRIu64 ", \"lk_skipped\": %" PRIu64
          ", \"lk_calls\": %" PRIu64 ", \"lk_updates\": %" PRIu64 ", \"lk_checks\": %" PRIu64
          ", \"lk_explained\": %" PRIu64 ", \"lk_binary\": %" PRIu64 ", \"lk_contras\": %" PRIu64
-         ", \"lk_contras_used\": %" PRIu64 ", \"lk_ub_cuts\": %" PRIu64 ", \"lk_ub_cuts_used\": %" PRIu64 "}\n",
+         ", \"lk_contras_used\": %" PRIu64 ", \"lk_ub_cuts\": %" PRIu64 ", \"lk_ub_cuts_used\": %" PRIu64
+         ", \"lk_check_counts\": %" PRIu64 ", \"lk_check_explanations\": %" PRIu64 ", \"lk_check_fixpoints\": %" PRIu64 "}\n",
          pcConstraints, pcSkipHard, pcSkipFixed, pcSkipNeg, pcSkipNever, pcChecks, pcForced,
          pcConflicts, conflicts, pcFreed, pcChecksPref, pcForcedPref, pcAsClauses,
          pcFamilyClauses, lkConstraints, lkEntries.size(), lkActs, lkForced, lkConflicts,
          lkLeaked, lkSkipped, lkCalls, lkUpdates, lkChecks, lkExplained, lkBinary, lkContras,
-         lkContrasUsed, lkUbCuts, lkUbCutsUsed);
+         lkContrasUsed, lkUbCuts, lkUbCutsUsed, lkCheckedCounts, lkCheckedExpl, lkCheckedFix);
   fflush(stdout);
   traceClose();  // C13, step 7a
 }
