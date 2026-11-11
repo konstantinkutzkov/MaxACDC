@@ -742,6 +742,37 @@ class Solver {
   std::vector<int> lkThr, lkCnt, lkBase;
   uint64_t lkConstraints = 0;
   void lkInit();
+  // C13, step 2: the lookahead mode. lkActive is set at the end of lkInit. At
+  // the start of the first phase of a lookahead call, lkBegin takes the counts
+  // lkBase from the assignment: the weight of the true terms of each
+  // constraint, or a count far below every threshold for a constraint that
+  // cannot act in this call (its preferred literal is true, or it mentions a
+  // gone variable). While propagateForLK takes literals off the trail,
+  // lkPropagateLit adds the weight of a term to the counts lkCnt of its
+  // constraints, and when a count passes lkThr, lkAct runs the rules K1-K3 of
+  // Lemma L on that constraint, as the check does but with a minimal
+  // explanation (lkCollect, lkChoose) that is a temporary clause. Every reset of
+  // the trail cuts it back to trailRecord, so lkReset copies lkBase back and
+  // frees the temporary clauses; lkEnd does so on every way out of the call.
+  bool lkActive = false, lkInCall = false;
+  std::vector<int> lkCons;                         // the constraints with entries
+  std::vector<std::pair<Var, CRef>> lkReasons;     // the temporary reasons of the call, by variable
+  vec<CRef> lkConfl;                               // the temporary conflict clauses of the call
+  std::vector<std::pair<int, int>> lkSel;          // (trail index, term index) of the true terms
+  std::vector<int> lkChosen;                       // the term indices of an explanation
+  vec<Lit> lkLits;
+  uint64_t lkActs = 0, lkForced = 0, lkConflicts = 0, lkLeaked = 0, lkSkipped = 0;
+  void lkBegin();
+  void lkEnd();
+  void lkReset();
+  void lkFlush();
+  CRef lkPropagateLit(Lit p, bool further);
+  CRef lkAct(Var c, bool further);
+  void lkCollect(Var c);
+  void lkChoose(Var c, int need);
+  CRef lkAlloc();
+  bool lkInCallPremise(Lit pref, bool prefSet);
+  void lkEnqueue(Lit lit, CRef cr, bool further);
   void pcPrint();
 
   void addHardClausesForSoftClauses();

@@ -1,0 +1,28 @@
+c fuzz.py regression: exit under the configuration '-acdc-fixed -acdc-lookahead -acdc-one-way'
+c exit code -6: Assertion failed: (value(p) == l_Undef), function uncheckedEnqueue, file Solver.cc, line 3223.
+c found as s1-i103
+1 2 -8 0
+1 11 1 0
+1 4 -3 0
+1 1 -7 0
+1 11 -6 0
+1 6 7 0
+1 2 9 0
+1 -12 -7 0
+1 8 -12 0
+1 -6 7 0
+1 -5 0
+1 3 12 0
+1 -4 -8 0
+1 3 9 0
+1 -9 12 0
+1 -13 -1 0
+1 9 6 0
+1 -3 13 0
+1 -2 1 0
+1 3 -10 0
+1 -2 10 0
+1 -12 7 0
+1 -4 -7 0
+1 8 -2 0
+1 -5 -4 0

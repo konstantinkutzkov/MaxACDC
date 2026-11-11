@@ -5866,6 +5866,13 @@ CRef Solver::propagateForLK(bool further) {
     NextClause:;
     }
     ws.shrink(i - j);
+    if (lkInCall && confl == CRef_Undef && falseVar == var_Undef) {  // C13: the constraints
+      CRef lc = lkPropagateLit(p, further);
+      if (lc != CRef_Undef) {
+        confl = lc;
+        qhead = trail.size();
+      }
+    }
     /*
     if (sinzVars.size()>0 && dynVar(var(p)) && confl == CRef_Undef
         && (falseVar==var_Undef || (decisionLevel()==0 && !further))) {
@@ -6403,6 +6410,13 @@ bool Solver::lookahead() {
 // static bool switch_mode = false;
 // static void SIGALRM_switch(int signum) { switch_mode = true; }
 
+// C13: begins the counts of a lookahead call, and ends them on every way out of it.
+struct LkGuard {
+  Solver& s;
+  explicit LkGuard(Solver& s_) : s(s_) { s.lkBegin(); }
+  ~LkGuard() { s.lkEnd(); }
+};
+
 bool Solver::lookahead_() {
 #ifdef analyzeRunRimes
   double debutLAtime = cpuTime();
@@ -6529,6 +6543,7 @@ bool Solver::lookahead_() {
   orderHeapAuxi.build(vs);
 
   setBeginRecords();
+  LkGuard lkGuard(*this);  // C13
   while (1) {
     Var v = pickAuxiVar();
     if (v == var_Undef) break;
@@ -6565,6 +6580,7 @@ bool Solver::lookahead_() {
       if (falseVar != var_Undef) confl = CRef_Undef;
       if (confl != CRef_Undef) {
         lookbackResetTrail(confl, var_Undef, core, nbConfl == lb);
+        lkReset();  // C13
         if (core.lits.size() == 0 && lb > nbConfl) {
           // assert(decisionLevel() > 0);
           vec<Lit>& reasons = core.reasons;
@@ -6600,6 +6616,7 @@ bool Solver::lookahead_() {
 #endif
       } else if (falseVar != var_Undef) {  // printf("\n");
         lookbackResetTrail(reason(falseVar), falseVar, core, false);
+        lkReset();  // C13
 #ifdef printTestedVar
         printf("$ %d %d\n", falseVar, nbConfl);
 #endif
@@ -6640,6 +6657,7 @@ bool Solver::lookahead_() {
   }
   trail.shrink(trail.size() - trailRecord);
   qhead = trailRecord;
+  lkEnd();  // C13: the second phase, furtherLookahead (FurtherLA.cc), calls propagateForLK too, with resets of its own, and does not use the constraints
   restoreCoreLitLockForLK(unLockVarsRecord);
 
   nbConfl += furtherLookahead(lb - nbConfl - costByLA, toHarden);
@@ -9187,6 +9205,7 @@ lbool Solver::presolveByScip(vec<lbool>& scipOptmodel, int64_t& scipcostUB,
 
 void Solver::relocAll(ClauseAllocator& to) {
   if (pcOn) pcFlushConflicts();  // MaxACDC (C12): before any clause is moved
+  lkFlush();                     // C13: likewise
   nbGrbgCllct++;
   // All watchers:
   //
@@ -9597,9 +9616,12 @@ void Solver::lkInit() {
   lkCnt.assign(n, 0);
   lkBase.assign(n, 0);
   lkConstraints = 0;
+  lkCons.clear();
+  lkActive = false;
   for (int c = 0; c < n; c++) {
     if (pcPref[c] == lit_Undef) continue;
     lkConstraints++;
+    lkCons.push_back(c);
     int maxw = 0;
     for (size_t i = 0; i < pcTerms[c].size(); i++) {
       lkStart[toInt(pcTerms[c][i].first) + 1]++;
@@ -9641,6 +9663,227 @@ void Solver::lkInit() {
     fprintf(stderr, "c acdc-lookahead: the data does not agree with the constraints\n");
     exit(1);
   }
+  lkActive = true;
+}
+
+// C13, step 2 (11 Nov): the lookahead mode; see Solver.h, solver/PLAN.md (C13)
+// and Lemma L in notes/practical_design_notes.md. A count far below every
+// threshold marks a constraint that cannot act in a call.
+static const int LK_DEAD = -(1 << 28);
+
+void Solver::lkBegin() {
+  if (!lkActive) return;
+  lkInCall = true;
+  for (size_t k = 0; k < lkCons.size(); k++) {
+    int c = lkCons[k];
+    const std::vector<std::pair<Lit, int>>& terms = pcTerms[c];
+    bool dead = value(pcPref[c]) == l_True || pcGone(c);
+    int sum = 0;
+    for (size_t i = 0; i < terms.size() && !dead; i++) {
+      if (pcGone(var(terms[i].first)))
+        dead = true;
+      else if (value(terms[i].first) == l_True)
+        sum += terms[i].second;
+    }
+    lkBase[c] = dead ? LK_DEAD : sum;
+  }
+  lkCnt = lkBase;
+}
+
+void Solver::lkEnd() {
+  if (!lkActive) return;
+  lkReset();
+  lkInCall = false;
+}
+
+void Solver::lkReset() {
+  // The trail has been cut back to trailRecord, so the counts are those of the
+  // start of the call; and the analysis that read the temporary clauses of the
+  // call is over, so they can go.
+  lkCnt = lkBase;
+  lkFlush();
+  for (size_t i = 0; i < lkReasons.size(); i++) {
+    Var v = lkReasons[i].first;
+    CRef cr = lkReasons[i].second;
+    // Not expected: the literal is still set, with this clause as its reason.
+    // The clause is left, so that none is freed that is still used. A variable
+    // that has been set again, by a unit that the lookahead learned, has
+    // another reason now, and the clause can go.
+    if (value(v) != l_Undef && vardata[v].reason == cr) {
+      lkLeaked++;
+      assert(false);
+      continue;
+    }
+    pcFreeClause(cr);
+    if (vardata[v].reason == cr) vardata[v].reason = CRef_Undef;
+  }
+  lkReasons.clear();
+}
+
+void Solver::lkFlush() {
+  // The conflict clauses of the call, which no variable refers to. Called by
+  // lkReset, and before every garbage collection.
+  for (int i = 0; i < lkConfl.size(); i++) pcFreeClause(lkConfl[i]);
+  lkConfl.clear();
+}
+
+bool Solver::lkInCallPremise(Lit pref, bool prefSet) {
+  // An inference of the lookahead needs a premise that belongs to the lookahead:
+  // a literal assigned after the node began. Without one, it is a consequence of
+  // the node alone, which the main search would have drawn, and the analysis of
+  // the lookahead, which traces every conflict back to the literals it assumed,
+  // does not expect it. Skipping it is sound.
+  const std::vector<std::pair<Lit, int>>& terms = pcTerms[var(pref)];
+  if (prefSet && level(var(pref)) > decisionLevel()) return true;
+  for (size_t k = 0; k < lkChosen.size(); k++)
+    if (level(var(terms[lkChosen[k]].first)) > decisionLevel()) return true;
+  lkSkipped++;
+  return false;
+}
+
+CRef Solver::lkAlloc() {
+  CRef cr = ca.alloc(lkLits, false);
+  ca[cr].setLastPoint(0);  // tagged as a temporary clause of the fork (pcTemp)
+  return cr;
+}
+
+void Solver::lkEnqueue(Lit lit, CRef cr, bool further) {
+  // As propagateForLK does for a literal that a clause forces.
+  if (!uncheckedEnqueueForLK(lit, cr)) {  // a soft clause is falsified
+    if (decisionLevel() > 0 || further) qhead = trail.size();
+    if (falseVar == var_Undef) falseVar = var(lit);
+  }
+}
+
+void Solver::lkCollect(Var c) {
+  // The true terms of c, the earliest on the trail first.
+  const std::vector<std::pair<Lit, int>>& terms = pcTerms[c];
+  lkSel.clear();
+  for (size_t i = 0; i < terms.size(); i++)
+    if (value(terms[i].first) == l_True)
+      lkSel.push_back(std::make_pair(trailIndex(var(terms[i].first)), (int)i));
+  std::sort(lkSel.begin(), lkSel.end());
+}
+
+void Solver::lkChoose(Var c, int need) {
+  // lkChosen: a minimal set of the true terms of c whose weight exceeds need.
+  // Terms are taken earliest first until the weight exceeds need, and then the
+  // latest ones that are not needed are dropped, so that no term is left that
+  // could go.
+  const std::vector<std::pair<Lit, int>>& terms = pcTerms[c];
+  lkChosen.clear();
+  int sum = 0;
+  for (size_t k = 0; k < lkSel.size() && sum <= need; k++) {
+    lkChosen.push_back(lkSel[k].second);
+    sum += terms[lkSel[k].second].second;
+  }
+  for (int k = (int)lkChosen.size() - 1; k >= 0; k--) {
+    int w = terms[lkChosen[k]].second;
+    if (sum - w > need) {
+      sum -= w;
+      lkChosen.erase(lkChosen.begin() + k);
+    }
+  }
+  assert(sum > need);
+}
+
+CRef Solver::lkAct(Var c, bool further) {
+  // The rules of Lemma L on the constraint of c, under the lookahead's
+  // assignment: K1, a term that no longer fits is forced false; K2, a conflict;
+  // K3, the preferred literal is forced. The weights are counted again from the
+  // assignment, so a wrong count can only miss or repeat a try.
+  Lit pref = pcPref[c];
+  lbool pv = value(pref);
+  if (pv == l_True) return CRef_Undef;
+  const std::vector<std::pair<Lit, int>>& terms = pcTerms[c];
+  int bound = pcBound[c], W = 0, maxOpen = 0;
+  for (size_t i = 0; i < terms.size(); i++) {
+    lbool val = value(terms[i].first);
+    if (val == l_True)
+      W += terms[i].second;
+    else if (val == l_Undef && terms[i].second > maxOpen)
+      maxOpen = terms[i].second;
+  }
+  if (W <= bound && (pv == l_Undef || bound - W >= maxOpen)) return CRef_Undef;
+  lkActs++;
+  lkCollect(c);
+  if (pv == l_Undef) {  // K3
+    lkChoose(c, bound);
+    if (!lkInCallPremise(pref, false)) return CRef_Undef;
+    lkLits.clear();
+    lkLits.push(pref);
+    for (size_t k = 0; k < lkChosen.size(); k++) lkLits.push(~terms[lkChosen[k]].first);
+    CRef cr = lkAlloc();
+    lkReasons.push_back(std::make_pair(var(pref), cr));
+    lkForced++;
+    lkEnqueue(pref, cr, further);
+    return CRef_Undef;
+  }
+  if (W > bound) {  // K2
+    lkChoose(c, bound);
+    if (lkChosen.size() == 1) {
+      // A conflict of two literals is a binary conflict for the analysis, which
+      // wants both literals to belong to the lookahead and reads no clause. If
+      // one is a fact of the node, the conflict is skipped: that is sound, and
+      // it cannot happen where the main check works in both directions.
+      Lit a = pref, b = ~terms[lkChosen[0]].first;
+      if (level(var(a)) <= decisionLevel() || level(var(b)) <= decisionLevel()) return CRef_Undef;
+      binConfl[0] = a;
+      binConfl[1] = b;
+      binConflCRef = CRef_Undef;
+      lkConflicts++;
+      return CRef_Bin;
+    }
+    if (!lkInCallPremise(pref, true)) return CRef_Undef;
+    lkLits.clear();
+    lkLits.push(pref);
+    for (size_t k = 0; k < lkChosen.size(); k++) lkLits.push(~terms[lkChosen[k]].first);
+    CRef cr = lkAlloc();
+    lkConfl.push(cr);
+    lkConflicts++;
+    return cr;
+  }
+  int slack = bound - W;  // K1
+  for (size_t i = 0; i < terms.size(); i++) {
+    Lit t = terms[i].first;
+    int w = terms[i].second;
+    if (w <= slack || value(t) != l_Undef) continue;
+    lkChoose(c, bound - w);
+    if (!lkInCallPremise(pref, true)) continue;
+    lkLits.clear();
+    lkLits.push(~t);
+    lkLits.push(pref);
+    for (size_t k = 0; k < lkChosen.size(); k++) lkLits.push(~terms[lkChosen[k]].first);
+    CRef cr = lkAlloc();
+    lkReasons.push_back(std::make_pair(var(t), cr));
+    lkForced++;
+    lkEnqueue(~t, cr, further);
+    if (falseVar != var_Undef && (decisionLevel() > 0 || further)) break;
+  }
+  return CRef_Undef;
+}
+
+CRef Solver::lkPropagateLit(Lit p, bool further) {
+  // p has just been taken off the trail by propagateForLK. Add its weight to
+  // the counts of the constraints it is a term of, and try those whose count
+  // has passed its threshold; and try the constraint whose preferred literal
+  // p has just made false.
+  int l = toInt(p);
+  if (l + 1 < (int)lkStart.size()) {
+    for (int k = lkStart[l]; k < lkStart[l + 1]; k++) {
+      int c = lkEntries[k].c;
+      int cnt = (lkCnt[c] += lkEntries[k].w);
+      if (cnt <= lkThr[c]) continue;
+      lbool pv = value(pcPref[c]);
+      if (pv == l_True || (pv == l_Undef && cnt <= pcBound[c])) continue;
+      CRef cr = lkAct(c, further);
+      if (cr != CRef_Undef) return cr;
+      if (falseVar != var_Undef && (decisionLevel() > 0 || further)) return CRef_Undef;
+    }
+  }
+  Var v = var(p);
+  if (v < (Var)pcPref.size() && pcPref[v] == ~p && lkCnt[v] > lkThr[v]) return lkAct(v, further);
+  return CRef_Undef;
 }
 
 bool Solver::pcGone(Var v) {
@@ -9933,9 +10176,11 @@ void Solver::pcPrint() {
          ", \"reasons_freed\": %" PRIu64 ", \"checks_pref\": %" PRIu64
          ", \"forced_pref\": %" PRIu64 ", \"as_clauses\": %" PRIu64
          ", \"family_clauses\": %" PRIu64 ", \"lk_constraints\": %" PRIu64
-         ", \"lk_entries\": %zu}\n",
+         ", \"lk_entries\": %zu, \"lk_acts\": %" PRIu64 ", \"lk_forced\": %" PRIu64
+         ", \"lk_conflicts\": %" PRIu64 ", \"lk_leaked\": %" PRIu64 ", \"lk_skipped\": %" PRIu64 "}\n",
          pcConstraints, pcSkipHard, pcSkipFixed, pcSkipNeg, pcSkipNever, pcChecks, pcForced,
          pcConflicts, conflicts, pcFreed, pcChecksPref, pcForcedPref, pcAsClauses,
-         pcFamilyClauses, lkConstraints, lkEntries.size());
+         pcFamilyClauses, lkConstraints, lkEntries.size(), lkActs, lkForced, lkConflicts,
+         lkLeaked, lkSkipped);
   fflush(stdout);
 }

@@ -239,9 +239,9 @@ int main(int argc, char** argv) {
                           "way (a)). 0: off.",
                           0, IntRange(0, INT32_MAX));
     BoolOption c13_lookahead("MAXACDC", "acdc-lookahead",
-                             "With -acdc-fixed, let the lookahead use the "
-                             "constraints, with running counts of their true "
-                             "terms (C13). Step 1: only the data is built.",
+                             "With -acdc-fixed, let the first phase of the "
+                             "lookahead use the constraints, with running "
+                             "counts of their true terms (C13).",
                              false);
 
 #ifdef FLAG_USE_SCIP

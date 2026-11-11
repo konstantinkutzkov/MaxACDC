@@ -268,8 +268,9 @@ The explanation is the clause (ℓ_v ∨ ¬U ∨ ¬t) in K1 and (ℓ_v ∨ ¬U) 
 - Minimality is for strength, not for soundness. A premise set U′ ⊇ U gives a longer clause, implied by the family clause, so (a) holds for it too; the main search's conflict clauses, which list all true terms, are of this kind. A small explanation gives a small group and a general learned clause.
 - The counters only decide when a rule is tried. A wrong counter causes a missed or a spurious try, never an invalid inference.
 - Way (a) of C14 is the same statement with Fam(K) stored in the database; its correctness is that of (M) on E.
-- Not covered by the lemma, and unchanged: the second phase (`furtherLookahead`), where the constraints are not used in the first version; and the constraints of eliminated variables, which are not used, as in the main search.
-- What the code must meet, to be asserted in a debug mode: every explanation is a minimal premise set, or a superset of one; its terms are true and assigned before the derived literal; the constraint is not gone; the terms are literals of variables of F, none of them a p_c.
+- Not covered by the lemma, and unchanged: the second phase (`furtherLookahead` in `FurtherLA.cc`, which also calls `propagateForLK` and `lookbackResetTrail`, with resets of its own), where the constraints are switched off; and the constraints of eliminated variables, which are not used, as in the main search.
+- An inference whose premises were all assigned before the call is not made. Soundness does not need this, since an omitted inference is an incomplete propagation. The analysis of the lookahead needs it: it traces every conflict back to the literals assumed in the call, and a literal that the node alone implies, as a constraint can when the main check has not drawn the consequence (its direction forcing l_v is off with `-acdc-one-way`, and it is armed only in `lPropagate`), reached its branch for a learned unit with the literal already set (found by `tools/diff_fuzz.py`, 11 Nov).
+- What the code must meet, to be asserted in a debug mode: every explanation is a minimal premise set, or a superset of one; its terms are true and assigned before the derived literal; at least one premise was assigned in the call; the constraint is not gone; the terms are literals of variables of F, none of them a p_c.
 
 ## 2. Representation and propagation
 

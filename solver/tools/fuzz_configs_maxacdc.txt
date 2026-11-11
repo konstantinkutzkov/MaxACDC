@@ -11,5 +11,7 @@
 -acdc-fixed -acdc-clauses=1000000   # C14 way (a): every family written as permanent clauses
 -acdc-fixed -acdc-clauses=3         # C14 way (a): only the small families, so that both modes meet in one instance
 -acdc-fixed -acdc-clauses=3 -acdc-keep-reasons -acdc-one-way   # C14 way (a) with the other switches of C12
--acdc-fixed -acdc-lookahead   # C13 step 1: the data of the lookahead's counts is built and checked; nothing uses it yet
--acdc-fixed -acdc-lookahead -acdc-clauses=3   # C13 step 1 with some constraints written as clauses, so some have no entry
+-acdc-fixed -acdc-lookahead   # C13: the constraints in the first phase of the lookahead
+-acdc-fixed -acdc-lookahead -acdc-clauses=3   # C13 with some constraints written as clauses, so some have no entry
+-acdc-fixed -acdc-lookahead -acdc-one-way   # C13 with the one-way check of the main search: the lookahead forces l_v alone
+-acdc-fixed -acdc-lookahead -acdc-keep-reasons   # C13 with the old kept clauses
