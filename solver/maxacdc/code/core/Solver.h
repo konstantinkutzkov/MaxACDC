@@ -720,6 +720,28 @@ class Solver {
   int pcClausesMax = 0;
   uint64_t pcAsClauses = 0, pcFamilyClauses = 0;
   bool pcWriteFamily(Lit pref, int bound, std::vector<std::pair<Lit, int>> terms, uint64_t cap);
+  // C13 (11 Nov), step 1: -acdc-lookahead lets the lookahead use the constraints
+  // (solver/PLAN.md, C13; Lemma L in notes/practical_design_notes.md). The
+  // lookahead will keep running counts of the true terms of each constraint,
+  // in its first phase only: counted from the assignment at the start of a
+  // call, added to when propagateForLK takes a term off the trail, and copied
+  // back at each reset, which always cuts the trail back to trailRecord. This
+  // step builds the data, at the end of pcInit, and nothing uses it yet.
+  // lkStart[l] .. lkStart[l + 1] delimit, in lkEntries, the entries of the
+  // literal with index l: the constraints in which it is a term, and its weight
+  // there. lkThr[c] is the bound of the constraint of the variable c minus its
+  // largest term weight: it can act only once its count exceeds lkThr[c].
+  // lkCnt and lkBase hold the running counts and their values at the start of
+  // a call.
+  bool pcLookahead = false;
+  struct LkEntry {
+    int c, w;
+  };
+  std::vector<int> lkStart;
+  std::vector<LkEntry> lkEntries;
+  std::vector<int> lkThr, lkCnt, lkBase;
+  uint64_t lkConstraints = 0;
+  void lkInit();
   void pcPrint();
 
   void addHardClausesForSoftClauses();

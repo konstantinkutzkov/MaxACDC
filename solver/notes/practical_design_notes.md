@@ -239,6 +239,38 @@ the identity follows from the one for F.
   identity, and Lemma 3.1 for random preferred literals. All checks passed on
   200 extended and 200 native instances (5 Nov).
 
+**The constraints in the lookahead (C13, added 11 November).** This says what the lookahead may do with the constraints of the default design, and why its cuts and the clauses learned from them stay valid. The argument is the one that justifies MaxCDCL's own learned clauses. The single fact taken from MaxCDCL is (M) below. The label "Lemma L" is a placeholder.
+
+*Setting.*
+- F̂, its hard clauses H (the clauses of F and the definitions p_c ⇔ c) and its soft units are as above. An assignment is feasible if it satisfies H, its score is the number of soft units it satisfies, and OPT(F̂) = OPT(F). The soft clauses are unweighted, as in the fork.
+- The constraints are those of the default design (PLAN.md, part 2). For a variable v with a constraint, with preferred literal ℓ_v, C(ℓ_v) reads: ℓ_v = 1, or Σ_{t ∈ T_v, t true} w_t ≤ b_v. The terms t are literals of variables of F other than v, with integer weights w_t > 0 (equal terms merged, complementary terms cancelled), and b_v ≥ 0 is an integer. K is the set of these constraints. An assignment is admissible if it is feasible and satisfies all of K. By the default design (Lemmas 2.4′ and 3.1), some optimal assignment is admissible, so the best admissible score is OPT(F̂).
+- LB is the score of the incumbent. An assignment is improving if it is admissible and its score exceeds LB. MaxCDCL solves F with the constraints added, and every clause of its database is satisfied by every improving assignment: the clauses of H, because they are hard, and the learned ones, by its own invariant.
+- The family of C(ℓ_v) is the set of clauses (ℓ_v ∨ ¬t₁ ∨ … ∨ ¬t_k) over the minimal sets {t₁, …, t_k} of terms of total weight above b_v (PLAN.md, C14). Fam(K) is the union over K. Every admissible assignment satisfies every clause of Fam(K): if it sets ℓ_v = 0, its true terms weigh at most b_v, so not all terms of a set of weight above b_v are true.
+
+*(M), taken from MaxCDCL.* Let E be a clause database whose clauses are all satisfied by every improving assignment. Suppose the lookahead and the conflict analysis of MaxCDCL run on E, and every literal they propagate has a reason, a clause of E whose other literals are false and were assigned earlier on the trail. Then the groups of soft units, the cuts, the hardened literals and the learned clauses they produce are satisfied by every improving assignment. This is the property that MaxCDCL's own learning rests on. It was read from the code (`lookahead_`, `lookbackResetTrail`, `analyzeSoftConflict`), and not yet checked against MaxCDCL's paper. Its hypothesis, every clause satisfied by every improving assignment, is wider than "the clauses MaxCDCL learns itself", so it is slightly more than a proof about MaxCDCL's own clauses alone gives. Accepted as the base (the user, 11 Nov): it is the usual assumption that the base solver is correct for databases of lemmas that are valid for the assignments still sought. The constraints enter only through the setting: that some optimum is admissible makes "F with the constraints" an instance with the optimum OPT(F), and (M) is then MaxCDCL's correctness on that instance.
+
+*Lemma L (the constraints in the lookahead).* In the first phase of the lookahead, a constraint C(ℓ_v) may act by one of three rules.
+- (K1) ℓ_v is false, the true terms weigh at most b_v, t is an open term, and U is a minimal set of true terms with w(U) + w_t > b_v: derive ¬t.
+- (K2) ℓ_v is false and U is a minimal set of true terms with w(U) > b_v: a conflict.
+- (K3) ℓ_v is open and U is a minimal set of true terms with w(U) > b_v: derive ℓ_v.
+
+The explanation is the clause (ℓ_v ∨ ¬U ∨ ¬t) in K1 and (ℓ_v ∨ ¬U) in K2 and K3. Then:
+- (a) the explanation is a clause of Fam(K), and every admissible assignment satisfies it;
+- (b) under the lookahead's assignment it is unit, with the derived literal as the unit literal (K1, K3), or falsified (K2), and its other literals were assigned before the derived literal;
+- (c) the lookahead with these rules, whichever rule it tries and however incomplete its propagation, is a run of the unchanged lookahead on E = D ∪ Fam(K), with reasons from E. By (M), its groups, cuts, hardened literals and learned clauses are satisfied by every improving assignment. So no cut removes an improving assignment, and the solver stays exact.
+
+*Proof.*
+- (a) Admissibility gives the second part. For the first part: in K2 and K3, a minimal set U of weight above b_v is a minimal set, so (ℓ_v ∨ ¬U) is in the family. In K1, let U′ be all the true terms, so w(U′) ≤ b_v, and let U ⊆ U′ be minimal with w(U) + w_t > b_v; then w(U) ≤ b_v. Put S = U ∪ {t}. Then w(S) > b_v; removing t leaves w(U) ≤ b_v; removing u ∈ U leaves w(U∖u) + w_t ≤ b_v by the minimality of U. So S is a minimal set, and the clause is in the family.
+- (b) The terms of U are true, so the literals ¬u are false. ℓ_v is false in K1 and K2 and open in K3, and t is open in K1. The premises are read from the assignment at the moment of the inference, so they precede the derived literal on the trail.
+- (c) By (a) and (b), every inference is a unit propagation, or a conflict, over a clause of Fam(K), with that clause as its reason. Which rule is tried, and when, only selects the inference. An omitted inference is an incomplete propagation, which the lookahead tolerates, since its own propagation stops early in places. All clauses of E are satisfied by every improving assignment: those of D by the setting, those of Fam(K) by (a), since improving assignments are admissible. So (M) applies. As for exactness: the search discards only assignments that are not improving, and an improving assignment exists while the incumbent is not optimal, since an optimum is admissible. ∎
+
+*Remarks.*
+- Minimality is for strength, not for soundness. A premise set U′ ⊇ U gives a longer clause, implied by the family clause, so (a) holds for it too; the main search's conflict clauses, which list all true terms, are of this kind. A small explanation gives a small group and a general learned clause.
+- The counters only decide when a rule is tried. A wrong counter causes a missed or a spurious try, never an invalid inference.
+- Way (a) of C14 is the same statement with Fam(K) stored in the database; its correctness is that of (M) on E.
+- Not covered by the lemma, and unchanged: the second phase (`furtherLookahead`), where the constraints are not used in the first version; and the constraints of eliminated variables, which are not used, as in the main search.
+- What the code must meet, to be asserted in a debug mode: every explanation is a minimal premise set, or a superset of one; its terms are true and assigned before the derived literal; the constraint is not gone; the terms are literals of variables of F, none of them a p_c.
+
 ## 2. Representation and propagation
 
 **Counters, not watched literals.** Each constraint keeps two numbers: its

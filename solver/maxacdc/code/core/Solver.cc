@@ -9582,7 +9582,65 @@ void Solver::pcInit() {
       pcOcc[toInt(terms[i].first)].push_back(v);
     pcTerms[v] = terms;
   }
+  if (pcLookahead) lkInit();  // C13, step 1
   if (pcDump) fflush(stdout);
+}
+
+// C13, step 1 (11 Nov): the data of the lookahead's running counts, built from
+// the constraints that pcInit registered (a constraint written as clauses, or
+// one that never acts, has no entry in pcPref). Nothing reads it yet; see
+// Solver.h. The data is checked against the lists that the check uses.
+void Solver::lkInit() {
+  int n = (int)pcPref.size();
+  lkStart.assign(2 * n + 1, 0);
+  lkThr.assign(n, 0);
+  lkCnt.assign(n, 0);
+  lkBase.assign(n, 0);
+  lkConstraints = 0;
+  for (int c = 0; c < n; c++) {
+    if (pcPref[c] == lit_Undef) continue;
+    lkConstraints++;
+    int maxw = 0;
+    for (size_t i = 0; i < pcTerms[c].size(); i++) {
+      lkStart[toInt(pcTerms[c][i].first) + 1]++;
+      if (pcTerms[c][i].second > maxw) maxw = pcTerms[c][i].second;
+    }
+    lkThr[c] = pcBound[c] - maxw;
+  }
+  for (int l = 0; l < 2 * n; l++) lkStart[l + 1] += lkStart[l];
+  lkEntries.assign(lkStart[2 * n], LkEntry{0, 0});
+  std::vector<int> next(lkStart.begin(), lkStart.end() - 1);
+  for (int c = 0; c < n; c++) {
+    if (pcPref[c] == lit_Undef) continue;
+    for (size_t i = 0; i < pcTerms[c].size(); i++) {
+      int at = next[toInt(pcTerms[c][i].first)]++;
+      lkEntries[at].c = c;
+      lkEntries[at].w = pcTerms[c][i].second;
+    }
+  }
+  // The data must agree with pcOcc and pcTerms: the same constraints in the
+  // same order for each literal, the same weights, and the thresholds.
+  bool ok = (int)lkEntries.size() == lkStart[2 * n];
+  for (int l = 0; l < 2 * n && ok; l++) {
+    ok = lkStart[l + 1] - lkStart[l] == (int)pcOcc[l].size();
+    for (int k = lkStart[l]; ok && k < lkStart[l + 1]; k++) {
+      int c = lkEntries[k].c, w = 0;
+      ok = c == (int)pcOcc[l][k - lkStart[l]];
+      for (size_t i = 0; ok && i < pcTerms[c].size(); i++)
+        if (toInt(pcTerms[c][i].first) == l) w = pcTerms[c][i].second;
+      ok = ok && w > 0 && w == lkEntries[k].w;
+    }
+  }
+  for (int c = 0; c < n && ok; c++) {
+    if (pcPref[c] == lit_Undef) continue;
+    int maxw = 0;
+    for (size_t i = 0; i < pcTerms[c].size(); i++) maxw = std::max(maxw, pcTerms[c][i].second);
+    ok = lkThr[c] == pcBound[c] - maxw;
+  }
+  if (!ok) {
+    fprintf(stderr, "c acdc-lookahead: the data does not agree with the constraints\n");
+    exit(1);
+  }
 }
 
 bool Solver::pcGone(Var v) {
@@ -9874,9 +9932,10 @@ void Solver::pcPrint() {
          ", \"conflicts\": %" PRIu64 ", \"search_conflicts\": %" PRIu64
          ", \"reasons_freed\": %" PRIu64 ", \"checks_pref\": %" PRIu64
          ", \"forced_pref\": %" PRIu64 ", \"as_clauses\": %" PRIu64
-         ", \"family_clauses\": %" PRIu64 "}\n",
+         ", \"family_clauses\": %" PRIu64 ", \"lk_constraints\": %" PRIu64
+         ", \"lk_entries\": %zu}\n",
          pcConstraints, pcSkipHard, pcSkipFixed, pcSkipNeg, pcSkipNever, pcChecks, pcForced,
          pcConflicts, conflicts, pcFreed, pcChecksPref, pcForcedPref, pcAsClauses,
-         pcFamilyClauses);
+         pcFamilyClauses, lkConstraints, lkEntries.size());
   fflush(stdout);
 }

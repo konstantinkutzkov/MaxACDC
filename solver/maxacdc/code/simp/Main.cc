@@ -238,6 +238,11 @@ int main(int argc, char** argv) {
                           "permanent clauses, and let the check skip it (C14, "
                           "way (a)). 0: off.",
                           0, IntRange(0, INT32_MAX));
+    BoolOption c13_lookahead("MAXACDC", "acdc-lookahead",
+                             "With -acdc-fixed, let the lookahead use the "
+                             "constraints, with running counts of their true "
+                             "terms (C13). Step 1: only the data is built.",
+                             false);
 
 #ifdef FLAG_USE_SCIP
     IntOption scip_cpu_lim("MAIN", "scip-cpu-lim",
@@ -260,6 +265,7 @@ int main(int argc, char** argv) {
     S.pcKeep = c12_keep;
     S.pcOneWay = c12_oneway;
     S.pcClausesMax = c14_clauses;
+    S.pcLookahead = c13_lookahead;
     if (drup || strlen(drup_file)) {
       S.drup_file = strlen(drup_file) ? fopen(drup_file, "wb") : stdout;
       if (S.drup_file == NULL) {
