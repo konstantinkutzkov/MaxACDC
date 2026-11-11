@@ -4551,6 +4551,7 @@ bool Solver::collectAssumedLits(vec<Lit>& lits, int pathC, int endIndex) {
         lits.push(~p);
       } else {
         Clause& rc = ca[confl];
+        lkSee(rc);  // C13
         // Special case for binary clauses: the first one has to be SAT
         if (rc.size() == 2) pushTrueLitAt0(rc);
         for (int j = 1; j < rc.size(); j++) {
@@ -4581,9 +4582,11 @@ void Solver::simplelookback(CRef confl, Var falseVar, vec<Lit>& lits) {
       seen[var(binConfl[0])] = 1;
       seen[var(binConfl[1])] = 1;
       pathC = 2;
+      if (lkBinMine) lkUsed = true;  // C13
     } else {
       pathC = 0;
       Clause& c = ca[confl];
+      lkSee(c);  // C13
       if (c.size() == 2) pushTrueLitAt0(c);
       for (int i = 0; i < c.size(); i++) {
         Lit q = c[i];
@@ -5966,6 +5969,7 @@ void Solver::lookbackResetTrail(CRef confl, Var falseVar, Core& core, bool last,
     seen[var(binConfl[0])] = 1;
     seen[var(binConfl[1])] = 1;
     pathC = 2;
+    if (lkBinMine) lkUsed = true;  // C13
     debut = 0;
     if (VSIDS) {
       varBumpActivity(var(binConfl[0]), .1);
@@ -5973,6 +5977,7 @@ void Solver::lookbackResetTrail(CRef confl, Var falseVar, Core& core, bool last,
     }
   } else {
     Clause& c = ca[confl];
+    lkSee(c);  // C13
     if (falseVar == var_Undef)
       debut = 0;
     else {
@@ -6034,6 +6039,7 @@ void Solver::lookbackResetTrail(CRef confl, Var falseVar, Core& core, bool last,
       } else {
         if (auxiVar(v)) insertAuxiVarOrder(v);
         Clause& rc = ca[confl];
+        lkSee(rc);  // C13
         // Special case for binary clauses: the first one has to be SAT
         if (rc.size() == 2) pushTrueLitAt0(rc);
         int nbSeen = 0;
@@ -6557,6 +6563,7 @@ bool Solver::lookahead_() {
         vec<Lit> ps;
         if (!learnIsetClause(confl, falseVar, ps)) {
           assert(ps.size() == 1);
+          lkContradiction();  // C13
           restoreCoreLitLockForLK(unLockVarsRecord);
           // cntxt.coresEnd = currentNbCores; cntxt.costByLA=nbConfl;
           costByLA += nbConfl;
@@ -6580,6 +6587,7 @@ bool Solver::lookahead_() {
       if (falseVar != var_Undef) confl = CRef_Undef;
       if (confl != CRef_Undef) {
         lookbackResetTrail(confl, var_Undef, core, nbConfl == lb);
+        lkContradiction();  // C13
         lkReset();  // C13
         if (core.lits.size() == 0 && lb > nbConfl) {
           // assert(decisionLevel() > 0);
@@ -6616,6 +6624,7 @@ bool Solver::lookahead_() {
 #endif
       } else if (falseVar != var_Undef) {  // printf("\n");
         lookbackResetTrail(reason(falseVar), falseVar, core, false);
+        lkContradiction();  // C13
         lkReset();  // C13
 #ifdef printTestedVar
         printf("$ %d %d\n", falseVar, nbConfl);
@@ -6630,6 +6639,7 @@ bool Solver::lookahead_() {
         costByLA += nbConfl;
         softConflictFlag = true;
         nbLKsuccess++;
+        lkUbCut();  // C13
         totalPrunedLB += lb;
         totalPrunedLB2 += lb * lb;
         totalConflLits += conflLits.size();
@@ -6667,6 +6677,7 @@ bool Solver::lookahead_() {
   if (lb == costByLA) {
     softConflictFlag = true;
     nbLKsuccess++;
+    lkUbCut();  // C13
     totalPrunedLB += lb;
     totalPrunedLB2 += lb * lb;
     totalConflLits += conflLits.size();
@@ -9674,6 +9685,8 @@ static const int LK_DEAD = -(1 << 28);
 void Solver::lkBegin() {
   if (!lkActive) return;
   lkInCall = true;
+  lkCalls++;
+  lkUsed = lkBinMine = lkCallUsed = false;
   for (size_t k = 0; k < lkCons.size(); k++) {
     int c = lkCons[k];
     const std::vector<std::pair<Lit, int>>& terms = pcTerms[c];
@@ -9694,6 +9707,10 @@ void Solver::lkEnd() {
   if (!lkActive) return;
   lkReset();
   lkInCall = false;
+  // The counters of step 3 hold at every end of a call.
+  assert(lkExplained + lkBinary == lkForced + lkConflicts);
+  assert(lkContrasUsed <= lkContras && lkUbCutsUsed <= lkUbCuts && lkUbCuts <= lkCalls);
+  assert(lkUbCuts == nbLKsuccess);
 }
 
 void Solver::lkReset() {
@@ -9727,6 +9744,27 @@ void Solver::lkFlush() {
   lkConfl.clear();
 }
 
+void Solver::lkContradiction() {
+  // A contradiction of the first phase has been traced back: it used a
+  // constraint if the trace-back read an explanation of the mode (lkSee).
+  if (!lkActive) return;
+  lkContras++;
+  if (lkUsed) {
+    lkContrasUsed++;
+    lkCallUsed = true;
+    // Only an explanation of the call can have been read.
+    assert(lkReasons.size() > 0 || lkConfl.size() > 0 || lkBinMine);
+  }
+  lkUsed = lkBinMine = false;
+}
+
+void Solver::lkUbCut() {
+  // A call ended in a UB-cut: the upper bound at the node is not above the incumbent.
+  if (!lkActive) return;
+  lkUbCuts++;
+  if (lkCallUsed) lkUbCutsUsed++;
+}
+
 bool Solver::lkInCallPremise(Lit pref, bool prefSet) {
   // An inference of the lookahead needs a premise that belongs to the lookahead:
   // a literal assigned after the node began. Without one, it is a consequence of
@@ -9742,6 +9780,7 @@ bool Solver::lkInCallPremise(Lit pref, bool prefSet) {
 }
 
 CRef Solver::lkAlloc() {
+  lkExplained++;
   CRef cr = ca.alloc(lkLits, false);
   ca[cr].setLastPoint(0);  // tagged as a temporary clause of the fork (pcTemp)
   return cr;
@@ -9792,6 +9831,7 @@ CRef Solver::lkAct(Var c, bool further) {
   // assignment: K1, a term that no longer fits is forced false; K2, a conflict;
   // K3, the preferred literal is forced. The weights are counted again from the
   // assignment, so a wrong count can only miss or repeat a try.
+  lkChecks++;
   Lit pref = pcPref[c];
   lbool pv = value(pref);
   if (pv == l_True) return CRef_Undef;
@@ -9832,6 +9872,8 @@ CRef Solver::lkAct(Var c, bool further) {
       binConfl[1] = b;
       binConflCRef = CRef_Undef;
       lkConflicts++;
+      lkBinary++;
+      lkBinMine = true;  // the trace-back reads no clause for it
       return CRef_Bin;
     }
     if (!lkInCallPremise(pref, true)) return CRef_Undef;
@@ -9870,16 +9912,25 @@ CRef Solver::lkPropagateLit(Lit p, bool further) {
   // p has just made false.
   int l = toInt(p);
   if (l + 1 < (int)lkStart.size()) {
-    for (int k = lkStart[l]; k < lkStart[l + 1]; k++) {
+    const int k0 = lkStart[l], k1 = lkStart[l + 1];
+    int k = k0;
+    for (; k < k1; k++) {
       int c = lkEntries[k].c;
       int cnt = (lkCnt[c] += lkEntries[k].w);
       if (cnt <= lkThr[c]) continue;
       lbool pv = value(pcPref[c]);
       if (pv == l_True || (pv == l_Undef && cnt <= pcBound[c])) continue;
       CRef cr = lkAct(c, further);
-      if (cr != CRef_Undef) return cr;
-      if (falseVar != var_Undef && (decisionLevel() > 0 || further)) return CRef_Undef;
+      if (cr != CRef_Undef) {
+        lkUpdates += k - k0 + 1;
+        return cr;
+      }
+      if (falseVar != var_Undef && (decisionLevel() > 0 || further)) {
+        lkUpdates += k - k0 + 1;
+        return CRef_Undef;
+      }
     }
+    lkUpdates += k1 - k0;
   }
   Var v = var(p);
   if (v < (Var)pcPref.size() && pcPref[v] == ~p && lkCnt[v] > lkThr[v]) return lkAct(v, further);
@@ -10177,10 +10228,14 @@ void Solver::pcPrint() {
          ", \"forced_pref\": %" PRIu64 ", \"as_clauses\": %" PRIu64
          ", \"family_clauses\": %" PRIu64 ", \"lk_constraints\": %" PRIu64
          ", \"lk_entries\": %zu, \"lk_acts\": %" PRIu64 ", \"lk_forced\": %" PRIu64
-         ", \"lk_conflicts\": %" PRIu64 ", \"lk_leaked\": %" PRIu64 ", \"lk_skipped\": %" PRIu64 "}\n",
+         ", \"lk_conflicts\": %" PRIu64 ", \"lk_leaked\": %" PRIu64 ", \"lk_skipped\": %" PRIu64
+         ", \"lk_calls\": %" PRIu64 ", \"lk_updates\": %" PRIu64 ", \"lk_checks\": %" PRIu64
+         ", \"lk_explained\": %" PRIu64 ", \"lk_binary\": %" PRIu64 ", \"lk_contras\": %" PRIu64
+         ", \"lk_contras_used\": %" PRIu64 ", \"lk_ub_cuts\": %" PRIu64 ", \"lk_ub_cuts_used\": %" PRIu64 "}\n",
          pcConstraints, pcSkipHard, pcSkipFixed, pcSkipNeg, pcSkipNever, pcChecks, pcForced,
          pcConflicts, conflicts, pcFreed, pcChecksPref, pcForcedPref, pcAsClauses,
          pcFamilyClauses, lkConstraints, lkEntries.size(), lkActs, lkForced, lkConflicts,
-         lkLeaked, lkSkipped);
+         lkLeaked, lkSkipped, lkCalls, lkUpdates, lkChecks, lkExplained, lkBinary, lkContras,
+         lkContrasUsed, lkUbCuts, lkUbCutsUsed);
   fflush(stdout);
 }

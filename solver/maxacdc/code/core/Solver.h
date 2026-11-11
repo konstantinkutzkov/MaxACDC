@@ -762,6 +762,25 @@ class Solver {
   std::vector<int> lkChosen;                       // the term indices of an explanation
   vec<Lit> lkLits;
   uint64_t lkActs = 0, lkForced = 0, lkConflicts = 0, lkLeaked = 0, lkSkipped = 0;
+  // C13, step 3: the counters of the mode. The funnel: lkUpdates (a count was
+  // updated), lkChecks (a count passed its threshold and the check ran), lkActs
+  // (a rule applied), lkForced and lkConflicts (what it produced), lkExplained
+  // (temporary clauses built; a conflict of two literals has none: lkBinary).
+  // The outcome: lkCalls (calls of the first phase), lkContras (contradictions
+  // it traced back: each a group, a fix or a unit), lkUbCuts (calls that ended
+  // in a UB-cut: the lookahead showed that the upper bound at the node is not
+  // above the incumbent). lkContrasUsed and lkUbCutsUsed are those in which the
+  // trace-back read an explanation of the mode: lkSee sets lkUsed when it does,
+  // lkBinMine marks a conflict of two literals as the mode's, lkCallUsed is
+  // lkUsed of the call.
+  uint64_t lkCalls = 0, lkUpdates = 0, lkChecks = 0, lkExplained = 0, lkBinary = 0;
+  uint64_t lkContras = 0, lkContrasUsed = 0, lkUbCuts = 0, lkUbCutsUsed = 0;
+  bool lkUsed = false, lkBinMine = false, lkCallUsed = false;
+  void lkSee(Clause& c) {
+    if (lkInCall && pcTemp(c)) lkUsed = true;
+  }
+  void lkContradiction();  // accounts one contradiction, before lkReset
+  void lkUbCut();          // accounts one UB-cut
   void lkBegin();
   void lkEnd();
   void lkReset();
