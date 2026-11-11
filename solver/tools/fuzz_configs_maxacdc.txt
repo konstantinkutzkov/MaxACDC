@@ -15,3 +15,4 @@
 -acdc-fixed -acdc-lookahead -acdc-clauses=3   # C13 with some constraints written as clauses, so some have no entry
 -acdc-fixed -acdc-lookahead -acdc-one-way   # C13 with the one-way check of the main search: the lookahead forces l_v alone
 -acdc-fixed -acdc-lookahead -acdc-keep-reasons   # C13 with the old kept clauses
+-acdc-fixed -acdc-lookahead -acdc-trace=/dev/null   # C13 step 7a: the trace, written to nowhere; the search is unchanged

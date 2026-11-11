@@ -61,7 +61,8 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 #include "mtl/Vec.h"
 #include "utils/Options.h"
 
-#include <vector>  // MaxACDC
+#include <string>   // MaxACDC
+#include <vector>   // MaxACDC
 
 // Don't change the actual numbers.
 #define LOCAL 0
@@ -781,6 +782,22 @@ class Solver {
   }
   void lkContradiction();  // accounts one contradiction, before lkReset
   void lkUbCut();          // accounts one UB-cut
+  // C13, step 7a (11 Nov): the trace of the lookahead's contradictions, for the
+  // necessity test (solver/PLAN.md, C13, step 7; the format is described in
+  // solver/maxacdc/FORK.md and read by tools/analysis/c13_trace.py). The solver
+  // only writes: the functions read its state and change none of it
+  // (core/AcdcTrace.cc).
+  std::string pcTracePath;  // -acdc-trace=<file>; empty: off
+  bool pcTraceOn = false;
+  struct AcdcTraceState;
+  AcdcTraceState* trs = nullptr;
+  void traceStart();  // the header and the database D0, before the search
+  void traceCall();   // the node's assignment, at the start of a call
+  void traceSync();   // the clause database, before a contradiction is traced back
+  // kind: 0 a group, 1 a fix (a clause learned at the first unique implication
+  // point), 2 a unit (at level 0); called before lkContradiction().
+  void traceContradiction(int kind, Lit assumed, const vec<Lit>& group, const vec<Lit>& learned);
+  void traceClose();  // the trailer; the file is closed
   void lkBegin();
   void lkEnd();
   void lkReset();

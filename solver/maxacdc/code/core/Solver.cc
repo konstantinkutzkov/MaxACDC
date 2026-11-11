@@ -6559,10 +6559,15 @@ bool Solver::lookahead_() {
     uncheckedEnqueueForLK(softLits[v]);
     CRef confl = propagateForLK();
     if (confl != CRef_Undef || falseVar != var_Undef) {
+      if (pcTraceOn) traceSync();  // C13, step 7a
       if (decisionLevel() == 0) {
         vec<Lit> ps;
         if (!learnIsetClause(confl, falseVar, ps)) {
           assert(ps.size() == 1);
+          if (pcTraceOn) {  // C13, step 7a
+            vec<Lit> none;
+            traceContradiction(2, softLits[v], none, ps);
+          }
           lkContradiction();  // C13
           restoreCoreLitLockForLK(unLockVarsRecord);
           // cntxt.coresEnd = currentNbCores; cntxt.costByLA=nbConfl;
@@ -6587,6 +6592,15 @@ bool Solver::lookahead_() {
       if (falseVar != var_Undef) confl = CRef_Undef;
       if (confl != CRef_Undef) {
         lookbackResetTrail(confl, var_Undef, core, nbConfl == lb);
+        if (pcTraceOn) {  // C13, step 7a
+          vec<Lit> learned;
+          const bool fix = core.lits.size() == 0 && lb > nbConfl;  // as the branch below
+          if (fix) {
+            learned.push(core.reasons.last());
+            for (int i = 0; i < core.reasons.size() - 1; i++) learned.push(core.reasons[i]);
+          }
+          traceContradiction(fix ? 1 : 0, softLits[v], core.lits, learned);
+        }
         lkContradiction();  // C13
         lkReset();  // C13
         if (core.lits.size() == 0 && lb > nbConfl) {
@@ -6624,6 +6638,10 @@ bool Solver::lookahead_() {
 #endif
       } else if (falseVar != var_Undef) {  // printf("\n");
         lookbackResetTrail(reason(falseVar), falseVar, core, false);
+        if (pcTraceOn) {  // C13, step 7a
+          vec<Lit> none;
+          traceContradiction(0, softLits[v], core.lits, none);
+        }
         lkContradiction();  // C13
         lkReset();  // C13
 #ifdef printTestedVar
@@ -8606,6 +8624,7 @@ lbool Solver::solve_() {
   if (UB > (inf + sup + 1) / 2) UB = (inf + sup + 1) / 2;
   if (UB > providedUB) UB = providedUB;
 
+  if (pcTraceOn) traceStart();  // C13, step 7a: D0, before the first search
   int nbVSIDSphase = 0, nbLRBphase = 0;
   do {
     status = l_Undef;
@@ -9701,6 +9720,7 @@ void Solver::lkBegin() {
     lkBase[c] = dead ? LK_DEAD : sum;
   }
   lkCnt = lkBase;
+  if (pcTraceOn) traceCall();  // C13, step 7a
 }
 
 void Solver::lkEnd() {
@@ -10238,4 +10258,5 @@ void Solver::pcPrint() {
          lkLeaked, lkSkipped, lkCalls, lkUpdates, lkChecks, lkExplained, lkBinary, lkContras,
          lkContrasUsed, lkUbCuts, lkUbCutsUsed);
   fflush(stdout);
+  traceClose();  // C13, step 7a
 }

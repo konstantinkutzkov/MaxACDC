@@ -243,6 +243,12 @@ int main(int argc, char** argv) {
                              "lookahead use the constraints, with running "
                              "counts of their true terms (C13).",
                              false);
+    StringOption c13_trace("MAXACDC", "acdc-trace",
+                           "With -acdc-fixed and -acdc-lookahead, write a trace "
+                           "of the lookahead's contradictions to this file "
+                           "(gzip), for the necessity test (C13, step 7); the "
+                           "search is unchanged.",
+                           "");
 
 #ifdef FLAG_USE_SCIP
     IntOption scip_cpu_lim("MAIN", "scip-cpu-lim",
@@ -266,6 +272,12 @@ int main(int argc, char** argv) {
     S.pcOneWay = c12_oneway;
     S.pcClausesMax = c14_clauses;
     S.pcLookahead = c13_lookahead;
+    S.pcTracePath = (const char*)c13_trace;  // MaxACDC (C13, step 7a)
+    S.pcTraceOn = !S.pcTracePath.empty();
+    if (S.pcTraceOn && !(c04_fixed && c13_lookahead)) {
+      printf("c acdc-trace needs -acdc-fixed and -acdc-lookahead\n");
+      exit(1);
+    }
     if (drup || strlen(drup_file)) {
       S.drup_file = strlen(drup_file) ? fopen(drup_file, "wb") : stdout;
       if (S.drup_file == NULL) {
