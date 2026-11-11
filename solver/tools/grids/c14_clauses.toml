@@ -1,0 +1,59 @@
+# C14, way (a): the family of every constraint written as permanent clauses
+# (agreed with the user, 10 Nov: "let us first see the results from way a)").
+# One new configuration, -acdc-fixed -acdc-clauses=100000, with the random seeds
+# 1-10, on the panel of C12 without gnp-d16_s9, whose families hold 40.7 million
+# clauses and cannot be written: the four Max-Cut graphs (660-780 clauses),
+# pm1s_80.1 (34,060) and p2500 (38,028). The plain fork, the kept clauses and
+# the new reasons have their conflict counts from c12_reasons and
+# c12_directions, since the counts are deterministic for a given seed. The
+# measure is the number of conflicts; the time is recorded, not compared. The
+# timeout is only a guard.
+name = "c14_clauses"
+timeout = 600
+optima = "../data/sets.csv"
+
+[external.maxacdc-clauses-seed1]
+unweighted = "maxacdc/code/simp/maxacdc -acdc-fixed -acdc-clauses=100000 -rnd-seed=1"
+
+[external.maxacdc-clauses-seed2]
+unweighted = "maxacdc/code/simp/maxacdc -acdc-fixed -acdc-clauses=100000 -rnd-seed=2"
+
+[external.maxacdc-clauses-seed3]
+unweighted = "maxacdc/code/simp/maxacdc -acdc-fixed -acdc-clauses=100000 -rnd-seed=3"
+
+[external.maxacdc-clauses-seed4]
+unweighted = "maxacdc/code/simp/maxacdc -acdc-fixed -acdc-clauses=100000 -rnd-seed=4"
+
+[external.maxacdc-clauses-seed5]
+unweighted = "maxacdc/code/simp/maxacdc -acdc-fixed -acdc-clauses=100000 -rnd-seed=5"
+
+[external.maxacdc-clauses-seed6]
+unweighted = "maxacdc/code/simp/maxacdc -acdc-fixed -acdc-clauses=100000 -rnd-seed=6"
+
+[external.maxacdc-clauses-seed7]
+unweighted = "maxacdc/code/simp/maxacdc -acdc-fixed -acdc-clauses=100000 -rnd-seed=7"
+
+[external.maxacdc-clauses-seed8]
+unweighted = "maxacdc/code/simp/maxacdc -acdc-fixed -acdc-clauses=100000 -rnd-seed=8"
+
+[external.maxacdc-clauses-seed9]
+unweighted = "maxacdc/code/simp/maxacdc -acdc-fixed -acdc-clauses=100000 -rnd-seed=9"
+
+[external.maxacdc-clauses-seed10]
+unweighted = "maxacdc/code/simp/maxacdc -acdc-fixed -acdc-clauses=100000 -rnd-seed=10"
+
+[sets.gen-maxcut-reg3]
+files = ["../data/generated/maxcut-reg3/maxcut-reg3_s5.mc"]
+options = "--format=maxcut"
+
+[sets.gen-maxcut-reg4]
+files = ["../data/generated/maxcut-reg4/maxcut-reg4_s4.mc", "../data/generated/maxcut-reg4/maxcut-reg4_s7.mc",
+         "../data/generated/maxcut-reg4/maxcut-reg4_s10.mc"]
+options = "--format=maxcut"
+
+[sets.biqmac-pm1s]
+files = ["../data/biqmac/all/mac/rudy/pm1s_80.1"]
+options = "--format=maxcut"
+
+[sets.borchers-2sat]
+files = ["../data/borchers/100varprobs/2satprobs/p2500.cnf"]

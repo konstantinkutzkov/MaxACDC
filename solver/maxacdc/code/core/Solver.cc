@@ -9440,6 +9440,11 @@ void Solver::c04Print() {
 // MaxACDC, C04 step 2, first version: the constraints of the fixed orientation
 // (solver/PLAN.md, part 2, "The default: fixed orientation").
 
+// C14, way (a): a ceiling on the clauses that -acdc-clauses writes in all,
+// so that a large N cannot fill the memory; a constraint that would pass it
+// keeps the check.
+#define PC_FAMILY_CEILING 3000000ULL
+
 void Solver::pcInit() {
   // For each variable v, the paper's preferred literal l_v, by the sign of the
   // effective gap g_v = d2(v) - d2(-v) + 2 (d1(v) - d1(-v)), and the constraint
@@ -9562,12 +9567,20 @@ void Solver::pcInit() {
       pcSkipNever++;
       continue;
     }
+    pcConstraints++;
+    // C14, way (a): a small family is written as permanent clauses, and the
+    // check never sees this constraint (no entry in pcPref and pcOcc).
+    if (pcClausesMax > 0 && pcFamilyClauses < PC_FAMILY_CEILING &&
+        pcWriteFamily(pref, bound, terms,
+                      std::min<uint64_t>((uint64_t)pcClausesMax, PC_FAMILY_CEILING - pcFamilyClauses))) {
+      pcAsClauses++;
+      continue;
+    }
     pcPref[v] = pref;
     pcBound[v] = bound;
     for (size_t i = 0; i < terms.size(); i++)
       pcOcc[toInt(terms[i].first)].push_back(v);
     pcTerms[v] = terms;
-    pcConstraints++;
   }
   if (pcDump) fflush(stdout);
 }
@@ -9576,6 +9589,66 @@ bool Solver::pcGone(Var v) {
   // Eliminated or substituted by MaxCDCL's simplification: the search does not
   // assign such a variable, so a constraint that mentions it is skipped.
   return isEliminated(v) || rpr[toInt(mkLit(v))] != lit_Undef;
+}
+
+// C14, way (a): the minimal sets of terms whose weight exceeds the bound. The
+// terms are sorted by weight, descending, and a set is built term by term in
+// that order and recorded as soon as its weight exceeds the bound. So the term
+// that completes a set is its lightest, and every proper subset weighs at most
+// the bound; and every minimal set is found, since all its prefixes weigh at
+// most the bound. suffix[j] is the weight of the terms j, j + 1, ... Each set
+// is recorded as its size and its indices. The search stops once it has seen
+// more than cap sets.
+static void pcCovers(const std::vector<int>& w, const std::vector<int>& suffix, int bound, int from,
+                     int sum, std::vector<int>& chosen, std::vector<int>& out, uint64_t& count,
+                     uint64_t cap) {
+  for (int j = from; j < (int)w.size() && count <= cap; j++) {
+    if (sum + suffix[j] <= bound) return;  // the terms left cannot exceed the bound
+    chosen.push_back(j);
+    if (sum + w[j] > bound) {
+      count++;
+      if (count <= cap) {
+        out.push_back((int)chosen.size());
+        out.insert(out.end(), chosen.begin(), chosen.end());
+      }
+    } else
+      pcCovers(w, suffix, bound, j + 1, sum + w[j], chosen, out, count, cap);
+    chosen.pop_back();
+  }
+}
+
+bool Solver::pcWriteFamily(Lit pref, int bound, std::vector<std::pair<Lit, int>> terms,
+                           uint64_t cap) {
+  // C(l_v): if l_v is false, the true terms weigh at most the bound. Its
+  // clauses: l_v and the negations of a minimal set of terms that weighs more
+  // than the bound, as the check's own reason clauses are. They are ordinary
+  // hard clauses, written as MaxCDCL writes its soft-literal clauses.
+  if (pcGone(var(pref))) return false;
+  for (size_t i = 0; i < terms.size(); i++)
+    if (pcGone(var(terms[i].first))) return false;
+  std::stable_sort(terms.begin(), terms.end(),
+                   [](const std::pair<Lit, int>& a, const std::pair<Lit, int>& b) {
+                     return a.second > b.second;
+                   });
+  std::vector<int> w(terms.size()), suffix(terms.size() + 1, 0);
+  for (size_t i = 0; i < terms.size(); i++) w[i] = terms[i].second;
+  for (int i = (int)terms.size() - 1; i >= 0; i--) suffix[i] = suffix[i + 1] + w[i];
+  std::vector<int> chosen, out;
+  uint64_t count = 0;
+  pcCovers(w, suffix, bound, 0, 0, chosen, out, count, cap);
+  if (count > cap) return false;
+  vec<Lit> ps;
+  for (size_t at = 0; at < out.size();) {
+    int k = out[at++];
+    ps.clear();
+    ps.push(pref);
+    for (int i = 0; i < k; i++) ps.push(~terms[out[at++]].first);
+    CRef cr = ca.alloc(ps, false);
+    clauses.push(cr);
+    attachClause(cr);
+  }
+  pcFamilyClauses += count;
+  return true;
 }
 
 CRef Solver::pcNewClause(vec<Lit>& ps) {
@@ -9800,8 +9873,10 @@ void Solver::pcPrint() {
          ", \"skip_never_acts\": %" PRIu64 ", \"checks\": %" PRIu64 ", \"forced\": %" PRIu64
          ", \"conflicts\": %" PRIu64 ", \"search_conflicts\": %" PRIu64
          ", \"reasons_freed\": %" PRIu64 ", \"checks_pref\": %" PRIu64
-         ", \"forced_pref\": %" PRIu64 "}\n",
+         ", \"forced_pref\": %" PRIu64 ", \"as_clauses\": %" PRIu64
+         ", \"family_clauses\": %" PRIu64 "}\n",
          pcConstraints, pcSkipHard, pcSkipFixed, pcSkipNeg, pcSkipNever, pcChecks, pcForced,
-         pcConflicts, conflicts, pcFreed, pcChecksPref, pcForcedPref);
+         pcConflicts, conflicts, pcFreed, pcChecksPref, pcForcedPref, pcAsClauses,
+         pcFamilyClauses);
   fflush(stdout);
 }

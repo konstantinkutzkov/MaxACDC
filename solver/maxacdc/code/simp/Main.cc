@@ -232,6 +232,12 @@ int main(int argc, char** argv) {
                           "preferred literal is false, as before C12 step 2: "
                           "the check never forces the preferred literal.",
                           false);
+    IntOption c14_clauses("MAXACDC", "acdc-clauses",
+                          "With -acdc-fixed, write the family of every "
+                          "constraint that has at most this many clauses as "
+                          "permanent clauses, and let the check skip it (C14, "
+                          "way (a)). 0: off.",
+                          0, IntRange(0, INT32_MAX));
 
 #ifdef FLAG_USE_SCIP
     IntOption scip_cpu_lim("MAIN", "scip-cpu-lim",
@@ -253,6 +259,7 @@ int main(int argc, char** argv) {
     S.pcDump = c04_dump;
     S.pcKeep = c12_keep;
     S.pcOneWay = c12_oneway;
+    S.pcClausesMax = c14_clauses;
     if (drup || strlen(drup_file)) {
       S.drup_file = strlen(drup_file) ? fopen(drup_file, "wb") : stdout;
       if (S.drup_file == NULL) {

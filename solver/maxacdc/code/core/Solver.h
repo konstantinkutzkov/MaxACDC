@@ -711,6 +711,15 @@ class Solver {
   std::vector<std::pair<int, int>> pcSel;  // (level, term index) of the true terms
   void pcCheckPref(Var c);
   CRef pcPropagateLit(Lit p);
+  // C14, way (a): -acdc-clauses=N writes the family of every constraint that
+  // has at most N clauses as permanent clauses, once, in pcInit, and the check
+  // never sees that constraint. The family is the set of minimal sets of terms
+  // whose weight exceeds the bound, each as a clause of l_v and the negations
+  // of its terms. pcWriteFamily returns false, and writes nothing, if the
+  // family has more than cap clauses or a variable of the constraint is gone.
+  int pcClausesMax = 0;
+  uint64_t pcAsClauses = 0, pcFamilyClauses = 0;
+  bool pcWriteFamily(Lit pref, int bound, std::vector<std::pair<Lit, int>> terms, uint64_t cap);
   void pcPrint();
 
   void addHardClausesForSoftClauses();

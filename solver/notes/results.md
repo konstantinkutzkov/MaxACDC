@@ -499,3 +499,162 @@ Read from the code, to explain why the kept clauses still add something, and why
 - By frequency, the lookahead is the main suspect, probing second, and vivification is hardly a candidate. They are not separated: the fork has no switch for probing or vivification, and the counters cannot tell them apart.
 
 C12 closed (10 November): the slowdown of C11 is gone (the time per conflict on gnp-d16_s9 is the plain fork's), the missing direction is repaired, and the exactness harness passes on both draws (1,000 instances × 6 configurations each, seeds 1 and 2 on 9 November; 300 instances, seed 1, on 10 November). What the stored clauses add on the 4-regular graphs and on p2500 goes to C14, which writes a constraint's family as permanent clauses where it is small (way (a)), and to C13, which brings the constraints into the lookahead where it is large.
+
+## C14, step 1: the families as permanent clauses, way (a) (10 November)
+
+C12 left a question: with the direction repaired, the kept clauses still needed 0.67–0.78 of the conflicts of the new reasons on the 4-regular graphs and 0.75 on `p2500`. The code says that only routines that read clauses without calling our check can be the source (the lookahead, the probing and vivification of `simplifyAll`, the soft-literal incompatibilities). The kept clauses are a changing subset of a constraint's family (C12, "What the kept clauses are"). Way (a) writes the whole family once, as permanent clauses. If the kept clauses gained their reach, a complete family should match them or do better.
+
+The switch is `-acdc-clauses=N` (working name): each constraint whose family has at most N clauses is written at the end of `pcInit` as ordinary hard clauses, and our check never sees it (`maxacdc/FORK.md`). The exactness harness passes on both draws, seeds 1 and 2, 1,000 instances × 9 configurations each (0 failures). Its Max 2-SAT draw exercises both modes: on its first 300 instances, 288 have constraints, and with N = 3, 219 of them mix clauses and the check.
+
+The measurement: the panel of C12 without `gnp-d16_s9`, whose families hold 40.7 million clauses and cannot be written: the four Max-Cut graphs, `p2500` and `pm1s_80.1`. `-acdc-fixed -acdc-clauses=100000` with the seeds 1–10: 60 runs, all solved, 4 parallel jobs (`tools/grids/c14_clauses.toml`, `results/c14_clauses.csv`, tables from `tools/analysis/c14_clauses.py`). The other configurations repeat from C12. The measure is the number of conflicts. Medians over the seeds, and the ratios of "clauses" to the others with the Mann–Whitney p-value:
+
+| instance | constraints as clauses (clauses) | plain | kept, both ways | new, both ways | clauses | clauses / kept, both ways | clauses / new, both ways | clauses / plain |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| maxcut-reg3_s5 | 220 (660) | 48,317 | 47,853 | 45,878 | 49,724 | 1.04 (p 0.79) | 1.08 (p 0.91) | 1.03 (p 0.85) |
+| maxcut-reg4_s10 | 130 (780) | 41,412 | 17,214 | 25,517 | 16,956 | 0.99 (p 0.57) | 0.66 (p 0.006) | 0.41 (p < 0.001) |
+| maxcut-reg4_s4 | 130 (780) | 40,246 | 17,534 | 23,486 | 16,400 | 0.94 (p 0.011) | 0.70 (p 0.002) | 0.41 (p < 0.001) |
+| maxcut-reg4_s7 | 130 (780) | 113,773 | 34,218 | 44,102 | 38,820 | 1.13 (p 0.47) | 0.88 (p 0.47) | 0.34 (p < 0.001) |
+| p2500 | 98 (42,335) | 12,334 | 4,910 | 6,556 | 3,802 | 0.77 (p 0.005) | 0.58 (p 0.001) | 0.31 (p < 0.001) |
+| pm1s_80.1 | 80 (34,060) | 6,195 | 6,374 | 6,196 | 5,315 | 0.83 (p 0.054) | 0.86 (p 0.089) | 0.86 (p 0.014) |
+
+Against the kept clauses before C12 (kept, one way, the state that C12 started from), the ratios are 1.09, 1.02, 1.05, 1.13, 0.53 and 0.79.
+
+- **On the 4-regular graphs, the complete family reaches the kept clauses.** 0.99, 0.94 and 1.13 of the conflicts of kept both ways, and one of three differences is significant (maxcut-reg4_s4, in favour of the clauses). Against the new reasons with the direction, which have no clauses, it needs 0.66–0.88. So what the kept clauses added on top of the direction was their reach into the routines that read clauses, and a permanent family gives it. Our check does nothing there: no conflicts, no forced literals.
+- **On maxcut-reg3_s5 nothing helps.** With the direction, every variant needs 0.95–1.03 of the plain fork's conflicts (new reasons 0.95, kept clauses 0.99, complete family 1.03), as in C10 and C12.
+- **On p2500 and pm1s_80.1 the complete family goes below the kept clauses**: 0.77 (p 0.005) and 0.83 (p 0.054). On pm1s_80.1 it is also the first variant below the plain fork (0.86, p 0.014); the others were at 1.00–1.03. Two things limit what this says:
+  - At the root, MaxCDCL's own preprocessing fixes soft clauses as satisfied with the family present: 64 of 500 on p2500 and 4 of 632 on pm1s_80.1, in every seed. In every other configuration it fixes none (seed 1, all instances), and with the complete family it fixes none on the Max-Cut graphs either. The constraint acts at the root only as clauses, since our check is called only in the main search. So the comparison on p2500 mixes two effects: the reach during the search, and facts derived before it. This run cannot separate them.
+  - The families are large there and the clauses cost the lookahead (next point).
+- **The lookahead's work per conflict** (`lk_ticks`, thousands of ticks, medians) and the original clauses at the start of the search (seed 1; the clause counts do not depend on the seed):
+
+  | instance | plain | new, both ways | kept, both ways | clauses | original clauses at the start, plain → clauses |
+  |---|---:|---:|---:|---:|---|
+  | maxcut-reg3_s5 | 15.3 | 18.6 | 22.9 | 20.1 | 1,980 → 2,636 |
+  | maxcut-reg4_s10 | 20.1 | 13.7 | 16.8 | 15.7 | 1,560 → 2,332 |
+  | maxcut-reg4_s4 | 19.6 | 14.7 | 17.1 | 16.2 | 1,560 → 2,332 |
+  | maxcut-reg4_s7 | 38.1 | 22.8 | 26.2 | 29.5 | 1,560 → 2,336 |
+  | p2500 | 12.1 | 8.2 | 21.4 | 42.2 | 1,500 → 14,989 |
+  | pm1s_80.1 | 13.9 | 15.4 | 25.1 | 234.7 | 1,900 → 33,404 |
+
+  The lookahead propagates through every clause that watches a literal it sets (C11), so a family written as clauses makes each of its propagations longer. On the Max-Cut graphs the family is small (1.3–1.5 times the clauses) and the work per conflict stays near the plain fork's. On pm1s_80.1 the clauses grow 17.6-fold and the work per conflict 16.9-fold; on p2500 they grow 10-fold and the work 3.5-fold. Whether the saved conflicts pay for that is a question about time, which is not compared yet (the user, 10 Nov). The work per conflict is a diagnostic only.
+- **The lookahead's total work per run** (`lk_ticks`, millions of ticks, medians; a deterministic counter, not a running time) is the conflicts times the work per conflict, so it shows whether the saved conflicts pay for the longer propagation:
+
+  | instance | plain | new, both ways | kept, both ways | clauses | clauses / plain | clauses / new, both ways |
+  |---|---:|---:|---:|---:|---:|---:|
+  | maxcut-reg3_s5 | 735 | 831 | 1,063 | 1,009 | 1.37 | 1.21 |
+  | maxcut-reg4_s10 | 867 | 353 | 297 | 268 | 0.31 | 0.76 |
+  | maxcut-reg4_s4 | 803 | 340 | 295 | 274 | 0.34 | 0.81 |
+  | maxcut-reg4_s7 | 4,420 | 1,036 | 899 | 1,143 | 0.26 | 1.10 |
+  | p2500 | 145 | 62 | 105 | 158 | 1.09 | 2.54 |
+  | pm1s_80.1 | 85 | 98 | 181 | 1,311 | 15.49 | 13.37 |
+
+  The complete family pays only on the 4-regular graphs: 0.26–0.34 of the plain fork's lookahead work and 0.76–1.10 of the new reasons'. On p2500 it is level with the plain fork and 2.5 times the new reasons', although it needs the fewest conflicts: there the conflicts alone mislead. On pm1s_80.1 it is 15 times the plain fork's. So for large families the reach costs more than it saves, which is the reason for C13: the same reach at a cost per literal that does not grow with the clauses.
+
+C14 step 1 is done; the ticket stays open for its other steps (`PLAN.md`).
+
+## C14, step 2: the family sizes in our datasets (10 November)
+
+The first table of step 1 had five instances in two groups: 660–780 clauses (the regular graphs) and 34,060 up to 40.7 million (the rest). Whether anything lies between them, and so where a threshold for writing a family as clauses could fall, was open. Step 2 counts the families of all the instances of `data/sets.csv`, as designed in `PLAN.md`.
+
+The count: 425 of the 560 instances run in the fork with `-acdc-fixed -acdc-dump`, which prints every variable's constraint at the start (4 parallel jobs, 2 s per instance; every dump was complete after the first 2 s). Not counted: 135 weighted instances, since the fork handles unweighted instances only (60 of `biqmac-rudy`, the families `w` and `pw`; all 48 of `biqmac-ising`, Liers' spin glasses with Gaussian couplings and long-range chains; the 27 weighted Borchers instances). The 11 instances of `borchers-3sat` have no constraint, since every variable is in a clause of three literals. A constraint's family is its minimal sets of terms above the bound, counted exactly (a knapsack count with big integers). Checks: the count equals listing every set on 300 random constraints, and the fork's own number of written clauses on four instances (660, 780, 34,060 and 42,335). `tools/analysis/c14_families.py`, `tools/tests/test_c14_families.py`, `results/c14_families.csv`; the tables below come from `--table`.
+
+**Clauses in the families of one instance** (sum over its constraints; instances with a constraint)
+
+| set | instances | weighted, not run | without a constraint | with constraints | smallest | median | largest |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| biqmac-rudy | 130 | 60 | 0 | 70 | 14,542 | 4.37e+14 | 3.21e+30 |
+| biqmac-ising | 48 | 48 | 0 | 0 | – | – | – |
+| borchers-2sat | 17 | 0 | 0 | 17 | 370 | 23,855 | 2,885,836 |
+| borchers-3sat | 11 | 0 | 11 | 0 | – | – | – |
+| borchers-w2sat | 17 | 17 | 0 | 0 | – | – | – |
+| borchers-w3sat | 10 | 10 | 0 | 0 | – | – | – |
+| mse-maxcut-bipartite | 100 | 0 | 0 | 100 | 46,805 | 80,758 | 429,996 |
+| mse-maxcut-dimacs | 62 | 0 | 0 | 62 | 48 | 6.92e+09 | 9.62e+17 |
+| mse-maxcut-random | 40 | 0 | 0 | 40 | 740,358 | 2.68e+07 | 3.22e+08 |
+| mse-maxcut-spinglass | 25 | 0 | 0 | 25 | 533 | 2,493 | 6,853 |
+| gen-gnp-d4 | 10 | 0 | 0 | 10 | 1,173 | 1,703 | 3,353 |
+| gen-gnp-d6 | 10 | 0 | 0 | 10 | 2,938 | 8,073 | 13,353 |
+| gen-gnp-d10 | 10 | 0 | 0 | 10 | 44,174 | 139,910 | 397,042 |
+| gen-gnp-d16 | 10 | 0 | 0 | 10 | 1,447,023 | 6,447,653 | 4.07e+07 |
+| gen-paper-unbiased | 10 | 0 | 0 | 10 | 1.02e+10 | 4.65e+10 | 1.88e+11 |
+| gen-paper-biased | 10 | 0 | 0 | 10 | 1.20e+10 | 2.27e+10 | 6.90e+10 |
+| gen-paper-random_support | 10 | 0 | 0 | 10 | 9,142,175 | 3.02e+07 | 7.02e+07 |
+| gen-maxcut-reg3 | 10 | 0 | 0 | 10 | 660 | 660 | 660 |
+| gen-maxcut-reg4 | 10 | 0 | 0 | 10 | 780 | 780 | 780 |
+| gen-maxcut-sbm | 10 | 0 | 0 | 10 | 3.46e+07 | 1.02e+08 | 9.80e+08 |
+
+- **The two groups of step 1 were an effect of the five instances.** The sets fill the range between them: the regular graphs 660 and 780 clauses; the 3D spin-glass tori 533–6,853; G(n, p) with average degree 4 and 6, 1,173–3,353 and 2,938–13,353; Borchers' 2-SAT 370 to 2.9 million (median 23,855); the bipartite Max-Cut graphs 46,805–429,996; G(n, p) of degree 10, 44,174–397,042; of degree 16, 1.4 to 40.7 million; then, in medians, 2.7·10^7 (the random Max-Cut graphs of the MaxSAT Evaluation), 3·10^7 (the paper's `random_support` model), 10^8 (the block model), 7·10^9 (the DIMACS graphs), 2–5·10^10 (the paper's unbiased and biased models) and 4·10^14 (the dense Biq Mac graphs, up to 3·10^30).
+
+**Constraints with a small family** (share of all constraints of the set's counted instances)
+
+| set | constraints | ≤ 10 clauses | ≤ 100 clauses | ≤ 1,000 clauses | ≤ 10,000 clauses | ≤ 100,000 clauses |
+|---|---:|---:|---:|---:|---:|---:|
+| biqmac-rudy | 5,999 | 4% | 14% | 26% | 29% | 30% |
+| borchers-2sat | 1,268 | 33% | 67% | 87% | 97% | 100% |
+| mse-maxcut-bipartite | 14,000 | 7% | 45% | 91% | 99% | 100% |
+| mse-maxcut-dimacs | 2,599 | 6% | 9% | 14% | 18% | 24% |
+| mse-maxcut-random | 2,400 | 0% | 1% | 11% | 33% | 70% |
+| mse-maxcut-spinglass | 2,665 | 0% | 100% | 100% | 100% | 100% |
+| gen-gnp-d4 | 1,223 | 75% | 98% | 100% | 100% | 100% |
+| gen-gnp-d6 | 1,170 | 44% | 88% | 99% | 100% | 100% |
+| gen-gnp-d10 | 841 | 9% | 41% | 83% | 96% | 100% |
+| gen-gnp-d16 | 600 | 0% | 3% | 21% | 53% | 89% |
+| gen-paper-unbiased | 550 | 0% | 0% | 0% | 0% | 1% |
+| gen-paper-biased | 500 | 0% | 0% | 0% | 0% | 1% |
+| gen-paper-random_support | 693 | 0% | 2% | 10% | 34% | 69% |
+| gen-maxcut-reg3 | 2,200 | 100% | 100% | 100% | 100% | 100% |
+| gen-maxcut-reg4 | 1,300 | 100% | 100% | 100% | 100% | 100% |
+| gen-maxcut-sbm | 1,400 | 0% | 1% | 9% | 29% | 69% |
+
+- **Per constraint the picture is more mixed than per instance.** At most 1,000 clauses: all constraints on the regular graphs, the tori and G(n, p) of degree 4; 99% at degree 6; 91% on the bipartite graphs; 87% on Borchers' 2-SAT; 83% at degree 10; 21% at degree 16; 9–14% on the block model, the DIMACS graphs and the random Max-Cut graphs.
+
+**Instances that mix small and large families** (counted instances with some constraints of at most N clauses and some above)
+
+| set | instances | N = 100 | N = 1,000 | N = 10,000 |
+|---|---:|---:|---:|---:|
+| biqmac-rudy | 70 | 20 | 20 | 12 |
+| borchers-2sat | 17 | 14 | 11 | 6 |
+| mse-maxcut-bipartite | 100 | 100 | 100 | 71 |
+| mse-maxcut-dimacs | 62 | 8 | 11 | 14 |
+| mse-maxcut-random | 40 | 14 | 35 | 40 |
+| mse-maxcut-spinglass | 25 | 0 | 0 | 0 |
+| gen-gnp-d4 | 10 | 8 | 0 | 0 |
+| gen-gnp-d6 | 10 | 10 | 4 | 0 |
+| gen-gnp-d10 | 10 | 10 | 10 | 9 |
+| gen-gnp-d16 | 10 | 7 | 10 | 10 |
+| gen-paper-unbiased | 10 | 2 | 2 | 2 |
+| gen-paper-biased | 10 | 0 | 0 | 1 |
+| gen-paper-random_support | 10 | 7 | 10 | 10 |
+| gen-maxcut-reg3 | 10 | 0 | 0 | 0 |
+| gen-maxcut-reg4 | 10 | 0 | 0 | 0 |
+| gen-maxcut-sbm | 10 | 5 | 10 | 10 |
+
+- **Many instances mix small and large families.** At N = 1,000, all 100 bipartite instances, all of G(n, p) of degree 10 and 16, the block model and the paper's `random_support` model have constraints on both sides, and so do 35 of the 40 random Max-Cut graphs and 11 of the 17 Borchers instances. The regular graphs and the tori do not mix. So the per-constraint rule of C14 is not an academic point: with a threshold, these instances get clauses for some constraints and our structure for the others (at N = 1,000, for 91% of the constraints on the bipartite graphs, but for 21% at degree 16).
+
+**What one set literal costs** (medians over the set's counted instances)
+
+| set | terms per constraint | counter: constraints per literal | clauses: families per variable (the average watchers per literal) |
+|---|---:|---:|---:|
+| biqmac-rudy | 39.75 | 19.8 | 4.80e+12 |
+| borchers-2sat | 7 | 3.8 | 223 |
+| mse-maxcut-bipartite | 9 | 4.5 | 572 |
+| mse-maxcut-dimacs | 28 | 13.8 | 1.68e+08 |
+| mse-maxcut-random | 17.5 | 8.8 | 357,601 |
+| mse-maxcut-spinglass | 6 | 3.0 | 20 |
+| gen-gnp-d4 | 4.25 | 1.8 | 10 |
+| gen-gnp-d6 | 6 | 2.9 | 60 |
+| gen-gnp-d10 | 10 | 4.9 | 1,557 |
+| gen-gnp-d16 | 16 | 7.9 | 81,295 |
+| gen-paper-unbiased | 29 | 14.5 | 8.00e+08 |
+| gen-paper-biased | 29.5 | 14.6 | 4.53e+08 |
+| gen-paper-random_support | 19 | 9.2 | 425,909 |
+| gen-maxcut-reg3 | 3 | 1.5 | 3 |
+| gen-maxcut-reg4 | 4 | 2.0 | 6 |
+| gen-maxcut-sbm | 18 | 8.9 | 724,496 |
+
+- **What sets the size is the number of terms T of a constraint, about the degree of its variable.** With equal weights a family has C(T, b + 1) clauses, so it grows exponentially with T. The families per variable run from 3 (T = 3) and 6 (T = 4) through 20 (T = 6, the tori), 223 (T = 7, Borchers) and 1,557 (T = 10) to 81,295 (T = 16), about 7·10^5 (T = 18) and 10^8–10^9 (T = 28–29). They are averages over the constraints, so hubs raise them: G(n, p) of degree 6 has T = 6 in the median and 60 clauses per variable.
+- **Per set literal a counter is cheap and a written family is not.** A literal is a term of about half as many constraints as a constraint has terms (1.5 at T = 3, 3 at T = 6, 7.9 at T = 16, 19.8 on the dense Biq Mac graphs): that many counter updates per set literal in C13. A written family puts, on average, its clauses per variable on a literal's watch list, and the lookahead visits them (C11). The two are close only on the regular graphs (6 against 2). They differ 7-fold on the tori (20 against 3), 60-fold on Borchers' 2-SAT (223 against 3.8), 10^4-fold at degree 16 (81,295 against 7.9). This is the proxy for the cost; the lookahead's measured work followed the clause count in step 1 where the search changed little (`pm1s_80.1`: 17.6 times the clauses, 16.9 times the work).
+- **A small family is no promise of a gain.** `maxcut-reg3_s5` has the smallest families, 3 clauses per constraint, and gains nothing from any variant (step 1).
+- **The threshold cannot be read from the sizes.** The middle is populated: the tori (T = 6), G(n, p) of degree 6, Borchers' 2-SAT (T = 7) and the bipartite graphs (T = 9) lie between the regular graphs and the instances where a written family cost 15 times the plain fork's lookahead work (`pm1s_80.1`, T = 8, 34,060 clauses). The sweep of step 4 (degree 3 to about 8) covers T = 3 to 8: the tori, G(n, p) of degree 6 and Borchers' 2-SAT lie in it, the bipartite graphs (T = 9) and degree 10 just above.
+- **Not covered.** The weighted instances, among them all 48 spin glasses of Liers, which are the physics application of the paper's conclusion. The fork does not run them; counting them would need the weighted rule (C07).
+
+C14 step 2 is done; the ticket stays open for its steps 3 and 4 (`PLAN.md`).
