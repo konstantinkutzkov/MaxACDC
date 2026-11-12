@@ -85,7 +85,7 @@ Order of work (the user, 8 Nov): all tickets stay in view, with a general trajec
 - The trajectory stays high-level; it and the other tickets are rechecked only when a ticket closes (the user, 8 Nov).
 - (The earlier order of 7 Nov: C10 and C11, both closed; then C12, the variant, C08, and C09 last.)
 
-When a ticket closes, update its status here and commit locally with the message `Cnn: <title>`.
+When a ticket closes, update its status here and commit with the message `Cnn: <title>`. The repository is the private `konstantinkutzkov/MaxACDC` (from 12 Nov; before, the local branch `solver` of the public paper repository), pushed from time to time (the user, 12 Nov).
 
 MaxCDCL's numbers (the user, 12 Nov: "we must run MaxCDCL only once and record the number of instructions permanently for each instance. Not these constant reruns"): MaxCDCL, the fork without switches, is run once per instance and seed and kept for good in `results/maxcdcl_baseline.csv`. `tools/analysis/maxcdcl_baseline.py` runs only the pairs that are missing and never replaces a row; the grids read MaxCDCL from there and have no plain configuration. It started with the 180 plain runs of the C13 grid (the six panel instances, 30 seeds). Our own earlier configurations are likewise read from their grids' CSVs where the binary is the same, not run again. A change is measured right after its exactness gate passes, with the measurement agreed together with the change.
 
