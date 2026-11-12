@@ -1472,6 +1472,7 @@ bool Solver::eliminate(bool checkOcc) {
 #ifdef analyzeRunRimes
   elimTime2 += cpuTime() - debutElimTime;
 #endif
+  if (!pcEvent(2)) return false;  // MaxACDC (C16; step 6: a unit that is false at level 0)
   return true;
 }
 

@@ -255,6 +255,12 @@ int main(int argc, char** argv) {
                            "(gzip), for the necessity test (C13, step 7); the "
                            "search is unchanged.",
                            "");
+    BoolOption c16_rename("MAXACDC", "acdc-rename-map",
+                          "With -acdc-fixed, keep the constraints that mention a "
+                          "variable that MaxCDCL has replaced by an equivalent "
+                          "literal or eliminated: rebuild them from their masters "
+                          "through MaxCDCL's table instead of skipping them (C16).",
+                          false);
 
 #ifdef FLAG_USE_SCIP
     IntOption scip_cpu_lim("MAIN", "scip-cpu-lim",
@@ -278,6 +284,11 @@ int main(int argc, char** argv) {
     S.pcOneWay = c12_oneway;
     S.pcClausesMax = c14_clauses;
     S.pcLookahead = c13_lookahead;
+    S.pcRename = c16_rename;  // MaxACDC (C16)
+    if (S.pcRename && !c04_fixed) {
+      printf("c acdc-rename-map needs -acdc-fixed\n");
+      exit(1);
+    }
     S.lkCheck = c13_check;  // MaxACDC (C13, step 4)
     if (S.lkCheck > 0 && !(c04_fixed && c13_lookahead)) {
       printf("c acdc-lookahead-check needs -acdc-fixed and -acdc-lookahead\n");

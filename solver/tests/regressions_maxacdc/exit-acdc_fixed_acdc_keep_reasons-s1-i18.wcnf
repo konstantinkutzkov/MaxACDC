@@ -1,0 +1,4 @@
+c fuzz.py regression: exit under the configuration '-acdc-fixed -acdc-keep-reasons'
+c exit code -6: Assertion failed: (confl == CRef_Undef && !softConflictFlag), function pcInit, file Solver.cc, line 9656.
+c found as s1-i18
+h -2 1 0

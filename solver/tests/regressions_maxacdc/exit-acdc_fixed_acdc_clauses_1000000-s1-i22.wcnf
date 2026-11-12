@@ -1,0 +1,5 @@
+c fuzz.py regression: exit under the configuration '-acdc-fixed -acdc-clauses=1000000'
+c exit code -6: Assertion failed: (li > 1), function simplifyLearnt, file Solver.cc, line 858.
+c found as s1-i22
+1 1 -2 0
+1 -1 3 0

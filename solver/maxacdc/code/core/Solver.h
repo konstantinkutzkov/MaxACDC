@@ -807,7 +807,7 @@ class Solver {
   int lkCheck = 0;
   uint64_t lkCheckTick = 0, lkCheckTick2 = 0, lkCheckedCounts = 0, lkCheckedExpl = 0, lkCheckedFix = 0;
   void lkRequire(bool ok, const char* what);
-  bool lkPremiseExists(Lit pref, bool prefSet);
+  bool lkPremiseExists(Var c, Lit pref, bool prefSet);  // c: the number of the constraint (C16)
   void lkCheckCounts(Lit p);
   void lkCheckExplanation(Var c, int kind, Lit implied, int need);
   void lkCheckFixpoint();
@@ -820,9 +820,65 @@ class Solver {
   void lkCollect(Var c);
   void lkChoose(Var c, int need);
   CRef lkAlloc();
-  bool lkInCallPremise(Lit pref, bool prefSet);
+  bool lkInCallPremise(Var c, Lit pref, bool prefSet);
   void lkEnqueue(Lit lit, CRef cr, bool further);
   void pcPrint();
+  // C16 (12 Nov), -acdc-rename-map: a constraint that mentions a variable that
+  // MaxCDCL has replaced by an equivalent literal (the table rpr), or has
+  // eliminated by resolution, is no longer skipped as a whole. The constraints
+  // that pcInit builds are kept as masters (pcPref0, pcBound0, pcTerms0: over the
+  // variables of F, never changed), and pcPref, pcBound, pcTerms, pcOcc, pcAct and
+  // the data of the lookahead (lkInit) hold the working copy, which pcRebuild
+  // makes from the masters through the table, at level 0, after every call that
+  // can change the set of live variables (pcEvent, called by eliminateEqLits_,
+  // eliminate and cancelUntilBeginning). The rules and why they are sound are
+  // Lemma L' in notes/practical_design_notes.md. A constraint keeps its number
+  // c, the variable of its master; pcPref[c] is its current preferred literal,
+  // which can be a literal of another variable, so pcAct lists the constraints by
+  // the literal whose truth activates them (the negation of pcPref). Without the
+  // switch none of this runs, and the counters below only count what the old
+  // code does when it meets a gone variable.
+  bool pcRename = false;
+  std::vector<Lit> pcPref0;
+  std::vector<int> pcBound0;
+  std::vector<std::vector<std::pair<Lit, int>>> pcTerms0;
+  std::vector<std::vector<Var>> pcAct;  // literal index p -> constraints whose preferred literal is ~p
+  std::vector<int> pcW, pcTouched;      // the scratch of pcBuildOne
+  // One record per call of pcEvent (both modes). masters, goneOwn, goneTerm and
+  // live count the master constraints as the old code sees them (gone: replaced
+  // or eliminated, a recorded equivalence included): the variable of l_v is
+  // gone, a term is gone, neither. liveNew, dropOwn, dropNeg, dropNever, termsOut
+  // and renamed describe the working copy that pcRebuild made: the constraints
+  // in it, those dropped (the variable of l_v is eliminated, a negative bound,
+  // never acts), the terms left out, and the constraints that differ from their
+  // masters.
+  struct PcEvent {
+    uint64_t conflicts;
+    int kind, masters, goneOwn, goneTerm, live, liveNew, dropOwn, dropNeg, dropNever, termsOut, renamed;
+  };
+  std::vector<PcEvent> pcEvents;
+  uint64_t pcRebuilds = 0, pcRebuildTerms = 0;
+  double pcRebuildSeconds = 0;
+  // What the check and the counters of the lookahead skip because of a gone
+  // variable (both modes; with the switch on they are guards that stay at 0),
+  // and, summed over the calls of the lookahead, the state of its constraints.
+  uint64_t pcGoneOwn = 0, pcGoneTerm = 0;
+  uint64_t lkConsSum = 0, lkLiveSum = 0, lkSatSum = 0, lkOwnGoneSum = 0, lkTermGoneSum = 0;
+  // C16, step 6: a constraint with a negative bound is the unit l_v. pcInit puts these units at
+  // level 0 (units_init). At a rebuild, pcNewUnits are those of the working copy, which pcEvent puts
+  // at level 0 (units_rebuild), finds already true (units_true) or false (units_conflict: a conflict
+  // at level 0), or, after the restore, finds not true (units_missed, which must stay 0). units_gone:
+  // the variables that MaxCDCL's preprocessing eliminated by resolution, which get no unit (pcInit).
+  std::vector<Lit> pcNewUnits;
+  uint64_t pcUnitsInit = 0, pcUnitsRebuild = 0, pcUnitsTrue = 0, pcUnitsConflict = 0, pcUnitsMissed = 0;
+  uint64_t pcUnitsGone = 0;
+  bool pcTranslate(Lit t, Lit& r);
+  int pcBuildOne(Var c, Lit& pref, int& bound, std::vector<std::pair<Lit, int>>& terms, int& leftOut);
+  void pcBuildAct();
+  void pcRebuild(PcEvent& e);
+  // kind: 1 after eliminateEqLits_, 2 after eliminate, 3 after the restore; false: a unit of the
+  // working copy is false at level 0, or its propagation conflicts (C16, step 6)
+  bool pcEvent(int kind);
 
   void addHardClausesForSoftClauses();
   bool auxiVar(Var v);

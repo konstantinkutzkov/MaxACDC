@@ -18,3 +18,10 @@
 -acdc-fixed -acdc-lookahead -acdc-trace=/dev/null   # C13 step 7a: the trace, written to nowhere; the search is unchanged
 -acdc-fixed -acdc-lookahead -acdc-lookahead-check=1   # C13 step 4: Lemma L's conditions checked at run time (explanations, counts, fixpoint)
 -acdc-fixed -acdc-lookahead -acdc-one-way -acdc-lookahead-check=1   # the same with the one-way check of the main search
+-acdc-fixed -acdc-rename-map   # C16: the constraints rebuilt through MaxCDCL's table of replaced variables, in the main search
+-acdc-fixed -acdc-rename-map -acdc-one-way   # C16 with the one-way check
+-acdc-fixed -acdc-rename-map -acdc-clauses=3   # C16 with some constraints written as clauses: those have no master
+-acdc-fixed -acdc-lookahead -acdc-rename-map   # C16 with the counters of the lookahead
+-acdc-fixed -acdc-lookahead -acdc-rename-map -acdc-lookahead-check=1   # C16: Lemma L' checked at run time
+-acdc-fixed -acdc-lookahead -acdc-rename-map -acdc-one-way -acdc-lookahead-check=1   # the same with the one-way check
+-acdc-fixed -acdc-lookahead -acdc-rename-map -acdc-clauses=3 -acdc-lookahead-check=1   # the same with some constraints as clauses

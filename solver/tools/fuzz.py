@@ -129,6 +129,10 @@ COVERAGE_KEYS = [("has constraints", "lk_constraints"), ("lookahead ran", "lk_ca
                  ("a literal forced", "lk_forced"), ("a conflict", "lk_conflicts"),
                  ("a contradiction used a constraint", "lk_contras_used"), ("a UB-cut used one", "lk_ub_cuts_used"),
                  ("explanations checked", "lk_check_explanations")]
+# C16, step 6: the constraints with a negative bound, put at level 0 as units (lines `c acdc-fixed` and `c acdc-rename`)
+UNIT_KEYS = [("units at the start", "units_init"), ("no unit, variable eliminated", "units_gone"),
+             ("units at a rebuild", "units_rebuild"),
+             ("units found true", "units_true"), ("unit conflicts", "units_conflict"), ("units missed", "units_missed")]
 
 
 def record_coverage(cover: dict, lock: threading.Lock, config: str, stdout: str) -> None:
@@ -138,10 +142,13 @@ def record_coverage(cover: dict, lock: threading.Lock, config: str, stdout: str)
     if not m:
         return
     stats = json.loads(m[-1])
+    r = re.findall(r"^c acdc-rename (\{.*\})", stdout, re.M)
+    if r:
+        stats.update({k: v for k, v in json.loads(r[-1]).items() if k.startswith("units_")})
     with lock:
         c = cover.setdefault(config, collections.Counter())
         c["runs"] += 1
-        for name, key in COVERAGE_KEYS:
+        for name, key in COVERAGE_KEYS + UNIT_KEYS:
             if stats.get(key, 0) > 0:
                 c[name] += 1
             c[name + " (total)"] += stats.get(key, 0)
@@ -149,10 +156,13 @@ def record_coverage(cover: dict, lock: threading.Lock, config: str, stdout: str)
 
 def print_coverage(cover: dict) -> None:
     for config, c in cover.items():
-        if "-acdc-lookahead" not in config or not c["runs"]:
+        if not c["runs"]:
             continue
-        parts = [f"{name} {c[name]} ({c[name + ' (total)']})" for name, _ in COVERAGE_KEYS]
-        print(f"coverage, '{config}': {c['runs']} runs; instances with the counter above 0 (its total): " + ", ".join(parts))
+        if "-acdc-lookahead" in config:
+            parts = [f"{name} {c[name]} ({c[name + ' (total)']})" for name, _ in COVERAGE_KEYS]
+            print(f"coverage, '{config}': {c['runs']} runs; instances with the counter above 0 (its total): " + ", ".join(parts))
+        parts = [f"{name} {c[name]} ({c[name + ' (total)']})" for name, _ in UNIT_KEYS]
+        print(f"units, '{config}': {c['runs']} runs; instances with the counter above 0 (its total): " + ", ".join(parts))
 
 
 def run_one(solver: list[str], config: str, path: str, inst: Instance, optimum: dict,
