@@ -29,3 +29,4 @@
 -acdc-fixed -acdc-rename-map -acdc-sample=100   # C15: the sample, no eviction
 -acdc-fixed -acdc-rename-map -acdc-sample=5 -acdc-sample-kb=1   # C15: the sample with heavy eviction (a 1 KB cap)
 -acdc-fixed -acdc-lookahead -acdc-rename-map -acdc-sample=20   # C15: the sample with the counters of the lookahead
+-acdc-fixed -acdc-rename-map -acdc-nodes=/dev/null   # C08 step 1: the node file (the search must not change)

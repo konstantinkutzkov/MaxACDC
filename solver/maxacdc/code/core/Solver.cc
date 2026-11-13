@@ -5656,6 +5656,7 @@ lbool Solver::search(int& nof_conflicts) {
         cores_lim.push(cores.size());
         disabledCores_lim.push(disabledCores.size());
         costByLA_lim.push(costByLA);
+        if (nodesOn) nodesWrite();  // C08, step 1
         newDecisionLevel();
         uncheckedEnqueue(next, decisionLevel());
         // printf("c %" PRIu64" %d %lf\n", decisions, toInt(next),
@@ -10724,5 +10725,6 @@ void Solver::pcPrint() {
   fflush(stdout);
   if (useOn) useWrite();  // C15, step 1
   if (smpOn) smpPrint();  // C15: the sample
+  nodesClose();  // C08, step 1
   traceClose();  // C13, step 7a
 }

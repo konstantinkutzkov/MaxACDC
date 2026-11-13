@@ -818,3 +818,20 @@ The conflicts give the same picture (geometric mean 0.97 and 0.96); the two with
 **Run.** `tools/analysis/c15_sample.py`: the panel, seeds 1–10, 500 runs, all solved with exit code 30 and one optimum per instance; two jobs at a time, 28 minutes. The binary `results/raw/c15_sample/maxacdc` (sha e387abc59b8e), after two bugs found by the gate and by the sweep (`maxacdc/FORK.md`, `-acdc-sample`). `results/c15_sample.csv`.
 
 **Limits.** Small instances (1 to 100 s a run), 10 seeds, so effects of 10 to 20% on one instance are often not resolved; the build has assertions on. The stream is the clauses our check creates in the main search, not the lookahead's needs as such.
+
+## C08, step 1: the potential of sums of constraints (13 November)
+
+**Overall.** Sums of constraints have almost no room in our solver's search. Even a perfect sum test at every decision node, at no cost, would cut at most 3.2% of the search's conflicts on the dense `gnp-d16_s9`, 0.5% on `p2500`, and nothing on `pm1s_80.1` and `maxcut-reg4_s4`. So C08 ends at its first step, as planned.
+
+**(a) Decision nodes where a sum prunes** (the LP of the active constraints over [0, 1] is infeasible while no single one is violated), pooled over seeds 1–3: `gnp-d16_s9` 1.7% (510 of 30,381), `p2500` 0.2% (56 of 23,569), `pm1s_80.1` 0.03% (6 of 19,726), `maxcut-reg4_s4` none of 91,124.
+
+**(b) The conflicts below such nodes** (from the topmost prunable nodes until the search backtracks above them), what a perfect sum test would cut: `gnp-d16_s9` 3.2% of the conflicts, `p2500` 0.5%, the others 0.
+
+**(c) The constraints a pruning sum needs.** On `gnp-d16_s9` it takes more than pairs: 20% pairs, 34% three constraints, 37% four or five, 9% six or more; on `p2500` mostly pairs (73%). The pair test with unit weights finds exactly the pairs.
+
+**Why: the decision nodes are shallow.** MaxCDCL's lookahead bound prunes near the top of the tree: at a decision node the median decision level is 8 to 10, and only 13 to 28 variables are assigned (of 60 to 130). Of the assigned variables with a constraint, 17% (`p2500`) to 41% (`pm1s_80.1`) have l_v false, so a median of 4 to 6 constraints is active, too few for their cancellations to outweigh their slack. The theory's branching goes down whole branches, where many constraints become active; MaxCDCL does not.
+
+**Run.** `tools/analysis/c08_sums.py` with the new switch `-acdc-nodes` (`maxacdc/FORK.md`): ours (`-acdc-fixed -acdc-rename-map`), the four instances, seeds 1–3, 12 runs, all solved and identical without the node file; 164,800 decision nodes, one LP each (scipy's HiGHS), a deletion filter at the prunable ones; 22 s of wall time. `results/c08_sums.csv`; the node files in `results/raw/c08_nodes/`. No node had an active constraint already violated, as our check guarantees.
+
+**Limits.** Decision nodes of the main search only: sums inside the lookahead, where assumptions assign more variables, are not measured, nor the literals a sum could force without a conflict. Small instances and 3 seeds.
+

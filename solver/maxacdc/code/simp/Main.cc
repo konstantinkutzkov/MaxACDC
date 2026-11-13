@@ -277,6 +277,12 @@ int main(int argc, char** argv) {
                             "With -acdc-sample, the cap on the sample's memory, in "
                             "KB (C15).",
                             4096, IntRange(1, INT32_MAX));
+    StringOption c08_nodes("MAXACDC", "acdc-nodes",
+                           "With -acdc-fixed, write the assignment of the original "
+                           "variables at each decision of the search (up to 50,000), "
+                           "for the offline test of sums of constraints (C08, step "
+                           "1); the search is unchanged.",
+                           "");
 
 #ifdef FLAG_USE_SCIP
     IntOption scip_cpu_lim("MAIN", "scip-cpu-lim",
@@ -334,6 +340,12 @@ int main(int argc, char** argv) {
       exit(1);
     }
     S.hookOn = S.useOn || S.smpOn;
+    S.nodesPath = (const char*)c08_nodes;  // MaxACDC (C08, step 1)
+    S.nodesOn = !S.nodesPath.empty();
+    if (S.nodesOn && !c04_fixed) {
+      printf("c acdc-nodes needs -acdc-fixed\n");
+      exit(1);
+    }
     if (drup || strlen(drup_file)) {
       S.drup_file = strlen(drup_file) ? fopen(drup_file, "wb") : stdout;
       if (S.drup_file == NULL) {

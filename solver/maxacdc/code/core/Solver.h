@@ -917,6 +917,15 @@ class Solver {
   void smpAdmit(int e);
   void smpEvict(int e);
   void smpFreeSlot(int s);
+  // C08, step 1 (13 Nov): the assignment at each decision of the search, for
+  // the offline test of sums of constraints (-acdc-nodes=<file>;
+  // core/AcdcNodes.cc). It only writes: the search is unchanged.
+  std::string nodesPath;
+  bool nodesOn = false;
+  FILE* nodesFile = nullptr;
+  uint64_t nodesWritten = 0;
+  void nodesWrite();
+  void nodesClose();
   // C13, step 4 (11 Nov): the conditions of Lemma L, checked at run time with
   // -acdc-lookahead-check=N (0: off). The explanations are always checked; the
   // running counts (against a count made again) and the fixpoint (no rule
