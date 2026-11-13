@@ -108,6 +108,10 @@ def run_one(binary, instance, config, seed, timeout):
         stdout, stderr = proc.communicate(timeout=timeout)
         row = parse_run(stdout, stderr)
         row["exit_code"] = proc.returncode
+        # 13 Nov (C15): a run that prints its optimum and then aborts (for instance on the final check of the
+        # solution against the DIMACS file) is not solved; an optimum counts only with the exit code 30.
+        if row.get("status") == "ok" and proc.returncode != 30:
+            row["status"] = f"exit{proc.returncode}"
     except subprocess.TimeoutExpired:
         os.killpg(proc.pid, signal.SIGKILL)
         proc.communicate()

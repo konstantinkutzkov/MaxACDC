@@ -25,3 +25,7 @@
 -acdc-fixed -acdc-lookahead -acdc-rename-map -acdc-lookahead-check=1   # C16: Lemma L' checked at run time
 -acdc-fixed -acdc-lookahead -acdc-rename-map -acdc-one-way -acdc-lookahead-check=1   # the same with the one-way check
 -acdc-fixed -acdc-lookahead -acdc-rename-map -acdc-clauses=3 -acdc-lookahead-check=1   # the same with some constraints as clauses
+-acdc-fixed -acdc-rename-map -acdc-clauses=1000000 -acdc-use=/dev/null   # C15 step 1: the use counters of the family clauses (the search must not change)
+-acdc-fixed -acdc-rename-map -acdc-sample=100   # C15: the sample, no eviction
+-acdc-fixed -acdc-rename-map -acdc-sample=5 -acdc-sample-kb=1   # C15: the sample with heavy eviction (a 1 KB cap)
+-acdc-fixed -acdc-lookahead -acdc-rename-map -acdc-sample=20   # C15: the sample with the counters of the lookahead

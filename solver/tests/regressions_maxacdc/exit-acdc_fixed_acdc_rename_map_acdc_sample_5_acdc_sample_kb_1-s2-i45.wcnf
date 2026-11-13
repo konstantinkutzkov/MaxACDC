@@ -1,0 +1,41 @@
+c fuzz.py regression: exit under the configuration '-acdc-fixed -acdc-rename-map -acdc-sample=5 -acdc-sample-kb=1'
+c exit code -6: Assertion failed: (checkSolution_() == true), function checkSolution, file Solver.cc, line 7075.
+c found as s2-i45
+1 13 8 0
+1 2 -8 0
+1 -15 -1 0
+1 14 0
+1 -7 6 0
+1 -13 4 0
+1 11 0
+1 12 -7 0
+1 14 0
+1 11 -2 0
+1 3 -2 0
+1 -14 -7 0
+1 -14 0
+1 13 -3 0
+1 -14 0
+1 7 9 0
+1 -1 11 0
+1 13 7 0
+1 15 0
+1 -1 -15 0
+1 2 -15 0
+1 -12 0
+1 9 -2 0
+1 15 14 0
+1 13 1 0
+1 -9 11 0
+1 10 -9 0
+1 15 7 0
+1 -11 0
+1 -9 0
+1 -13 0
+1 1 0
+1 -11 0
+1 2 13 0
+1 11 -14 0
+1 14 13 0
+1 -5 0
+1 5 -7 0

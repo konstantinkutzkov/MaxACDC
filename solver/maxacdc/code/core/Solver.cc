@@ -1883,6 +1883,7 @@ bool Solver::eliminateEqLits_(int& debut) {
       if (propagate() != CRef_Undef) return false;
     }
   }
+  if (smpOn) smpAfterElim();  // C15: the sample
   if (!pcEvent(1)) return false;  // MaxACDC (C16; step 6: a unit that is false at level 0)
   return true;
 }
@@ -1968,6 +1969,7 @@ bool Solver::moreEliminateEqLits() {
 #endif
   collectClauses(clauses);
   collectClauses(learnts_core, CORE);
+  if (smpOn) smpCollect(false);  // C15: the sample
   collectClauses(learnts_tier2, TIER2);
 
   collectClauses(learnts_local, LOCAL);
@@ -2206,6 +2208,7 @@ bool Solver::backwardSubsume() {
   }
 
   collectClauses(learnts_core, CORE, true);
+  if (smpOn) smpCollect(true);  // C15: the sample
   collectClauses(learnts_tier2, TIER2, true);
   collectClauses(cardinalityC, CORE, true);
   //  collectClauses(learnts_local, LOCAL, true);
@@ -2983,6 +2986,7 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel,
     // assert(level(var(binConfl[0])) == decisionLevel());
     // assert(level(var(binConfl[1])) == decisionLevel());
     assert(level(var(binConfl[0])) == level(var(binConfl[1])));
+    if (hookOn) clauseUse(binConflCRef, USE_MS);  // C15, step 1
     maxLevel = level(var(binConfl[0]));
     seen[var(binConfl[0])] = 1;
     seen[var(binConfl[1])] = 1;
@@ -3018,6 +3022,7 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel,
     }
   } else {
     updateClauseUse(confl);
+    if (hookOn) clauseUse(confl, USE_MS);  // C15, step 1
     Clause& c = ca[confl];
     maxLevel = level(var(c[0]));
     for (int i = 0; i < c.size(); i++) {
@@ -3055,6 +3060,7 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel,
       pushTrueLitAt0(c);
     else
       updateClauseUse(confl);
+    if (hookOn) clauseUse(confl, USE_MS);  // C15, step 1
 
     int nbSeen = 0, nbNotSeen = 0;
     int resolventSize = pathC + out_learnt.size() - 1;
@@ -3859,6 +3865,7 @@ void Solver::analyzeSoftConflict(vec<Lit>& out_learnt, int& out_btlevel,
       pushTrueLitAt0(c);
     else
       updateClauseUse(confl);
+    if (hookOn) clauseUse(confl, USE_MS);  // C15, step 1
 
     int nbSeen = 0, nbNotSeen = 0;
     int resolventSize = pathC + out_learnt.size() - 1;
@@ -5282,6 +5289,7 @@ lbool Solver::search(int& nof_conflicts) {
       } else if (step_size > min_step_size)
         step_size -= step_size_dec;
       conflicts++;
+      if (useOn) useAtConflict();  // C15, step 1
       nof_conflicts--;
       subconflicts++;
       myConflicts++;
@@ -5442,6 +5450,7 @@ lbool Solver::search(int& nof_conflicts) {
 #endif
         return l_Undef;
       }
+      if (smpOn && smpPending && decisionLevel() == 0) smpLevel0();  // C15: the sample
       // Simplify the set of problem clauses:
       if (decisionLevel() == 0 && !simplify()) {
 #ifdef analyzeRunRimes
@@ -5462,6 +5471,7 @@ lbool Solver::search(int& nof_conflicts) {
         reduceDB(learnts_local);
         reduceDB(hardens);
         reduceLearnt(redundants, 0, 0);
+        if (smpOn) smpDecay();  // C15: the sample
       }
       if (learnts_core.size() >= coreLimit) {
         // next_L_reduce = conflicts + 15000;
@@ -5697,6 +5707,7 @@ static double luby(double y, int x) {
 
 bool Solver::uncheckedEnqueueForLK(Lit p, CRef from) {
   assert(value(p) == l_Undef);
+  if (hookOn && from != CRef_Undef) clauseUse(from, USE_LK_FORCED);  // C15, step 1
   Var v = var(p);
   assigns[v] =
       lbool(!sign(p));  // this makes a lbool object whose value is sign(p)
@@ -5973,6 +5984,7 @@ void Solver::lookbackResetTrail(CRef confl, Var falseVar, Core& core, bool last,
     seen[var(binConfl[1])] = 1;
     pathC = 2;
     if (lkBinMine) lkUsed = true;  // C13
+    if (hookOn) clauseUse(binConflCRef, further ? USE_LK_CORE2 : USE_LK_CORE1);  // C15, step 1
     debut = 0;
     if (VSIDS) {
       varBumpActivity(var(binConfl[0]), .1);
@@ -5981,6 +5993,7 @@ void Solver::lookbackResetTrail(CRef confl, Var falseVar, Core& core, bool last,
   } else {
     Clause& c = ca[confl];
     lkSee(c);  // C13
+    if (hookOn) clauseUse(confl, further ? USE_LK_CORE2 : USE_LK_CORE1);  // C15, step 1
     if (falseVar == var_Undef)
       debut = 0;
     else {
@@ -6043,6 +6056,7 @@ void Solver::lookbackResetTrail(CRef confl, Var falseVar, Core& core, bool last,
         if (auxiVar(v)) insertAuxiVarOrder(v);
         Clause& rc = ca[confl];
         lkSee(rc);  // C13
+        if (hookOn) clauseUse(confl, further ? USE_LK_CORE2 : USE_LK_CORE1);  // C15, step 1
         // Special case for binary clauses: the first one has to be SAT
         if (rc.size() == 2) pushTrueLitAt0(rc);
         int nbSeen = 0;
@@ -6233,6 +6247,7 @@ void Solver::analyzeQuasiSoftConflict(vec<Lit>& out_learnt, int& out_btlevel,
       pushTrueLitAt0(c);
     else
       updateClauseUse(confl);
+    if (hookOn) clauseUse(confl, USE_MS);  // C15, step 1
     for (int j = 1; j < c.size(); j++) {
       Lit q = c[j];
 
@@ -6397,7 +6412,10 @@ bool Solver::lookahead() {
   bool redo;
   // int savedLevel = decisionLevel();
   do {
-    if (!lookahead_()) return false;
+    if (!lookahead_()) {
+      if (useOn) useCallEnd();  // C15, step 1: the call ended in a conflict
+      return false;
+    }
     if (qhead < trail.size()) {
       // if (savedLevel == 0)
       //   printf("c €€€€€€€€€€€€decisionLevel %d\n", decisionLevel());
@@ -6430,6 +6448,7 @@ bool Solver::lookahead_() {
 #ifdef analyzeRunRimes
   double debutLAtime = cpuTime();
 #endif
+  if (useOn) useCallBegin();  // C15, step 1
 
   static int thres = 2;
   static uint64_t prevConflicts = 0;
@@ -7000,6 +7019,8 @@ void Solver::cancelUntilBeginning(int begnning) {
   bwdsub_tmpunit = to.alloc(dummy);
 
   to.moveTo(ca);
+  if (useOn) useRestore();  // C15, step 1
+  if (smpOn) smpRestore();  // C15: the sample
   for (int i = 0; i < clauses.size(); i++) attachClause(clauses[i]);
 
   learnts_local.clear();
@@ -8484,6 +8505,7 @@ bool Solver::initialization() {
     }
   }
   clauses.shrink(ii - jj);
+  if (useOn) useSave();  // C15, step 1
   for (ii = 0; ii < allSoftLitsForCardC.size(); ii++) {
     Lit p = allSoftLitsForCardC[ii];
     assert(p == softLits[var(p)]);
@@ -8560,6 +8582,7 @@ lbool Solver::solve_() {
   int64_t inf = 0,
           sup = objForSearch + 1;  // make sure UB=objForSearch+1 is tested
   int beginning = trail.size();
+  if (useOn) useSearchStart();  // C15, step 1
 
   if (initLB >= solutionCost + fixedCostBySearch + derivedCost) {
     infeasibleUB = initLB - (solutionCost + fixedCostBySearch + derivedCost);
@@ -9286,6 +9309,8 @@ void Solver::relocAll(ClauseAllocator& to) {
   relocClauses(learnts_tier2, to);
   relocClauses(learnts_local, to);
   relocClauses(clauses, to);
+  if (useOn) useReloc(to);  // C15, step 1
+  if (smpOn) smpReloc(to);  // C15: the sample
   relocClauses(softClauses, to);
   relocClauses(hardSoftClauses, to);
   relocClauses(falseSoftClauses, to);
@@ -9677,6 +9702,7 @@ void Solver::pcInit() {
     (void)confl;
     softConflictFlag = false;
   }
+  if (smpOn) smpInit();  // C15: the sample
   if (pcRename) {  // C16: the masters; the arrays hold the working copy, which equals them at the start
     pcPref0 = pcPref;
     pcBound0 = pcBound;
@@ -10294,6 +10320,7 @@ void Solver::pcRebuild(PcEvent& e) {
       for (size_t i = 0; i < pcTerms[c].size(); i++) pcOcc[toInt(pcTerms[c][i].first)].push_back(c);
   pcBuildAct();
   if (pcLookahead) lkInit();
+  if (smpOn) smpRefreshMaster();  // C15: the sample
   pcRebuilds++;
   pcRebuildSeconds += cpuTime() - t0;
 }
@@ -10412,6 +10439,7 @@ bool Solver::pcWriteFamily(Lit pref, int bound, std::vector<std::pair<Lit, int>>
     CRef cr = ca.alloc(ps, false);
     clauses.push(cr);
     attachClause(cr);
+    if (useOn) useAdd(cr, pref, bound, (int)terms.size(), ps);  // C15, step 1
   }
   pcFamilyClauses += count;
   return true;
@@ -10555,6 +10583,7 @@ CRef Solver::pcCheck(Var c) {
     }
     pcConflicts++;
     CRef cr = pcNewClause(pcLits);
+    if (smpOn && smpMaster[c]) smpEvent(pcLits);  // C15: the sample
     if (!pcKeep) pcPendingConfl.push(cr);
     return cr;
   }
@@ -10572,6 +10601,7 @@ CRef Solver::pcCheck(Var c) {
     pcClause.push(~t);
     for (int j = 0; j < pcLits.size(); j++) pcClause.push(pcLits[j]);
     CRef cr = pcNewClause(pcClause);
+    if (smpOn && smpMaster[c]) smpEvent(pcClause);  // C15: the sample
     uncheckedEnqueue(~t, lev, cr);
     if (!pcKeep) pcFileReason(var(t));
     pcForced++;
@@ -10648,6 +10678,7 @@ void Solver::pcCheckPref(Var c) {
   std::swap(pcClause[1], pcClause[pcClause.size() - 1]);
   int lev = level(var(pcClause[1]));
   CRef cr = pcNewClause(pcClause);
+  if (smpOn && smpMaster[c]) smpEvent(pcClause);  // C15: the sample
   uncheckedEnqueue(pref, lev, cr);
   if (!pcKeep) pcFileReason(var(pref));
   pcForcedPref++;
@@ -10691,5 +10722,7 @@ void Solver::pcPrint() {
   }
   printf("]}\n");
   fflush(stdout);
+  if (useOn) useWrite();  // C15, step 1
+  if (smpOn) smpPrint();  // C15: the sample
   traceClose();  // C13, step 7a
 }

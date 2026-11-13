@@ -261,6 +261,22 @@ int main(int argc, char** argv) {
                           "literal or eliminated: rebuild them from their masters "
                           "through MaxCDCL's table instead of skipping them (C16).",
                           false);
+    StringOption c15_use("MAXACDC", "acdc-use",
+                         "With -acdc-fixed and -acdc-clauses, count the uses of "
+                         "each family clause written at the start and write "
+                         "them to this file at the end of the run (C15, step "
+                         "1); the search is unchanged.",
+                         "");
+    IntOption c15_sample("MAXACDC", "acdc-sample",
+                         "With -acdc-fixed, keep the clauses that our check creates "
+                         "most often, chosen by a frequent-items summary "
+                         "(SpaceSaving), within this percent of the memory of the "
+                         "whole family as clauses (C15). 0: off.",
+                         0, IntRange(0, 100));
+    IntOption c15_sample_kb("MAXACDC", "acdc-sample-kb",
+                            "With -acdc-sample, the cap on the sample's memory, in "
+                            "KB (C15).",
+                            4096, IntRange(1, INT32_MAX));
 
 #ifdef FLAG_USE_SCIP
     IntOption scip_cpu_lim("MAIN", "scip-cpu-lim",
@@ -300,6 +316,24 @@ int main(int argc, char** argv) {
       printf("c acdc-trace needs -acdc-fixed and -acdc-lookahead\n");
       exit(1);
     }
+    S.useCountPath = (const char*)c15_use;  // MaxACDC (C15, step 1)
+    S.useOn = !S.useCountPath.empty();
+    if (S.useOn && !(c04_fixed && c14_clauses > 0)) {
+      printf("c acdc-use needs -acdc-fixed and -acdc-clauses\n");
+      exit(1);
+    }
+    S.smpPercent = c15_sample;  // MaxACDC (C15)
+    S.smpCapKB = c15_sample_kb;
+    S.smpOn = S.smpPercent > 0;
+    if (S.smpOn && !c04_fixed) {
+      printf("c acdc-sample needs -acdc-fixed\n");
+      exit(1);
+    }
+    if (S.smpOn && c14_clauses > 0) {
+      printf("c acdc-sample does not go with -acdc-clauses\n");
+      exit(1);
+    }
+    S.hookOn = S.useOn || S.smpOn;
     if (drup || strlen(drup_file)) {
       S.drup_file = strlen(drup_file) ? fopen(drup_file, "wb") : stdout;
       if (S.drup_file == NULL) {

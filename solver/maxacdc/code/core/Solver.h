@@ -62,6 +62,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 #include "utils/Options.h"
 
 #include <string>   // MaxACDC
+#include <unordered_map>  // MaxACDC (C15)
 #include <vector>   // MaxACDC
 
 // Don't change the actual numbers.
@@ -798,6 +799,124 @@ class Solver {
   // point), 2 a unit (at level 0); called before lkContradiction().
   void traceContradiction(int kind, Lit assumed, const vec<Lit>& group, const vec<Lit>& learned);
   void traceClose();  // the trailer; the file is closed
+  // C15, step 1 (13 Nov): the uses of the family clauses written at the start
+  // (-acdc-use=<file>, with -acdc-fixed -acdc-clauses=N; solver/PLAN.md, C15).
+  // The counters only read: the search is the same with and without them
+  // (core/AcdcUse.cc). Each written clause gets a number; its CRef is kept in
+  // useClauses and moved by relocAll, and MaxCDCL changes clauses in place, so
+  // the number follows a clause through the root steps.
+  enum { USE_MS = 0, USE_LK_FORCED, USE_LK_CORE1, USE_LK_CORE2, USE_LK_CUT, USE_KINDS };
+  std::string useCountPath;  // -acdc-use=<file>; empty: off
+  bool useOn = false;
+  struct UseClause {
+    CRef cr;               // CRef_Undef once removed
+    Lit pref;              // l_v
+    int bound, nTerms;     // b_v and the number of terms of C(l_v)
+    std::vector<Lit> lits; // the clause as written: l_v and the negated terms
+    char removedAt;        // '-' alive, 'r' removed at the root, 's' in the search
+    int rootSize;          // its size when the search starts (0: removed at the root)
+    uint64_t cnt[USE_KINDS];
+    uint64_t callStamp;    // the lookahead call in which it was last seen
+  };
+  std::vector<UseClause> useClauses;
+  std::vector<int> useIdOf;          // CRef -> number + 1 (0: not a family clause)
+  std::vector<int> useCallIds;       // the clauses in the contradictions of the current call
+  std::vector<uint64_t> useLitTrue;  // per literal of F: the conflicts at which it is true
+  uint64_t useCalls = 0, useConflicts = 0, useCuts = 0;
+  bool useSearchStarted = false;
+  inline int useIdOfCRef(CRef cr) const {
+    return (cr != CRef_Undef && (size_t)cr < useIdOf.size()) ? useIdOf[cr] - 1 : -1;
+  }
+  inline void useCount(CRef cr, int kind) {  // one use of the clause cr, if it is a family clause
+    int id = useIdOfCRef(cr);
+    if (id < 0) return;
+    UseClause& u = useClauses[id];
+    u.cnt[kind]++;
+    if ((kind == USE_LK_CORE1 || kind == USE_LK_CORE2) && u.callStamp != useCalls) {
+      u.callStamp = useCalls;
+      useCallIds.push_back(id);
+    }
+  }
+  void useAdd(CRef cr, Lit pref, int bound, int nTerms, const vec<Lit>& ps);  // in pcWriteFamily
+  void useReloc(ClauseAllocator& to);  // in relocAll
+  // initialization() saves the clauses that cancelUntilBeginning rebuilds, in
+  // the order of `clauses`, after each failed try: the position of each family
+  // clause at the save gives its new CRef after the rebuild.
+  std::vector<int> useSavedPos;
+  void useSave();     // in initialization, after the save
+  void useRestore();  // in cancelUntilBeginning, after the rebuild
+  void useSearchStart();               // the root steps are over: mark the clauses they removed
+  void useAtConflict();                // reads the assignment at a conflict of the search
+  inline void useCallBegin() { useCalls++; useCallIds.clear(); }
+  void useCallEnd();                   // the call ended in a conflict (a UB-cut)
+  void useWrite();                     // at the end of the run, in pcPrint
+  // C15 (13 Nov): a sample of the family as clauses, kept by a frequent-items
+  // summary (-acdc-sample=<k>, -acdc-sample-kb=<KB>; solver/PLAN.md, C15, step
+  // 3; core/AcdcSample.cc). The stream: the clauses our check creates for a
+  // constraint equal to its master, and the uses of stored clauses. SpaceSaving
+  // with the stream-summary structure; a clause is stored once its guaranteed
+  // count reaches 2, as a learnt clause marked CORE in our own list, attached
+  // and removed at decision level 0 only, and put back after a failed try.
+  bool hookOn = false;  // useOn || smpOn: the clause-use hooks of the search and the lookahead
+  inline void clauseUse(CRef cr, int kind) {
+    if (useOn) useCount(cr, kind);
+    if (smpOn && kind != USE_LK_FORCED) smpUse(cr);
+  }
+  int smpPercent = 0, smpCapKB = 4096;
+  bool smpOn = false, smpPending = false;
+  struct SmpEntry {
+    uint64_t hash;
+    uint32_t err;         // SpaceSaving's error: count - err occurrences are certain
+    int bucket, prev, next;
+    int stored;           // index into smpS, or -1
+    uint32_t blockEpoch;  // not admitted again in this try (dropped at level 0)
+  };
+  struct SmpBucket {
+    uint32_t count;
+    int first, prev, next;
+  };
+  struct SmpStored {
+    std::vector<Lit> lits;  // as created by the check (master literals)
+    CRef cr;                // CRef_Undef unless attached
+    int entry;              // -1 once evicted
+    char state;             // 'p' to attach, 'a' attached, 'd' to delete, 'r' removed by MaxCDCL, 'f' free
+    double arenaBytes;      // the attached clause's bytes in the arena (0 if not attached)
+  };
+  std::vector<SmpEntry> smpE;
+  std::vector<SmpBucket> smpB;
+  std::vector<int> smpBFree;
+  int smpMinB = -1;  // the bucket of the least count
+  std::unordered_map<uint64_t, int> smpMap;
+  std::vector<SmpStored> smpS;
+  std::vector<int> smpSFree, smpToAttach, smpToDelete;
+  std::vector<int> smpIdOf;    // CRef -> stored index + 1, for attached clauses
+  std::vector<char> smpMaster; // constraint -> equal to its master (C16)
+  std::vector<Lit> smpTmp;
+  int smpK = 0;
+  uint32_t smpEpoch = 0;
+  double smpBClauses = 0, smpBLits = 0, smpBBytes = 0, smpBudgetBytes = 0, smpBytesNow = 0, smpBytesPeak = 0;
+  uint64_t smpEvents = 0, smpUses = 0, smpAdmitted = 0, smpAttached = 0, smpReplaced = 0, smpEvicted = 0,
+           smpDeleted = 0, smpPutBack = 0, smpRootSat = 0, smpRootShort = 0, smpRootGone = 0, smpReattached = 0, smpRemovedByMaxCDCL = 0,
+           smpDecays = 0, smpStoredNow = 0, smpStoredPeak = 0;
+  void smpInit();           // in pcInit: B's size, the budget, the number of entries
+  void smpRefreshMaster();  // after pcRebuild: which constraints equal their masters
+  void smpEvent(const vec<Lit>& ps);
+  void smpUse(CRef cr);
+  bool smpLevel0();         // attach and delete at decision level 0
+  void smpAfterElim();     // at the end of eliminate() and eliminateEqLits_
+  vec<CRef> smpCRefs;
+  void smpCollect(bool toSubsume);  // our clauses into the occurrence lists, as core learnt clauses
+  void smpDecay();          // at each clean-up of the search: halve the counts
+  void smpReloc(ClauseAllocator& to);
+  void smpRestore();        // after cancelUntilBeginning's rebuild
+  void smpPrint();
+  int smpBucketAfter(int after, uint32_t count);
+  void smpUnlinkEntry(int e);
+  void smpLinkEntry(int e, int b);
+  void smpIncrement(int e);
+  void smpAdmit(int e);
+  void smpEvict(int e);
+  void smpFreeSlot(int s);
   // C13, step 4 (11 Nov): the conditions of Lemma L, checked at run time with
   // -acdc-lookahead-check=N (0: off). The explanations are always checked; the
   // running counts (against a count made again) and the fixpoint (no rule

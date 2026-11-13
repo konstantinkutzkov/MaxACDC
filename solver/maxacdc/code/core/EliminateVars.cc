@@ -1350,6 +1350,7 @@ bool Solver::eliminate(bool checkOcc) {
   //  }
 
   collectClauses(learnts_core, CORE);
+  if (smpOn) smpCollect(false);  // C15: the sample
   collectClauses(learnts_tier2, TIER2);
   collectClauses(cardinalityC, CORE);
 
@@ -1472,6 +1473,7 @@ bool Solver::eliminate(bool checkOcc) {
 #ifdef analyzeRunRimes
   elimTime2 += cpuTime() - debutElimTime;
 #endif
+  if (smpOn) smpAfterElim();  // C15: the sample
   if (!pcEvent(2)) return false;  // MaxACDC (C16; step 6: a unit that is false at level 0)
   return true;
 }
