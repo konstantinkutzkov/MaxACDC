@@ -835,3 +835,235 @@ The conflicts give the same picture (geometric mean 0.97 and 0.96); the two with
 
 **Limits.** Decision nodes of the main search only: sums inside the lookahead, where assumptions assign more variables, are not measured, nor the literals a sum could force without a conflict. Small instances and 3 seeds.
 
+## C17, step 1: the inventory on instances with hard clauses (13 November)
+
+**Overall.** On the C17 sample (513 instances of ten unweighted MaxSAT Lib families with hard clauses, `data/README.md`, section 7), our solver today builds no constraint with a bound for any variable. Its only effect is to fix 1,396 literals (0.2% of the 709,422 variables, all in `maxone`) by the negative bound. Of the variables, 93% are skipped because they occur in a hard clause, 5% are eliminated by MaxCDCL's preprocessing before the constraints are built, and 2% are fixed at level 0. Under Lemma 2.4′ in the fork's orientation, 94% of the variables get a constraint that is not provably void. On nine of the ten families nearly all of these are of one kind: the bound is negative, so the constraint reads "ℓ_v, unless a hard clause needs ¬ℓ_v". At random partial assignments that unit propagation over the hard clauses does not refute, they prune much on some families (`logic-synthesis` 100%, `drmx-cryptogen` 85% with a quarter of the variables assigned) and almost nothing on others (`maxclique` 1%, `frb` and `kbtree` 0%). Orienting toward the fewest such hard clauses makes most constraints void where it points against the soft clauses: the soft clauses must decide the orientation, and the hard clauses only its ties.
+
+**What is measured.**
+- Today: the fork with `-acdc-fixed -acdc-dump`, read where it builds the constraints (`pcInit`, after MaxCDCL's preprocessing). Each variable of the file is gone (eliminated by resolution before), fixed (at level 0), hard (in a hard clause), long (in a soft clause of three or more literals), negative (the constraint fixes ℓ_v), never (it can never act) or constraint.
+- Lemma 2.4′, computed from the file after unit propagation over the hard clauses: every unassigned variable gets C(ℓ_v), with an escape for each hard clause (¬ℓ_v ∨ R). Kinds: fixed (negative bound, no such hard clause), preference (negative bound with such hard clauses: "ℓ_v unless a hard clause needs ¬ℓ_v"), bound (a counting constraint). Void: it can never cut, by count, by an at-least-one clause (the exactly-one pattern), or because ¬ℓ_v propagates some R to all false; a failed literal is counted apart.
+- Pruning: 20 random dives per instance from the root (random variable, random value, unit propagation over the hard clauses, the other value on a conflict). A constraint prunes a partial assignment when ℓ_v is false, every R has a true literal (no escape remains), and more terms are true than the bound allows.
+- Three orientations: the fork's (the sign of g_v from the soft clauses; positive when g_v = 0), the one with the fewest hard clauses containing ¬ℓ_v, and the fork's with only its ties (g_v = 0) broken by the fewest such hard clauses.
+
+**(a) Variables whose constraint can act** (not provably void), as a share of all variables of the files:
+
+| family | instances | variables | today | Lemma 2.4′, fork's orientation |
+|---|---:|---:|---:|---:|
+| `maxclique` | 157 | 44,278 | 0% | 100% |
+| `maxone` | 140 | 42,208 | 3% | 73% |
+| `kbtree` | 54 | 15,120 | 0% | 67% |
+| `drmx-cryptogen` | 40 | 446,560 | 0% | 98% |
+| `drmx-atmostk` | 36 | 29,196 | 0% | 99% |
+| `routing` | 30 | 75,056 | 0% | 84% |
+| `frb` | 25 | 11,750 | 0% | 100% |
+| `logic-synthesis` | 17 | 33,123 | 0% | 99% |
+| `max-realizability` | 7 | 11,011 | 0% | 37% |
+| `wqueens` | 7 | 1,120 | 0% | 100% |
+| all | 513 | 709,422 | 0.2% | 94% |
+
+Today, by reason: hard 93%, gone 5% (`drmx-atmostk` 63%, `kbtree` 40%, `max-realizability` 39%), fixed 2%, negative 0.2%, constraint 0.
+
+**(b) Partial assignments pruned by some constraint**, with a quarter of the variables free at the root assigned, pooled over the dives:
+
+| family | dives reaching it | fork's orientation | fork's, ties by fewest hard clauses with ¬ℓ_v |
+|---|---:|---:|---:|
+| `maxclique` | 3,140 | 1% | 1% |
+| `maxone` | 2,351 | 21% | 21% |
+| `kbtree` | 1,080 | 0% | 0% |
+| `drmx-cryptogen` | 800 | 85% | 85% |
+| `drmx-atmostk` | 703 | 7% | 43% |
+| `routing` | 194 | 12% | 39% |
+| `frb` | 500 | 0% | 0% |
+| `logic-synthesis` | 340 | 100% | 100% |
+| `max-realizability` | 137 | 1% | 16% |
+| `wqueens` | 140 | 6% | 6% |
+
+Today's rule prunes none of them. With a tenth of the variables assigned the shares are lower (`logic-synthesis` 99%, `drmx-cryptogen` 21%, the rest at most 13%), and with half higher (`maxone` 72%, `drmx-cryptogen` 100%, `drmx-atmostk` 64% with the ties broken). `routing`'s dives mostly end in conflicts before half.
+
+**The kinds.** In the fork's orientation, the constraints are of the preference kind on nine families (95% to 100% of the free variables); counting constraints (45%) occur only on `kbtree`, the family with long soft clauses. Their size is the number of hard clauses with ¬ℓ_v: the median per instance is 1 (`wqueens`) to 84 (`maxclique`) and 79 (`frb`), up to 1,984 for one variable. Where all these hard clauses are binary, (¬ℓ_v ∨ r), the constraint is the plain clause (ℓ_v ∨ ¬r ∨ ...): for all preference constraints of `maxclique`, `frb` and `kbtree`, for 22% on `routing`, and for at most 15% elsewhere.
+
+**Two mechanisms, read from the instances.**
+- `maxclique`: the soft units are (x_u) and the hard clauses (¬x_u ∨ ¬x_w) for the non-edges. The constraint of x_u is the clause "x_u or some non-neighbor of u is in the clique": the clique is maximal. It has as many literals as u has non-neighbors and bites only near full assignments.
+- `logic-synthesis` (a covering problem): the soft units are (¬x) and the hard clauses are covers (x ∨ y ∨ ...). The constraint of ¬x is "x is not chosen, unless some cover containing x has no other chosen element": the cover is irredundant. A random partial assignment chooses redundant elements early, hence 99% at a tenth.
+
+**The orientation.** Toward the fewest hard clauses with ¬ℓ_v, 98% to 100% of the constraints become void by count on `maxclique`, `frb`, `drmx-cryptogen` and `logic-synthesis` (17% act over the sample, against 94%). There every variable has a soft unit, and the orientation points against it, so the flip to ℓ_v always loses that unit and never helps. Breaking only the fork's ties (g_v = 0, mostly variables in no soft clause) by the fewest such hard clauses helps where most variables are in no soft clause: `drmx-atmostk` (93% of the free variables in no soft clause) 7% → 43%, `routing` (78%) 12% → 39%, `max-realizability` (100%) 1% → 16%.
+
+**Run.** `tools/analysis/c17_inventory.py run --dives 20` (13 s on 6 processes), `results/c17_inventory.csv`; the fork at commit 71ff409. `c17_inventory.py selftest` checks by brute force on 3,000 random small instances that each constraint as built agrees with Lemma 2.4′ read off the clauses, that in each orientation some optimal assignment satisfies all constraints together, and that the void and failed classifications hold. No void constraint pruned in the dives.
+
+**Limits.** Random dives are not the solver's search: they set values at random, where the search follows propagation and its saved phases, so the shares say where the constraints can bite, not how much they cut. Only pruning is measured, not the literals a constraint forces. No running times; whether the constraints gain against MaxCDCL is step 4. The sample is ten small families; five of them have a soft unit on every variable, unlike the typical evaluation instance, where most variables are in no soft clause (`data/README.md`, section 6). The constraints are computed on the file, before MaxCDCL eliminates variables; in the fork they would be built after it, unless the design changes that (step 2).
+
+## C18, step 2: the sizes of the exact encodings, and what weaker forms keep (14 November)
+
+**Overall.**
+- **On the C17 sample the counting part costs nothing.** Nine of the ten families have no counting constraints: their soft clauses are units, so every constraint is one clause (ℓ_v or its escapes). These clauses are 0.02 to 0.46 times the formula's clauses. The cost lies in the escapes from long hard clauses (none where all hard clauses are binary, as in `maxclique` and `frb`): one auxiliary literal per pair (constraint, hard clause) costs up to 396 times the formula's clauses, prefix and suffix chains shared per hard clause up to 66 times. The extreme is `logic-synthesis`, whose hard clauses are long covers; for short hard clauses the per-pair form is the smaller one.
+- **Where counting constraints occur (Max-Cut, our Max 2-SAT panel), the exact encodings are affordable in clauses but heavy in auxiliary variables.** The best exact form per constraint has 1 to 20 times the formula's clauses and up to 174 times its variables (medians per family). The plain family cannot be written on dense instances (one constraint of `biqmac-rudy` has about 10^28.7 clauses; 57% to 71% of the counting constraints exceed 10^7 on Max-Cut DIMACS, the paper's biased and unbiased classes and Biq Mac), and it is the best form on sparse ones (Max-Cut on 3- and 4-regular graphs: 1 and 1.5 times the formula, no auxiliary variables). On dense instances the totalizer needs far fewer auxiliary variables than the sequential counter (Biq Mac: 174 against 742 times the formula's variables); on sparse ones the counter needs fewer.
+- **Weaker forms lose most on the dense instances.** At random partial assignments with half the free variables assigned, one clause per constraint keeps 0% to 46% of the full constraints' prunings. A random sample with as many clauses as the totalizer keeps 71% to 100% on the sparse and medium families, but 4% to 40% on the dense ones (`gen-gnp-d16`, the paper's three classes, the two-block model, Max-Cut on random graphs). There the auxiliary variables of an exact counter buy strength that the same number of clauses without them cannot. A counter over the half of the terms with the highest score keeps 0% to 57%.
+- **`ramsey` is the extreme.** Every constraint counts, with a median of 90 terms (up to 969, most of them not literals but the [D = 0] and [E = 1] of its long soft clauses) and a median bound of 49; 95% of the plain families exceed 10^7 clauses. The best exact form has 195 times the formula's clauses and 506 times its variables, and a sample with the same clause budget keeps 31% of the prunings with half the variables assigned; one clause and the half-counter keep none.
+- **In the unweighted MaxSAT Lib, counting constraints need crafted families.** Non-unit soft clauses occur in `maxcut`, `ramsey` and `kbtree`; the application families checked in the metadata (`extension-enforcement`, `haplotype-assembly`, `jobshop`, `mqc`, `packup`, `reversi`, `scheduling`, `xai-mindset` and others) have unit soft clauses only. There every constraint is of the preference kind, one clause close to the known dominance clauses (C17), and the counting constraints of the theory do not arise.
+
+**What is measured.** `tools/analysis/c18_sizes.py`, on 1,083 instances: the C17 sample, the MaxSAT Lib families `maxcut` and `ramsey` (the latter downloaded on 14 Nov, `data/README.md`, section 8) and our Max 2-SAT and Max-Cut sets (`data/sets.csv`); 108 weighted instances are skipped. The constraints are those of C17 step 1, in the fork's orientation, the void ones left out; a counting constraint's weights and bound are divided by the gcd of the weights (Max-Cut terms all have weight 2). Per constraint, the exact forms: the plain family (minimal sets of terms above the bound, counted exactly), Sinz's sequential counter (the weighted counter's bound for weights above 1), the generalized totalizer cut at b + 1 with only upward clauses, and the best of them by clauses plus auxiliary variables (the plain family only up to 10^7 clauses). The inputs (auxiliary literals for escapes from long hard clauses and for non-literal terms) are the same for every form and counted apart, per pair or shared. The weaker forms: one clause (terms by decreasing Jeroslow–Wang score against the complement until the bound is passed), a random sample of minimal sets with the totalizer's clause budget (at most 2,000), and a counter over the half of the terms with the highest score; each is checked at every pruning of the full constraint on 10 random dives per instance, at 25% and 50% of the free variables assigned.
+
+**(a) Clauses of the exact forms, as a multiple of the formula's clauses** (median over the instances):
+
+| family | plain family | sequential counter | totalizer | best per constraint | inputs, per pair | inputs, shared |
+|---|---:|---:|---:|---:|---:|---:|
+| `maxclique` | 0.023 | 0.023 | 0.023 | 0.023 | 0 | 0 |
+| `maxone` | 0.21 | 0.21 | 0.21 | 0.21 | 2.4 | 3.1 |
+| `kbtree` | 2.0e6 | 9.5 | 9.3 | 8.0 | 1.8 | 1.4 |
+| `drmx-cryptogen` | 0.19 | 0.19 | 0.19 | 0.19 | 8.3 | 9.1 |
+| `drmx-atmostk` | 0.46 | 0.46 | 0.46 | 0.46 | 2.2 | 2.7 |
+| `routing` | 0.29 | 0.29 | 0.29 | 0.29 | 1.8 | 2.3 |
+| `frb` | 0.025 | 0.025 | 0.025 | 0.025 | 0 | 0 |
+| `logic-synthesis` | 0.40 | 0.40 | 0.40 | 0.40 | 396 | 66 |
+| `max-realizability` | 0.033 | 0.033 | 0.033 | 0.033 | 13 | 14 |
+| `wqueens` | 0.074 | 0.074 | 0.074 | 0.074 | 0.68 | 0.36 |
+| `maxcut` bipartite | 64 | 7.8 | 6.3 | 6.2 | 0 | 0 |
+| `maxcut` DIMACS | 6.0e6 | 26 | 15 | 15 | 0 | 0 |
+| `maxcut` random | 2.0e4 | 16 | 10 | 10 | 0 | 0 |
+| `maxcut` spin glass | 3.3 | 3.8 | 4.5 | 3.3 | 0 | 0 |
+| `ramsey` | 1.5e18 | 615 | 195 | 195 | 18 | 13 |
+| `gen-gnp-d4` | 5.1 | 4.1 | 6.3 | 4.1 | 0 | 0 |
+| `gen-gnp-d16` | 9.8e3 | 22 | 18 | 17 | 0 | 0 |
+| `gen-maxcut-reg3` | 1 | 1.7 | 2.3 | 1 | 0 | 0 |
+| `gen-maxcut-sbm` | 4.2e4 | 17 | 10 | 10 | 0 | 0 |
+| `gen-paper-biased` | 1.8e7 | 32 | 21 | 21 | 0 | 0 |
+| `gen-paper-unbiased` | 2.8e7 | 27 | 17 | 17 | 0 | 0 |
+| `borchers-2sat` | 54 | 8.5 | 9.4 | 7.9 | 0 | 0 |
+| `biqmac-rudy` | 1.2e11 | 38 | 20 | 20 | 0 | 0 |
+
+**(b) Auxiliary variables of the exact forms, as a multiple of the formula's variables** (median over the instances):
+
+| family | sequential counter | totalizer | best per constraint | inputs, per pair | inputs, shared |
+|---|---:|---:|---:|---:|---:|
+| `maxone` | 0 | 0 | 0 | 5.3 | 8.9 |
+| `kbtree` | 21 | 12 | 12 | 5.5 | 3.9 |
+| `drmx-cryptogen` | 0 | 0 | 0 | 14 | 28 |
+| `logic-synthesis` | 0 | 0 | 0 | 18 | 53 |
+| `max-realizability` | 0 | 0 | 0 | 30 | 89 |
+| `maxcut` bipartite | 33 | 22 | 18 | 0 | 0 |
+| `maxcut` DIMACS | 352 | 107 | 107 | 0 | 0 |
+| `maxcut` random | 141 | 58 | 58 | 0 | 0 |
+| `ramsey` | 4,580 | 506 | 506 | 91 | 117 |
+| `gen-gnp-d4` | 2.8 | 4.7 | 0.77 | 0 | 0 |
+| `gen-gnp-d16` | 83 | 46 | 46 | 0 | 0 |
+| `gen-maxcut-reg3` | 2 | 3 | 0 | 0 | 0 |
+| `gen-paper-biased` | 385 | 130 | 130 | 0 | 0 |
+| `borchers-2sat` | 14 | 14 | 8.9 | 0 | 0 |
+| `biqmac-rudy` | 742 | 174 | 174 | 0 | 0 |
+
+The other families of the sample need no auxiliary variable beyond the inputs.
+
+**(c) Share of the full counting constraints' prunings kept by the weaker forms**, with half of the free variables assigned (pooled over the dives):
+
+| family | prunings | one clause | sample, budget of the totalizer | counter over half the terms |
+|---|---:|---:|---:|---:|
+| `maxcut` bipartite | 2,650 | 6% | 71% | 6% |
+| `maxcut` DIMACS | 130 | 46% | 85% | 46% |
+| `maxcut` random | 75 | 4% | 23% | 4% |
+| `maxcut` spin glass | 1,104 | 8% | 100% | 8% |
+| `ramsey` | 161 | 0% | 31% | 0% |
+| `gen-gnp-d4` | 1,459 | 30% | 99% | 57% |
+| `gen-gnp-d6` | 1,287 | 22% | 95% | 49% |
+| `gen-gnp-d10` | 712 | 10% | 74% | 34% |
+| `gen-gnp-d16` | 281 | 2% | 34% | 15% |
+| `gen-maxcut-reg3` | 806 | 38% | 100% | 38% |
+| `gen-maxcut-reg4` | 864 | 24% | 100% | 24% |
+| `gen-maxcut-sbm` | 72 | 0% | 12% | 0% |
+| `gen-paper-biased` | 101 | 0% | 4% | 1% |
+| `gen-paper-random_support` | 322 | 2% | 40% | 24% |
+| `gen-paper-unbiased` | 136 | 0% | 7% | 7% |
+| `borchers-2sat` | 1,230 | 18% | 89% | 45% |
+| `biqmac-rudy` | 350 | 11% | 74% | 11% |
+
+With a quarter assigned the picture is the same with fewer prunings (for example `gen-gnp-d16` 15 prunings, sample 33%). On `kbtree`, the one family of the sample with counting constraints, none pruned in the dives at either point.
+
+**Run.** `tools/analysis/c18_sizes.py run --dives 10` (13 s on 6 processes), `results/c18_sizes.csv`; `report` prints all tables, including the kinds and the counting constraints' terms and bounds. `c18_sizes.py selftest` checks by brute force the plain count, the sizes of the sequential counter, the totalizer and the shared chains against generated encodings, and, by unit propagation on every partial assignment of up to six inputs, that each generated counter gives a conflict exactly when the bound is passed and forces exactly the terms that no longer fit, and that each chain literal is false exactly when another literal of its clause is true (per seed, 1 and 2: 400 chains, 400 plain counts, about 270 totalizers and 150 sequential counters).
+
+**Limits.** Random dives are not the search, and only prunings are counted, not forced literals; the exact forms keep every pruning by construction. The sizes count clauses and auxiliary variables, not the solver's time: what the auxiliary variables cost MaxCDCL shows only in runs. For weights above 1 the sequential counter's size is the weighted counter's upper bound. The input counts take MaxCDCL's own literal ¬p_c for [D = 0] as free in the shared form only. The family list of the MaxSAT Lib is the master set of April 2020; families of later evaluations with non-unit soft clauses and hard clauses (`c-inference`, 100 instances in the metadata) are only in the yearly archives of the evaluation collection.
+
+## C18, step 5 (and C17, step 4): the pilot of -acdc-encode against MaxCDCL (15 November)
+
+**Overall.**
+- **On the Max 2-SAT panel our solver with `-acdc-encode` needs 0.66 of MaxCDCL's instructions, against 0.80 with the check** (12 instances, seeds 1 to 10, geometric mean). The exact clauses beat the check: on `p2500` 0.31 against 0.56, on `random_support_s5` 0.26 against 0.80. They lose on the densest instance (`gnp-d16_s9`, 1.45, where the conflicts do not fall) and on `pm1s_80.1` (1.29).
+- **On the 788 new instances, at 60 s of CPU, our solver solves 554 and MaxCDCL 568** (551 both, 17 only MaxCDCL, 3 only ours). On the 551 solved by both, it needs 2.19 times MaxCDCL's instructions (geometric mean), a figure dominated by instances that take MaxCDCL less than a second.
+- **The constraints prune: on the instances MaxCDCL needs at least a second for, they cut the conflicts on seven of nine families** (to 0.32 on `routing`, 0.79 to 0.88 on `maxclique`, `maxone`, `drmx-atmostk`, `frb` and `maxcut`; no change on `drmx-cryptogen`). Each conflict costs 1.2 to 1.7 times as many instructions, so the net is a gain on `maxone` (0.78) and `routing` (0.54), about even on `frb` (1.01) and `maxcut` (1.07), and a loss on the others (1.20 to 1.44; `logic-synthesis` 3.6, one instance).
+- **On `maxcut`, where both run out of time on 159 instances, our best cost is lower on 63, equal on 45 and higher on 51.**
+- **The slowdowns have three causes, read from the runs and a profile.** None is a cost of the constraints as such.
+  - MaxCDCL's subsumption (`subsumeClauses`) on long added clauses. On `maxclique` c-fat500-1 our solver spends 13.8 s with no conflict, where MaxCDCL needs 0.66 s; the 500 added maximality clauses have about 480 literals each, and the profile has the time in `Solver::subsume`. The encoder itself takes 0.01 s.
+  - The auxiliary variables as decision variables. On `max-realizability` power-distribution_5_8, MaxCDCL needs no conflict (0.07 s), our solver 50,756 conflicts over its 81,047 auxiliary variables (10.6 s).
+  - The size of the exact forms where the terms are long soft clauses or the escapes long hard clauses: `ramsey` writes 899 times the formula's clauses and 2,144 auxiliary variables per variable (ram_k5_n14: 2.15 million clauses, 34.6 s for 16 conflicts, against MaxCDCL's 0.09 s); `logic-synthesis` 38 times the clauses (on normalized-5xp1, 7,225 to 12,208 conflicts by seed, against MaxCDCL's 809).
+
+**(a) The Max 2-SAT panel: instructions of our solver, as a ratio to MaxCDCL's** (geometric mean over seeds 1 to 10):
+
+| instance | with `-acdc-encode` | with the check |
+|---|---:|---:|
+| `gnp-d16_s9` | 1.45 | 0.87 |
+| `maxcut-reg3_s5` | 1.09 | 1.12 |
+| `maxcut-reg4_s4` | 0.47 | 0.65 |
+| `maxcut-reg4_s7` | 0.35 | 0.34 |
+| `p2500` | 0.31 | 0.56 |
+| `p2600` | 0.70 | 0.69 |
+| `pm1s_80.1` | 1.29 | 1.20 |
+| `random_support_s2` | 0.67 | 0.86 |
+| `random_support_s5` | 0.26 | 0.80 |
+| `random_support_s7` | 0.81 | 1.00 |
+| `random_support_s8` | 0.60 | 0.93 |
+| `random_support_s9` | 1.15 | 1.03 |
+| all | 0.66 | 0.80 |
+
+**(b) The new instances: solved within 60 s of CPU:**
+
+| family | instances | MaxCDCL | ours | both | only MaxCDCL | only ours |
+|---|---:|---:|---:|---:|---:|---:|
+| `maxclique` | 157 | 134 | 131 | 131 | 3 | 0 |
+| `maxone` | 140 | 140 | 140 | 140 | 0 | 0 |
+| `kbtree` | 54 | 54 | 54 | 54 | 0 | 0 |
+| `drmx-cryptogen` | 40 | 39 | 38 | 38 | 1 | 0 |
+| `drmx-atmostk` | 36 | 36 | 36 | 36 | 0 | 0 |
+| `routing` | 30 | 30 | 30 | 30 | 0 | 0 |
+| `frb` | 25 | 22 | 23 | 22 | 0 | 1 |
+| `logic-synthesis` | 17 | 7 | 7 | 7 | 0 | 0 |
+| `max-realizability` | 7 | 7 | 7 | 7 | 0 | 0 |
+| `wqueens` | 7 | 7 | 7 | 7 | 0 | 0 |
+| `ramsey` | 48 | 34 | 29 | 29 | 5 | 0 |
+| `maxcut` | 227 | 58 | 52 | 50 | 8 | 2 |
+| all | 788 | 568 | 554 | 551 | 17 | 3 |
+
+**(c) Instructions of our solver, as a ratio to MaxCDCL's, on the instances solved by both that MaxCDCL needs at least 1 s of CPU for** (geometric mean; the conflicts and the instructions per conflict explain it):
+
+| family | instances | instructions | conflicts | instructions per conflict |
+|---|---:|---:|---:|---:|
+| `maxclique` | 41 | 1.23 | 0.86 | 1.42 |
+| `maxone` | 16 | 0.78 | 0.88 | 0.89 |
+| `kbtree` | 36 | 1.44 | 0.96 | 1.51 |
+| `drmx-cryptogen` | 38 | 1.28 | 1.01 | 1.27 |
+| `drmx-atmostk` | 28 | 1.20 | 0.79 | 1.51 |
+| `routing` | 10 | 0.54 | 0.32 | 1.69 |
+| `frb` | 7 | 1.01 | 0.83 | 1.22 |
+| `logic-synthesis` | 1 | 3.60 | 0.30 | 11.8 |
+| `maxcut` | 29 | 1.07 | 0.84 | 1.27 |
+
+On the instances MaxCDCL solves in under a second, the medians of CPU time are 0.10 against 0.42 s (`maxclique`), 0.03 against 3.44 s (`logic-synthesis`), 0.03 against 1.17 s (`max-realizability`), 0.00 against 3.09 s (`ramsey`), and within 0.1 s elsewhere.
+
+**(d) Coverage and size of the written encoding** (sums over the family's instances; with a clause: units, one-clause and counting constraints, as a share of the variables of the files):
+
+| family | with a clause | clauses / formula | auxiliary variables / variables |
+|---|---:|---:|---:|
+| `maxclique` | 100% | 0.01 | 0 |
+| `maxone` | 71% | 1.5 | 2.8 |
+| `kbtree` | 60% | 20 | 30 |
+| `drmx-cryptogen` | 98% | 6.1 | 10 |
+| `drmx-atmostk` | 37% | 4.0 | 3.2 |
+| `routing` | 82% | 2.2 | 2.5 |
+| `frb` | 100% | 0.02 | 0 |
+| `logic-synthesis` | 99% | 38 | 32 |
+| `max-realizability` | 27% | 9.0 | 21 |
+| `wqueens` | 95% | 5.2 | 41 |
+| `ramsey` | 100% | 899 | 2,144 |
+| `maxcut` | 100% | 9.4 | 31 |
+
+The variables without a clause are mostly gone (eliminated by MaxCDCL's preprocessing before the constraints are built: `drmx-atmostk`, `max-realizability`, `kbtree`) or void (`maxone`, `routing`).
+
+**Run.** `tools/analysis/c18_grid.py run` (5,778 s with 6 jobs, 1,982 runs; 200 of them were unplanned panel runs on 10 instances that had entered the store during the smoke test, which the report leaves out), `results/c18_grid.csv`; the binary with sha 0ace5e3c4127. MaxCDCL's solved runs of the new instances are in the store (`results/maxcdcl_baseline.csv`, source `c18_grid`); its timeouts stay in the grid's CSV. No optimum differs from MaxCDCL's and no run ended abnormally. The timing of `encInit` (the `time` field of the `c acdc-encode` line) was added afterwards, for the cause analysis.
+
+**Limits.** A pilot: 60 s of CPU and one seed for the new instances. The geometric means on the new instances mix instances of very different size; the split at 1 s of MaxCDCL's CPU time separates the start-up costs from the search. Instructions measure the whole run, including MaxCDCL's preprocessing on the larger formula. The causes are shown on single instances (a profile of one run, the encoder's own timer on four).

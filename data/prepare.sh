@@ -13,8 +13,9 @@ for f in borchers/*varprobs/w*satprobs/*.wcnf; do
     sed 's/^p cnf /p wcnf /' "$f" > "$out"
 done
 
-# MaxSAT Lib: the instances are gzipped WCNF.
-find mse/maxcut -name '*.wcnf.gz' -exec gunzip -kf {} +
+# MaxSAT Lib: the instances are gzipped WCNF (the family maxcut and the C17
+# sample). The solver reads the gzipped files too.
+find mse -name '*.wcnf.gz' -exec gunzip -kf {} +
 
 # The generated families: seeds 1-10, sizes chosen on 3 Nov 2026 so that the
 # failed-literal baseline (--ls --ub=failed --value=jw) needs seconds to tens

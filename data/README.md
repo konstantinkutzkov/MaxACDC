@@ -89,7 +89,7 @@ Random families of growing size show how the running time scales with n. The pub
 ## 4. Order of downloads
 
 1. Small sets with known optima: Biq Mac (9.6 MB), Gset (10.6 MB), Borchers and Furman, and the MaxSAT Lib family `maxcut` (0.8 MB). Done on 2026-11-03, except Gset: its graphs have 800–20,000 nodes, far beyond exact search, and most of its values are not proven optimal.
-2. The MaxSAT metadata (52 MB). From `base.db`, select the instances whose soft clauses have length at most 2 and that have few hard clauses. Then download only those families. The metadata was downloaded on 2026-11-05 to `mse/metadata/` (Zenodo record 21283148, the 2026 version; MD5 checked). The selection is still open.
+2. The MaxSAT metadata (52 MB). From `base.db`, select the instances whose soft clauses have length at most 2 and that have few hard clauses. Then download only those families. The metadata was downloaded on 2026-11-05 to `mse/metadata/` (Zenodo record 21283148, the 2026 version; MD5 checked). The selection is still open; a first sample of families with hard clauses, for C17, is in Section 7 (13 Nov).
 3. The application sets, smallest first: `generalized-ising` (5 MB), `bio-repair` (58 MB), `haplotyping-pedigrees` (558 MB), protein design (1.7 GB), single-cell phylogeny (5.2 GB).
 4. Generated families, for the scaling experiments.
 
@@ -139,3 +139,24 @@ msolver confirms the known optima of the 16 Biq Mac instances it solves quickly:
 - 433 instances of the tracks since 2017 (7%) have no hard clauses. They come from 11 families: max-cut (144), SeanSafarpour (83), ramsey-numbers (39), drmx-cryptogen (37), frb (35), drmx-atmostk (35), set-covering (24), generalized-ising-model (21), circuit-debugging (9), random-maxcut (5) and packup (1).
 
 So a typical instance of the tracks since 2017, and of the industrial category before, consists almost entirely of hard clauses, with soft unit clauses as the objective, and most of its variables occur in no soft clause. For such a variable, C(v) allows the nonpreferred value only where a hard clause forces it (Lemma 2.4′ in `solver/notes/practical_design_notes.md`, Section 1). The 560 instances of Section 5 resemble the 7% without hard clauses. T19 in `solver/PLAN.md` tests whether hard clauses weaken C(v).
+
+## 7. The C17 sample (2026-11-13)
+
+Ticket C17 in `solver/PLAN.md` (every variable gets its constraint, also in hard clauses) needs instances with hard clauses, which the sets of Section 5 lack. Ten small unweighted families of the MaxSAT Lib master set (the version of April 2020) were chosen with the metadata of Section 6, for small instances and different structure. `fetch.sh` downloads them (15.4 MB of zip files) and checks their SHA-256 sums, and `prepare.sh` unpacks the gzipped WCNF next to them. The instances lie under `mse/<family>/maxsat_instances/`.
+
+| Family | Instances | Zip |
+|---|---:|---:|
+| `maxclique` | 157 | 7.3 MB |
+| `maxone` | 140 | 1.2 MB |
+| `kbtree` | 54 | 0.28 MB |
+| `drmx-cryptogen` | 40 | 2.9 MB |
+| `drmx-atmostk` | 36 | 0.20 MB |
+| `routing` | 30 | 0.78 MB |
+| `frb` | 25 | 1.4 MB |
+| `logic-synthesis` | 17 | 0.44 MB |
+| `max-realizability` | 7 | 0.38 MB |
+| `wqueens` | 7 | 0.05 MB |
+
+## 8. The family ramsey (2026-11-14)
+
+Ticket C18 in `solver/PLAN.md` (the representation of the constraints as clauses) needs instances with counting constraints, and these need soft clauses of two or more literals. In the unweighted MaxSAT Lib master set (the version of April 2020), the metadata of Section 6 shows such soft clauses only in `maxcut` (Section 5), `kbtree` (Section 7) and `ramsey`; the application families checked have unit soft clauses only. `fetch.sh` downloads `ramsey` (0.66 MB, 48 instances, no hard clauses) and checks its SHA-256 sum; the instances lie under `mse/ramsey/maxsat_instances/`.

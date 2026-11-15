@@ -157,6 +157,7 @@ static void SIGINT_exit(int signum) {
   }
   if (solver->c04Count) solver->c04Print();  // MaxACDC
   if (solver->pcOn) solver->pcPrint();       // MaxACDC
+  if (solver->encOn) solver->encPrint();     // MaxACDC (C18)
   fflush(stdout);                            // MaxACDC: _exit() does not flush
   _exit(1);
 }
@@ -283,6 +284,15 @@ int main(int argc, char** argv) {
                            "for the offline test of sums of constraints (C08, step "
                            "1); the search is unchanged.",
                            "");
+    BoolOption c18_encode("MAXACDC", "acdc-encode",
+                          "Give every variable its constraint of Lemma 2.4' and write it "
+                          "at the start as clauses in its smallest exact form (C17, C18; "
+                          "working name). Not with -acdc-fixed.",
+                          false);
+    BoolOption c18_dump("MAXACDC", "acdc-encode-dump",
+                        "With -acdc-encode, print the level-0 literals, the constraints "
+                        "and every clause written (C18).",
+                        false);
 
 #ifdef FLAG_USE_SCIP
     IntOption scip_cpu_lim("MAIN", "scip-cpu-lim",
@@ -344,6 +354,16 @@ int main(int argc, char** argv) {
     S.nodesOn = !S.nodesPath.empty();
     if (S.nodesOn && !c04_fixed) {
       printf("c acdc-nodes needs -acdc-fixed\n");
+      exit(1);
+    }
+    S.encOn = c18_encode;  // MaxACDC (C18)
+    S.encDump = c18_dump;
+    if (S.encOn && c04_fixed) {
+      printf("c acdc-encode cannot be combined with -acdc-fixed\n");
+      exit(1);
+    }
+    if (S.encDump && !S.encOn) {
+      printf("c acdc-encode-dump needs -acdc-encode\n");
       exit(1);
     }
     if (drup || strlen(drup_file)) {
@@ -490,6 +510,7 @@ int main(int argc, char** argv) {
 
     if (S.c04Count) S.c04Print();  // MaxACDC
     if (S.pcOn) S.pcPrint();       // MaxACDC
+    if (S.encOn) S.encPrint();     // MaxACDC (C18)
     printf(bestsol > 0 ? "\ns OPTIMUM FOUND\n" : "\ns UNSATISFIABLE\n");
 #ifdef FLAG_MAXHS
     if (bestsol == 1) mhs.printSol();

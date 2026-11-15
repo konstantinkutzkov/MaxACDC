@@ -23,8 +23,29 @@ fetch borchers satprobs.tar.gz \
     "http://web.archive.org/web/20060919222011id_/http://infohost.nmt.edu:80/~borchers/satprobs.tar.gz" \
     4b08f341a3f0428af83d6c99503dd5669c1f8bae7ff9932d12c6278c59494823
 
+# The C17 sample (approved on 13 Nov 2026; solver/PLAN.md, C17, step 1): ten
+# small unweighted families of the MaxSAT Lib master set with hard clauses.
+LIB=https://www.cs.toronto.edu/maxsat-lib/maxsat-instances/downloads/unweighted
+C17="maxclique drmx-cryptogen frb maxone routing logic-synthesis max-realizability kbtree drmx-atmostk wqueens"
+fetch mse/maxclique maxclique.zip $LIB/maxclique.zip a97afce62523a0feceecffcebd73afd3da089f482de226747467716ffd31d183
+fetch mse/drmx-cryptogen drmx-cryptogen.zip $LIB/drmx-cryptogen.zip 58ff5caf0a0eed77acdea215c08dbf59b3571d02817977d0bcc291d2a63f01af
+fetch mse/frb frb.zip $LIB/frb.zip 8b53b8e526bd0fa0de7a4fe90a8ee6bba28f4db739469d6e0b76cf417d98646e
+fetch mse/maxone maxone.zip $LIB/maxone.zip 4f690cd0583f4492c6398f9ffeecf8bfb3d4c05b5058c1f02b571f1da687ae81
+fetch mse/routing routing.zip $LIB/routing.zip 9690efa4dfacb4db64ad116265eb46ad6f1cc8773eefb77f2289e7cb6dbd391f
+fetch mse/logic-synthesis logic-synthesis.zip $LIB/logic-synthesis.zip 143353be2b9dd89b6d56abac22e342c65e6e7dcd4be1698b71bef231d36ed90f
+fetch mse/max-realizability max-realizability.zip $LIB/max-realizability.zip 217c03444ef444b0e172f0fc2739288d25aeb942ca5e023fc873f9cf4713d9f1
+fetch mse/kbtree kbtree.zip $LIB/kbtree.zip 50adf34a8decb228b61b6f80cc94af2c72d8d21468de1e20c0fbe79985d5751e
+fetch mse/drmx-atmostk drmx-atmostk.zip $LIB/drmx-atmostk.zip f7b150ae43e11f61dbb334e07a597b7ecfebe2604c554206761f63aca7516ba4
+fetch mse/wqueens wqueens.zip $LIB/wqueens.zip 578de2533a1df3fad35e9d4753ffb7b5e7d5621bb6898dfdb54bc9901cd3e543
+
+# The family ramsey (approved on 14 Nov 2026; solver/PLAN.md, C18, step 2): the
+# one MaxSAT Lib family besides maxcut and kbtree with non-unit soft clauses.
+fetch mse/ramsey ramsey.zip $LIB/ramsey.zip 3d4d6de9eed44019d53c22a3e0fe20172b895aea70dd1f77fc2775711e15eaa4
+
 # The archives hold only regular files and folders with relative paths
-# (checked on 3 Nov 2026).
+# (checked on 3 Nov 2026; the C17 sample on 13 Nov 2026; ramsey on 14 Nov 2026).
 tar -xzf biqmac/all/biqmac_all.tar.gz -C biqmac/all
 unzip -qo mse/maxcut/maxcut.zip -d mse/maxcut
 tar -xzf borchers/satprobs.tar.gz -C borchers
+for f in $C17; do unzip -qo "mse/$f/$f.zip" -d "mse/$f"; done
+unzip -qo mse/ramsey/ramsey.zip -d mse/ramsey

@@ -722,6 +722,26 @@ class Solver {
   int pcClausesMax = 0;
   uint64_t pcAsClauses = 0, pcFamilyClauses = 0;
   bool pcWriteFamily(Lit pref, int bound, std::vector<std::pair<Lit, int>> terms, uint64_t cap);
+  // MaxACDC, C17/C18 (14 Nov; solver/PLAN.md, C18, step 3): with -acdc-encode
+  // (working name), every variable that is not fixed at level 0 and not gone gets
+  // its constraint of Lemma 2.4' (escapes for the hard clauses that contain the
+  // negation of its preferred literal, terms from soft clauses of any length),
+  // written once at the start as ordinary permanent clauses in its smallest exact
+  // form: a unit, one clause, the plain family, Sinz's sequential counter or the
+  // generalized totalizer, with auxiliary variables that are ordinary decision
+  // variables. No check runs: MaxCDCL's own machinery handles the clauses.
+  bool encOn = false;
+  bool encDump = false;  // -acdc-encode-dump: print the level-0 literals, the constraints, the clauses
+  uint64_t encSkipFixed = 0, encSkipGone = 0, encUnits = 0, encPref = 0, encCounting = 0;
+  uint64_t encVoidCount = 0, encVoidAlo = 0, encFormPlain = 0, encFormSeq = 0, encFormGte = 0;
+  uint64_t encClauses = 0, encLits = 0, encAux = 0, encEscAux = 0, encTermAux = 0;
+  uint64_t encEscPair = 0, encEscChain = 0, encUnitClauses = 0;
+  double encTime = 0;  // CPU seconds spent in encInit
+  std::vector<Lit> encPendingUnits;
+  void encInit();
+  void encPrint();
+  void encAddClause(vec<Lit>& ps);
+  Lit encNewAux();
   // C13 (11 Nov), step 1: -acdc-lookahead lets the lookahead use the constraints
   // (solver/PLAN.md, C13; Lemma L in notes/practical_design_notes.md). The
   // lookahead will keep running counts of the true terms of each constraint,
