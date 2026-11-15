@@ -14,7 +14,10 @@ tools/analysis/c17_inventory.py (Lemma 2.4' in the fork's orientation) and check
      by count or by an at-least-one clause), preferred literal and bound;
   2. the same assignments: an assignment of the free original variables that satisfies the hard
      clauses extends to the auxiliary variables so that every written clause holds exactly when it
-     satisfies every constraint (a small DPLL over the auxiliary variables decides the extension).
+     satisfies every constraint (a small DPLL over the auxiliary variables decides the extension);
+  3. C18, step 7c: every escape that the fork leaves out (c acdc-enc dead) is refuted by unit
+     propagation over the dumped hard clauses (every literal of its rest false gives a conflict), so it
+     can never hold. The dumped formula is the one after the fork's rounds of simplification.
 Instances whose hard clauses are unsatisfiable (no dump) and instances with a variable that
 MaxCDCL's preprocessing eliminated (gone) are counted and skipped.
 """
@@ -39,7 +42,7 @@ FORK = inv.FORK
 
 
 def parse_dump(text):
-    d = {"vars": None, "level0": [], "hard": [], "soft": [], "clauses": [], "var": {}}
+    d = {"vars": None, "level0": [], "hard": [], "soft": [], "clauses": [], "var": {}, "dead": []}
     for line in text.splitlines():
         if not line.startswith("c acdc-enc "):
             continue
@@ -48,6 +51,8 @@ def parse_dump(text):
             d["vars"] = int(f[1])
         elif f[0] == "level0":
             d["level0"] = [int(x) for x in f[1:-1]]
+        elif f[0] == "dead":
+            d["dead"].append((int(f[1]), tuple(int(x) for x in f[2:-1])))
         elif f[0] in ("hard", "soft", "clause"):
             d["clauses" if f[0] == "clause" else f[0]].append(tuple(int(x) for x in f[1:-1]))
         elif f[0] == "var":
@@ -149,8 +154,18 @@ def test_one(inst_text, tmp):
         assert expected == actual, f"assignment {[v if val[v] == 1 else -v for v in free]}: constraints " \
                                    f"{'hold' if expected else 'fail'}, the clauses {'extend' if actual else 'do not'}"
         checked += 1
+    # 3. the escapes left out are refuted by unit propagation over the hard clauses
+    for v, h in d["dead"]:
+        kind, pref, bound = d["var"].get(v, (None, None, None))
+        assert pref is not None and -pref in h, f"variable {v}: an escape {h} left out without -{pref}"
+        prop = inv.Prop(n, d["hard"] + [(x,) for x in d["level0"]])
+        assert not prop.empty and all(prop.assign(u) for u in prop.root_units) and prop.propagate(), \
+            "the dumped hard clauses conflict at the root"
+        refuted = not all(prop.assign(-r) for r in h if r != -pref) or not prop.propagate()
+        assert refuted, f"variable {v}: the escape of the hard clause {h} is left out but not refuted"
     forms = Counter({k: d["stats"].get(k, 0) for k in ("form_plain", "form_seq", "form_gte", "esc_clauses_pair",
                                                      "esc_clauses_chain", "term_aux")})
+    forms["escapes_left_out"] = len(d["dead"])
     return "ok", (len(free), checked, Counter(k for k, _, _ in d["var"].values()) + forms)
 
 

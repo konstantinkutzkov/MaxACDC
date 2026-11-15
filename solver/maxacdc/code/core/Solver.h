@@ -728,20 +728,67 @@ class Solver {
   // negation of its preferred literal, terms from soft clauses of any length),
   // written once at the start as ordinary permanent clauses in its smallest exact
   // form: a unit, one clause, the plain family, Sinz's sequential counter or the
-  // generalized totalizer, with auxiliary variables that are ordinary decision
-  // variables. No check runs: MaxCDCL's own machinery handles the clauses.
+  // generalized totalizer, with auxiliary variables. No check runs: MaxCDCL's own
+  // machinery handles the clauses. C18, step 6 (15 Nov): the auxiliary variables are
+  // not decision variables; when nothing else is left to decide, pickBranchLit decides
+  // the open ones with the value of their role (encCompNext).
   bool encOn = false;
   bool encDump = false;  // -acdc-encode-dump: print the level-0 literals, the constraints, the clauses
   uint64_t encSkipFixed = 0, encSkipGone = 0, encUnits = 0, encPref = 0, encCounting = 0;
   uint64_t encVoidCount = 0, encVoidAlo = 0, encFormPlain = 0, encFormSeq = 0, encFormGte = 0;
   uint64_t encClauses = 0, encLits = 0, encAux = 0, encEscAux = 0, encTermAux = 0;
   uint64_t encEscPair = 0, encEscChain = 0, encUnitClauses = 0;
+  // C18, step 7c (15 Nov): the rounds of encInit, the escapes tested by unit propagation, the long
+  // escapes left out in the last round (refuted), and the units from refuted binary escapes
+  uint64_t encRounds = 0, encEscTests = 0, encEscDead = 0, encEscUnits = 0;
   double encTime = 0;  // CPU seconds spent in encInit
   std::vector<Lit> encPendingUnits;
   void encInit();
   void encPrint();
   void encAddClause(vec<Lit>& ps);
-  Lit encNewAux();
+  Lit encNewAux(bool roleTrue, char kind);
+  // C18, step 7b (15 Nov): encInit writes its clauses into a buffer first (encBuffering), with
+  // the auxiliary variables numbered there only (encAuxLo, encAuxLo + 1, ... in the order made;
+  // encVirtRole: role value true; encVirtKind: 'e' escape, 'c' chain link, 't' term, 'k' counter).
+  // encInline writes out every one that MaxCDCL's elimination would remove (encVirtGone), and
+  // encFlush makes the others solver variables, contiguous from encAuxLo, and adds the clauses.
+  bool encBuffering = false;
+  std::vector<char> encVirtRole, encVirtKind, encVirtGone;
+  std::vector<Lit> encBufLits;
+  std::vector<uint64_t> encBufBeg;
+  std::vector<uint32_t> encBufLen;
+  std::vector<char> encBufDead;
+  uint64_t encInlineEsc = 0, encInlineChain = 0, encInlineTerm = 0, encInlineCounter = 0;
+  void encInline(uint64_t otherClauses, uint64_t otherVars);
+  void encFlush();
+  // C18, step 6: the last phase of decisions. The auxiliary variables are encAuxLo,
+  // encAuxLo + 1, ..., created contiguously by encInit; encAuxNeg[i] is 1 when the role
+  // value of encAuxLo + i is false. The variables before encCompCursor are assigned
+  // (cancelUntil and cancelUntilBeginning reset it). encCompLevel is the decision level
+  // of the first decision of the last phase, or -1.
+  Var encAuxLo = 0;
+  std::vector<char> encAuxNeg;
+  int encCompCursor = 0;
+  int encCompLevel = -1;
+  uint64_t encCompDecisions = 0, encCompConflicts = 0, encCompMissed = 0;
+  Lit encCompNext();
+  bool encInComp() const { return encCompLevel >= 0 && decisionLevel() >= encCompLevel; }
+  // C18, step 7 (15 Nov): a clause of ours (ca[cr].acdc(), set by encAddClause) longer than
+  // fSbsmLimit is not a candidate of MaxCDCL's subsumption (subsumeClauses, simplesubsumeClauses):
+  // neither removed nor strengthened. Counted by encSbsmSkipped.
+  uint64_t encSbsmSkipped = 0;
+  bool acdcSkipSbsm(CRef dr) {
+    const Clause& d = ca[dr];
+    if (!d.acdc() || d.size() <= fSbsmLimit) return false;
+    encSbsmSkipped++;
+    return true;
+  }
+  // C18, step 7a (15 Nov): our auxiliary variables are not candidates of MaxCDCL's elimination by
+  // resolution (buildElimHeap), at the end of its initialization or during the search; the original
+  // variables are candidates as before. encElimSkipped counts the candidate slots skipped, summed
+  // over the calls of buildElimHeap (one per round of each elimination).
+  uint64_t encElimSkipped = 0;
+  bool encIsAux(Var v) const { return encOn && v >= encAuxLo && v < encAuxLo + (Var)encAuxNeg.size(); }
   // C13 (11 Nov), step 1: -acdc-lookahead lets the lookahead use the constraints
   // (solver/PLAN.md, C13; Lemma L in notes/practical_design_notes.md). The
   // lookahead will keep running counts of the true terms of each constraint,
@@ -1319,6 +1366,7 @@ class Solver {
   };
 
   vec<Lit> savedClauseLits, savedAllSoftLitsForCardC, savedAllSoftLits;
+  std::vector<char> savedClauseAcdc;  // MaxACDC (C18, step 7): per saved clause, the acdc flag
   int nbCompSoftLitPairs;
 
   //   inline Lit simplesubsume(const Clause& c, const Clause& d);

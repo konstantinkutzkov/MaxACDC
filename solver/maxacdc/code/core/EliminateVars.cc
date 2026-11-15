@@ -1237,6 +1237,13 @@ void Solver::buildElimHeap() {
     if (!auxiVar(v) && value(v) == l_Undef && (!isEliminated(v)) &&
         (n_occ[toInt(mkLit(v))] > 0 || n_occ[toInt(~mkLit(v))] > 0) &&
         (n_occ[toInt(mkLit(v))] < 50 || n_occ[toInt(~mkLit(v))] < 50)) {
+      // MaxACDC, C18 step 7a: our auxiliary variables are not candidates; step 7c (simplify again):
+      // except a pure one (no occurrence in one sign, typically once MaxCDCL's own start has fixed
+      // variables at level 0), which goes with no resolvent and so with no propagation
+      if (encIsAux(v) && n_occ[toInt(mkLit(v))] > 0 && n_occ[toInt(~mkLit(v))] > 0) {
+        encElimSkipped++;
+        continue;
+      }
       vs.push(v);
       curr_activity[v] = activity[v];
     }
@@ -1786,7 +1793,7 @@ bool Solver::simplesubsumeClauses(CRef cr, int& subsumed,
   for (int j = 0; j < _cs.size(); j++) {
     assert(!removed(cr));
     CRef dr = _cs[j];
-    if (dr != cr && !removed(dr)) {
+    if (dr != cr && !removed(dr) && !acdcSkipSbsm(dr)) {  // MaxACDC (C18, step 7)
       Clause& d = ca[dr];
       // Lit l1 = c.subsumes(d);
       Lit l = simplesubsume(c, d);

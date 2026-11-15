@@ -158,7 +158,8 @@ class Clause {
   struct {
     unsigned size : 32;
     unsigned lastPoint : 32;
-    unsigned lbd : 23;
+    unsigned lbd : 22;   // MaxACDC (C18, step 7): 23 bits before, one given to acdc
+    unsigned acdc : 1;   // MaxACDC (C18, step 7): a clause written by encInit (-acdc-encode)
     unsigned mark : 2;
     unsigned simplified : 2;
     unsigned learnt : 1;
@@ -199,6 +200,7 @@ class Clause {
     //
     header.simplified = 0;
     header.seen = 0;
+    header.acdc = 0;  // MaxACDC (C18, step 7)
     //	header.used = 0;
 
     uint32_t abstraction = 0;
@@ -256,6 +258,9 @@ class Clause {
   void set_lbd(int lbd) { header.lbd = lbd; }
   bool removable() const { return header.removable; }
   void removable(bool b) { header.removable = b; }
+  // MaxACDC (C18, step 7): our clauses, which MaxCDCL's subsumption skips when long.
+  bool acdc() const { return header.acdc; }
+  void setAcdc(bool b) { header.acdc = b; }
 
   // NOTE: somewhat unsafe to change the clause in-place! Must manually call
   // 'calcAbstraction' afterwards for
@@ -379,6 +384,7 @@ class ClauseAllocator : public RegionAllocator<uint32_t> {
     //	to[cr].setUsed(c.used());
     to[cr].set_lbd(c.lbd());
     to[cr].setLastPoint(c.lastPoint());
+    to[cr].setAcdc(c.acdc());  // MaxACDC (C18, step 7)
     //	to[cr].setInvolved(c.involved());
     if (to[cr].learnt()) {
       to[cr].touched() = c.touched();

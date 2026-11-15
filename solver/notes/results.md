@@ -1067,3 +1067,162 @@ The variables without a clause are mostly gone (eliminated by MaxCDCL's preproce
 **Run.** `tools/analysis/c18_grid.py run` (5,778 s with 6 jobs, 1,982 runs; 200 of them were unplanned panel runs on 10 instances that had entered the store during the smoke test, which the report leaves out), `results/c18_grid.csv`; the binary with sha 0ace5e3c4127. MaxCDCL's solved runs of the new instances are in the store (`results/maxcdcl_baseline.csv`, source `c18_grid`); its timeouts stay in the grid's CSV. No optimum differs from MaxCDCL's and no run ended abnormally. The timing of `encInit` (the `time` field of the `c acdc-encode` line) was added afterwards, for the cause analysis.
 
 **Limits.** A pilot: 60 s of CPU and one seed for the new instances. The geometric means on the new instances mix instances of very different size; the split at 1 s of MaxCDCL's CPU time separates the start-up costs from the search. Instructions measure the whole run, including MaxCDCL's preprocessing on the larger formula. The causes are shown on single instances (a profile of one run, the encoder's own timer on four).
+
+## C18, step 6: the auxiliary variables decided last (15 November)
+
+**Overall.**
+- **Step 6 works as designed, and it changes little against MaxCDCL.** On the 204 instances that MaxCDCL needs at least 1 s of CPU for and that both solve, our solver needs 1.13 of MaxCDCL's instructions, against 1.14 before (geometric mean, one seed). On the Max 2-SAT panel it needs 0.64, against 0.66 (seeds 1 to 10). It solves 554 of the 788 new instances within 60 s, as before (2 gained, 2 lost); MaxCDCL solves 568.
+- **The cause it removes is gone.** The search no longer branches on the auxiliary variables. On `max-realizability` the conflicts fall to 0, as for MaxCDCL (power-distribution_5_8: 50,756 before), and the CPU time from 10.97 to 1.14 s; MaxCDCL needs 0.07 s, so most of the gap is elsewhere (below).
+- **The last phase never conflicts.** In 908 runs, 7.5 million decisions of the last phase on the new instances and 0.5 million on the panel, no conflict there and no variable missed by the cursor, as the argument of step 6 predicts. No optimum differs from MaxCDCL's and no run ended abnormally.
+- **Deciding the auxiliary variables was not pure cost.** It helped where they carry structure: `maxcut` goes from 1.06 to 1.14 of MaxCDCL's instructions (28 instances; the ratio after/before ranges from 0.80 to 1.64 by instance), `pm1s_80.1` from 1.29 to 1.44, and `logic-synthesis` jac3 from 1,717 conflicts to 31,859 (MaxCDCL 5,633). A counter output is a literal "at least k of these terms are true", and an escape variable of a covering instance says "this cover keeps only this element"; branching on them is a branching on counts or on covers. With one seed per new instance, a change of a few percent per family is within the variation between seeds (conflicts vary by a factor of 1.5 to 4 between seeds on one instance, C10).
+- **The time per conflict is unchanged** (1.2 to 1.5 times MaxCDCL's on most families), and on the instances MaxCDCL solves in under a second the start-up costs stay (median CPU, ours against MaxCDCL's: `logic-synthesis` 3.50 against 0.03 s, `ramsey` 2.94 against 0.00 s, `max-realizability` 0.78 against 0.03 s, `maxclique` 0.42 against 0.10 s). A profile of the step 7 binary (below, in "Where the start-up time goes") places most of it in MaxCDCL's elimination at the end of its initialization.
+
+**(a) The Max 2-SAT panel: our instructions as a ratio to MaxCDCL's** (geometric mean over seeds 1 to 10):
+
+| instance | before | after |
+|---|---:|---:|
+| `gnp-d16_s9` | 1.45 | 1.41 |
+| `maxcut-reg3_s5` | 1.09 | 1.09 |
+| `maxcut-reg4_s4` | 0.47 | 0.47 |
+| `maxcut-reg4_s7` | 0.35 | 0.35 |
+| `p2500` | 0.31 | 0.32 |
+| `p2600` | 0.70 | 0.64 |
+| `pm1s_80.1` | 1.29 | 1.44 |
+| `random_support_s2` | 0.67 | 0.65 |
+| `random_support_s5` | 0.26 | 0.28 |
+| `random_support_s7` | 0.81 | 0.67 |
+| `random_support_s8` | 0.60 | 0.54 |
+| `random_support_s9` | 1.15 | 0.97 |
+| all | 0.66 | 0.64 |
+
+**(b) The new instances that MaxCDCL needs at least 1 s for, solved by MaxCDCL and by ours before and after: our instructions and conflicts as ratios to MaxCDCL's** (geometric means):
+
+| family | instances | instructions, before | instructions, after | conflicts, before | conflicts, after |
+|---|---:|---:|---:|---:|---:|
+| `maxclique` | 41 | 1.23 | 1.23 | 0.86 | 0.86 |
+| `maxone` | 16 | 0.78 | 0.78 | 0.88 | 0.88 |
+| `kbtree` | 36 | 1.44 | 1.33 | 0.96 | 0.88 |
+| `drmx-cryptogen` | 37 | 1.20 | 1.19 | 0.95 | 0.96 |
+| `drmx-atmostk` | 28 | 1.20 | 1.15 | 0.79 | 0.78 |
+| `routing` | 10 | 0.54 | 0.55 | 0.32 | 0.36 |
+| `frb` | 7 | 1.01 | 1.01 | 0.83 | 0.83 |
+| `logic-synthesis` | 1 | 3.60 | 16.35 | 0.30 | 5.66 |
+| `maxcut` | 28 | 1.06 | 1.14 | 0.84 | 0.90 |
+| all | 204 | 1.14 | 1.13 | | |
+
+`maxclique` and `frb` have no auxiliary variables (all their escapes are binary and their soft clauses units), so their search is unchanged. Solved within 60 s: 554 before and after (`maxcut` 52 → 53, `drmx-cryptogen` 38 → 37), MaxCDCL 568.
+
+**Run.** `tools/analysis/c18_steps.py run --step 6` (2,984 s with 6 jobs, 908 runs: the panel's 120 and the 788 new instances), `results/c18_step6.csv`, the binary `d6e8fd3d9874` (copy and every run's stdout in `results/raw/c18_step6/`, not committed). The "before" is the pilot's `-acdc-encode` rows (binary `0ace5e3c4127`); MaxCDCL comes from the store and the pilot. `c18_steps.py report --step 6` prints all tables, the counters of the last phase by family and the `max-realizability` check.
+
+**Limits.** A measurement on the pilot's instances: 60 s of CPU and one seed for the new instances, so differences of a few percent per family are not resolved; the panel has ten seeds. Whether deciding some auxiliary variables (counter outputs, escapes) helps as a branching scheme is an observation from a few instances, not a measured effect.
+
+### Where the start-up time goes (a profile, 15 November)
+
+With the step 7 binary (`08cf229a92db`), sampled with macOS `sample` at 1 ms: on `max-realizability` power-distribution_5_8, `logic-synthesis` normalized-5xp1 and `ramsey` ram_k5_n14, MaxCDCL's elimination at the end of its initialization (`initialization()` → `eliminate()` → `eliminateVar()`) takes 55%, 86% and 86% of the samples; inside it, `crossResolvents()` propagates, for each clause on the smaller side of the variable, the negation of the clause's other literals (`propagateClauseAndAnalyze0()` → `simplePropagate()`), which strengthens the resolvents, and on `ramsey` the cleaning of the occurrence lists (`OccLists::cleanAll()`) takes another third. The solver's own counters agree: the propagations of this simplification (`s_prop`) are 1,529, 124 and 2,188 times those of the search. The candidates of this elimination (`buildElimHeap()`) are all static variables that are not soft literals and have fewer than 50 occurrences in one sign, so our auxiliary variables (81,047, 82,492 and 197,743 here) qualify, against a formula 2 to 900 times its original size; a budget of 10^9 ticks per call limits it. The encoder itself takes 0.02 to 0.17 s.
+
+**What the elimination does with our variables** (15 November). A diagnostic copy of the step 7 code, built in a scratch folder with MaxCDCL's own elimination prints (`printElimVarsData`) and a count of our variables, on the same three runs (instructions within 0.1% of the measurement's):
+
+| instance | constraints | our auxiliary variables | candidates: ours of all | eliminated: ours, original | elimination of the run (CPU s) |
+|---|---|---|---:|---:|---:|
+| `ramsey` ram_k5_n14 | 91, all counting | 26,026 terms, 171,717 totalizer | 194,831 of 194,831 | 32,481, 0 | 32.3 of 34.7 |
+| `logic-synthesis` normalized-5xp1 | 463, none counting | 82,492 escapes (chains on 752 hard clauses) | 82,491 of 82,492 | 31,799, 0 | 5.5 of 6.8 |
+| `max-realizability` power-distribution_5_8 | 862, none counting | 81,047 escapes (one per pair) | 81,047 of 81,864 | 3,456, 0 | 0.4 of 1.0 |
+
+Our variables are 99% to 100% of the candidates; the elimination removes 16%, 39% and 4% of them and no original variable. On ram_k5_n14 it rewrites 2.08 million of the 2.15 million clauses into 2.05 million resolvents, in two calls (the end of the initialization, 27.3 s, and once more during the search, 4.9 s), and both stop at the budget; on the other two it ends before the budget. On ram_k5_n14 MaxCDCL's elimination has no candidate in the original formula: every edge variable occurs 220 times positive and 66 times negative, above its limit of 50 in both signs; MaxCDCL solves the three instances in 0.05 to 0.09 s. The CPU times are from three parallel runs; the measurement, with six, gives 56.1, 7.6 and 1.0 s for the same instructions. So the start-up cost on `logic-synthesis` and `max-realizability` comes from the escapes of one-clause constraints, and on `ramsey` from the terms and counters of the counting constraints.
+
+**Which rule, and where the time goes** (15 November; the same diagnostic copy, with each try of `eliminateVar()` classified by the kind of variable, the round and the outcome). The only rule is bounded variable elimination by resolution (Davis and Putnam, as in SatELite), in up to three rounds per call: in the first, a variable goes if its resolvents have no more literals in all than its clauses; in the second and third, if they are no more than its clauses plus 0 or 2 and none is longer than 20 literals (200 when one side has a single clause). A failed try only counts resolvents and is cheap. The time is in the eliminations: the resolvents are built with one propagation per clause on the smaller side, then subsumed and simplified, and every removed clause marks the occurrence lists of its variables, which are cleaned after each elimination. Our variables pass because they are one-way definitions. A per-pair escape occurs positively only in its guard, and a [D = 0] term only in its definition, so the count bound always holds and only the 200-literal cap stops them (33,872 escapes of power-distribution_5_8 sit in guards of more than 200 literals). A chain variable has two binary clauses on each side: four binary resolvents replace four binary clauses, so it goes in the first round; its neighbours then have three clauses on one side and fail, so about every second chain variable goes. Per instance: power-distribution_5_8, 3,456 per-pair escapes (in the second round; after one escape of a guard goes, the guard has copies and the others fail the 20-literal cap), 0.20 s; normalized-5xp1, 29,165 chain variables (27,999 in the first round, 5.4 s and 598 million propagations: each propagation sets a whole chain and its hard clause) and 2,631 chain escapes (0.2 s); ram_k5_n14, 11,614 [D = 0] terms (29.7 s of the 33.1 s: each substitutes its clause of 9 or 5 edge literals into the counter clauses above it, and its propagation sets those edge literals false, each edge being in about 2,600 clauses of the formula) and 20,867 totalizer variables (2.8 s). No [E = 1] term and no original variable goes.
+
+**How MaxCDCL's resolvents differ from plain resolution** (15 November; the diagnostic copy, counting each resolvent against the plain one). MaxCDCL builds the resolvents of each clause under a propagation of that clause's negation, which drops literals the rest of the formula shows false, and afterwards simplifies the new clauses by propagation. On ram_k5_n14, 99.4% of the 2.05 million resolvents equal the plain ones (12,116 are shorter; none is shortened afterwards). On normalized-5xp1, 2,573 of about 121,000 are shorter, by about 64 literals each, and 560 clauses are strengthened before resolving (the simplification afterwards stops at its propagation budget after 340 clauses). On power-distribution_5_8, 3,014 come out shorter, by about 52 literals each, 944 clauses are strengthened before resolving, and 3,426 of the 7,506 resolvents are shortened again afterwards (12.7 literals each); this is how MaxCDCL removes more than one escape per guard there. Every such shortening is a consequence of clauses already present, found by unit propagation (examples printed by the diagnostic copy, 15 November): on power-distribution_5_8, the escapes MaxCDCL drops from their guard have an R that the instance's hard clauses alone refute by unit propagation (every literal of R false forces ¬ℓ_v through the escape's own hard clause and then falsifies another hard clause), so the instance already implies that R is never all false; on normalized-5xp1, the escapes it fixes false are refuted by unit propagation over our encoding, not by the hard clauses alone; other shortened resolvents are subsumed by a clause already in the formula (an original binary clause) or are the resolvent of two of our clauses. So plain resolvents give a formula with the same solutions as MaxCDCL's, which implies every clause MaxCDCL shortens: it differs only in which consequences are written out, not in the result.
+
+## C18, step 7: our long clauses out of MaxCDCL's subsumption (15 November)
+
+**Overall.**
+- **Step 7 removes the subsumption cost, and it gains against MaxCDCL where our clauses are long.** On the 206 instances that MaxCDCL needs at least 1 s of CPU for and that both solve, our solver needs 1.08 of MaxCDCL's instructions, against 1.13 after step 6 (geometric mean, one seed). It solves 560 of the 788 new instances within 60 s, against 554, none lost; MaxCDCL solves 568.
+- **`maxclique` and `frb`, the families of long maximality clauses, gain most.** `maxclique` goes from 1.23 to 1.00 of MaxCDCL's instructions (its conflicts are unchanged; the time per conflict falls from 1.42 to 1.16 of MaxCDCL's), `frb` from 1.01 to 0.92; their median start-up on the instances MaxCDCL solves in under a second falls from 0.42 to 0.14 s (`maxclique`, MaxCDCL 0.10 s) and from 0.13 to 0.07 s (`frb`, MaxCDCL 0.05 s). The skipped checks are 1.7 × 10^10 on `maxclique` and 3.2 × 10^8 on `frb`.
+- **Our solver now solves every `frb` instance within 60 s, three more than MaxCDCL** (frb40-19-3, -4 and -5 in 55, 22 and 6 s; MaxCDCL runs out of time on all three). It also proves two `maxcut` spin glasses (spinglass5_9 and 5_10, in 48 and 53 s) whose optimum MaxCDCL finds but does not prove within 60 s. MaxCDCL in turn solves 13 instances that ours does not: seven `maxcut` instances it needs 38 to 59 s for (ours finds the optimum on each but does not prove it), `MANN_a45`, threshold128_2, and four `ramsey` instances it solves in under a second, where our start-up cost remains.
+- **Elsewhere the search is unchanged**: the Max 2-SAT panel (0.64 of MaxCDCL's instructions) and `maxcut` write no clause longer than 7 literals, so nothing is skipped there. The start-up costs of `logic-synthesis`, `ramsey` and `max-realizability` stay (median 3.46, 2.96 and 0.76 s against MaxCDCL's 0.03, 0.00 and 0.03 s): they are in MaxCDCL's elimination, not in its subsumption (step 6, "Where the start-up time goes").
+- No optimum differs from MaxCDCL's, no run ended abnormally, and the last phase of step 6 still never conflicts.
+
+**(a) The new instances that MaxCDCL needs at least 1 s for, solved by MaxCDCL and by ours before and after: our instructions as a ratio to MaxCDCL's** (geometric means; the families whose ratio changed):
+
+| family | instances | step 6 | step 7 | per conflict, step 6 | per conflict, step 7 |
+|---|---:|---:|---:|---:|---:|
+| `maxclique` | 41 | 1.23 | 1.00 | 1.42 | 1.16 |
+| `frb` | 7 | 1.01 | 0.92 | 1.22 | 0.98 |
+| `drmx-atmostk` | 28 | 1.15 | 1.13 | 1.47 | 1.46 |
+| `kbtree` | 36 | 1.33 | 1.35 | 1.50 | 1.50 |
+| `logic-synthesis` | 1 | 16.35 | 14.01 | 2.89 | 2.87 |
+| all (9 families) | 206 | 1.13 | 1.08 | | |
+
+Unchanged: `maxone` 0.78, `drmx-cryptogen` 1.19, `routing` 0.55, `maxcut` 1.14 (30 instances).
+
+**(b) Solved within 60 s:** 560 (step 6: 554; MaxCDCL 568): `maxclique` 133 (131; MaxCDCL 134), `frb` 25 (23; 22), `drmx-cryptogen` 38 (37; 39), `ramsey` 30 (29; 34), the other families as before.
+
+**Run.** `tools/analysis/c18_steps.py run --step 7` (2,932 s with 6 jobs, 908 runs), `results/c18_step7.csv`, the binary `08cf229a92db` (copy and every run's stdout in `results/raw/c18_step7/`, not committed); the "before" is step 6's rows, MaxCDCL comes from the store and the pilot. `c18_steps.py report --step 7` prints all tables.
+
+**Limits.** As in step 6: 60 s and one seed for the new instances. The three `frb` instances and the two spin glasses are single runs near the limit (step 6 solved frb40-19-4 in 12 s and timed out on the other two), so they show where our solver can win, not by how much; the long runs will say more.
+
+## C18, steps 7a, 7b and 7c: our auxiliary variables and MaxCDCL's elimination (15 November)
+
+**Overall.**
+- **With 7a, 7b and 7c together, our solver keeps step 7's search without MaxCDCL's costly elimination of our variables, and is the best version so far.** On the 203 instances that MaxCDCL needs at least 1 s for and that all four versions solve, it needs 1.03 of MaxCDCL's instructions (geometric mean, one seed), against 1.10 for step 7. Per instance, 66 are at least 10% cheaper than with step 7 and 44 at least 10% dearer. It solves 563 of the 788 instances within 60 s (step 7: 560; MaxCDCL 568), and no optimum differs from MaxCDCL's.
+- **Gains against step 7:** `kbtree` 1.35 → 1.06, `routing` 0.55 → 0.35, `maxcut` 1.14 → 1.06, `logic-synthesis` 14.0 → 1.3. On the instances MaxCDCL solves in under a second, the median start-up of `ramsey` falls from 4.03 to 2.20 s, of `logic-synthesis` from 5.09 to 1.27 s and of `max-realizability` from 0.76 to 0.57 s (MaxCDCL: 0.00 to 0.05 s).
+- **Losses:** `drmx-cryptogen` 1.28 → 1.34 (its cost per conflict is back to step 7's, 1.22 against 1.27; the difference is more conflicts on some instances: 12 better, 10 worse), `drmx-atmostk` 1.13 → 1.19, `maxone` 0.78 → 0.86; the Max 2-SAT panel 0.64 → 0.66.
+- **7a alone, and 7a with 7b, were worse (1.45 and 1.31).** 7a kept MaxCDCL's elimination away from our variables also during the search, where it had removed them for free once they had become pure: on geffe128_5 (`drmx-cryptogen`) step 7 removed all 24,954 remaining escapes in 0.03 s, after MaxCDCL's hardening had fixed its 800 soft literals, and the formula fell from about 104,000 clauses to about 6,000. With 7a they stayed, and the family's cost per conflict tripled (1.27 → 3.36). 7c lets MaxCDCL eliminate a pure variable of ours again, which takes no resolvent and no propagation.
+- **What 7b does not reproduce:** MaxCDCL's propagation check of each resolvent ("How MaxCDCL's resolvents differ from plain resolution", above). It fires rarely where it costs most (`ramsey`, `logic-synthesis`) and often where it is cheap (`max-realizability`, where 7c needs about 20,000 conflicts and step 7 needed none; MaxCDCL solves these instances in under 0.1 s).
+
+**(a)** Instances MaxCDCL needs at least 1 s for, solved by MaxCDCL and by all four versions (203; step 7b means 7a and 7b, step 7c means 7a, 7b and 7c): instructions as a ratio to MaxCDCL's (geometric mean); per conflict in brackets
+
+| family | instances | step 7 | step 7a | step 7b | step 7c |
+|---|---:|---:|---:|---:|---:|
+| maxclique | 43 | 1.00 (1.16) | 1.00 (1.16) | 1.00 (1.16) | 1.01 (1.21) |
+| kbtree | 36 | 1.35 (1.50) | 1.65 (1.77) | 1.56 (1.68) | 1.06 (1.11) |
+| drmx-cryptogen | 35 | 1.28 (1.27) | 3.38 (3.36) | 2.66 (3.17) | 1.34 (1.22) |
+| drmx-atmostk | 28 | 1.13 (1.46) | 1.24 (1.69) | 1.13 (1.48) | 1.19 (1.46) |
+| maxcut | 27 | 1.14 (1.26) | 1.09 (1.32) | 1.06 (1.31) | 1.06 (1.31) |
+| maxone | 16 | 0.78 (0.89) | 1.00 (1.06) | 0.87 (1.04) | 0.86 (1.02) |
+| routing | 10 | 0.55 (1.53) | 1.98 (2.74) | 1.04 (1.59) | 0.35 (1.40) |
+| frb | 7 | 0.92 (0.98) | 0.92 (0.98) | 0.92 (0.98) | 0.93 (0.99) |
+| logic-synthesis | 1 | 14.01 (2.87) | 1.92 (5.16) | 4.73 (2.88) | 1.29 (5.21) |
+| all | 203 | 1.10 | 1.45 | 1.31 | 1.03 |
+
+**(b)** Against step 7, per instance (instructions), on the same set: 10% or more better / 10% or more worse
+
+| family | step 7a | step 7b | step 7c |
+|---|---|---|---|
+| maxclique | 0 / 0 | 0 / 0 | 0 / 1 |
+| kbtree | 4 / 23 | 4 / 23 | 24 / 4 |
+| drmx-cryptogen | 1 / 34 | 2 / 32 | 12 / 10 |
+| drmx-atmostk | 5 / 14 | 10 / 9 | 8 / 14 |
+| maxcut | 8 / 6 | 10 / 3 | 10 / 3 |
+| maxone | 1 / 12 | 3 / 10 | 3 / 10 |
+| routing | 1 / 9 | 2 / 8 | 8 / 2 |
+| frb | 0 / 0 | 0 / 0 | 0 / 0 |
+| logic-synthesis | 1 / 0 | 1 / 0 | 1 / 0 |
+| all | 21 / 98 | 32 / 85 | 66 / 44 |
+
+**(c)** Solved within 60 s (of 788; MaxCDCL 568): step 7 560, step 7a 562, step 7b 561, step 7c 563
+
+**(d)** Instances MaxCDCL solves in under 1 s, solved by all: median CPU seconds
+
+| family | instances | MaxCDCL | step 7 | step 7a | step 7b | step 7c |
+|---|---:|---:|---:|---:|---:|---:|
+| maxone | 124 | 0.04 | 0.06 | 0.06 | 0.06 | 0.06 |
+| maxclique | 90 | 0.12 | 0.14 | 0.14 | 0.15 | 0.15 |
+| ramsey | 30 | 0.00 | 4.03 | 0.39 | 2.26 | 2.20 |
+| maxcut | 21 | 0.20 | 0.27 | 0.27 | 0.27 | 0.27 |
+| routing | 20 | 0.02 | 0.19 | 0.28 | 0.20 | 0.14 |
+| kbtree | 18 | 0.03 | 0.09 | 0.10 | 0.14 | 0.12 |
+| frb | 15 | 0.05 | 0.07 | 0.07 | 0.07 | 0.07 |
+| drmx-atmostk | 8 | 0.63 | 0.73 | 0.71 | 0.63 | 0.65 |
+| max-realizability | 7 | 0.03 | 0.76 | 0.71 | 0.64 | 0.57 |
+| wqueens | 7 | 0.01 | 0.13 | 0.05 | 0.11 | 0.09 |
+| logic-synthesis | 6 | 0.05 | 5.09 | 1.00 | 1.13 | 1.27 |
+
+optima that differ from MaxCDCL's: 0; runs with another status: 0
+
+**7c's counters** (sums over the new instances). Units of the fixed kind set before writing: 1,797 on `maxone` (46 instances with more than one round). Escapes left out as refuted: `max-realizability` 8,088, `maxone` 5,289, `logic-synthesis` 3,865, `routing` 3,670, `drmx-atmostk` 946. Units from refuted binary escapes: 919 on `maxone`. Written out by 7b: 1,068,010 escapes on `drmx-cryptogen`, 370,639 chain links on `logic-synthesis`, 527,636 terms and 1,446,790 counter variables on `ramsey`, 307,600 counter variables on `maxcut`.
+
+**Run.** `tools/analysis/c18_steps.py run --step 7a`, `--step 7b` (7a and 7b) and `--step 7c` (7a, 7b and 7c), each on the panel (seeds 1 to 10, 1,800 s) and the 788 new instances (seed 1, 60 s), with 6 jobs (7b: 2,946 s); the binaries `137c9090c136`, `b9033a6770e1` and `b3cb93199682`; `results/c18_step7a.csv`, `c18_step7b.csv` and `c18_step7c.csv`, each compared with step 7; MaxCDCL from the store and the pilot. `tools/analysis/c18_compare.py 7 7a 7b 7c` prints the tables above.
+
+**Limits.** One seed for the new instances and 60 s of CPU. Every instance compared here is one that MaxCDCL solves within 60 s (median 4.4 s on the instances it needs at least 1 s for), so start-up weighs more than it would in long runs; the conflicts and the cost per conflict carry over better. C19 moves the measurements to a harder development set.
