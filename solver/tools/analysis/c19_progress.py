@@ -22,6 +22,7 @@ The generated instances are git-ignored; `tools/analysis/c19_dev.py generate` (c
 import argparse
 import math
 import os
+import shlex
 import shutil
 import sys
 import time
@@ -96,7 +97,9 @@ def do_run(a):
         shutil.copy2(a.binary, frozen)
     mbin = Path(a.maxcdcl_binary)
     msha, cm = D.sha(mbin), D.commit()
-    extra = a.flags.split() if a.flags else []
+    extra = shlex.split(a.flags) if a.flags else []
+    D.check_label(raw, dict(binary=bsha, flags=extra, seeds=list(SEEDS), limit=LIMIT,
+                            instances=[p for _, p, _ in PROGRESS]), D.read(out_csv), " ".join(["encode"] + extra))
     have = maxcdcl()
     done = {(r["instance"], int(r["seed"])) for r in D.read(out_csv)}
     jobs = [("maxcdcl", f, p, s) for f, p, _ in PROGRESS for s in SEEDS if (p, s) not in have]

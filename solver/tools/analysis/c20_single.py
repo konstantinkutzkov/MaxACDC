@@ -12,6 +12,7 @@ results/c20_single_<label>.csv, with the course of the best cost (o_trace) and t
 """
 import argparse
 import math
+import shlex
 import shutil
 import sys
 import time
@@ -37,8 +38,10 @@ def do_run(a):
         shutil.copy2(a.binary, frozen)
     out_csv = RES / f"c20_single_{a.label}.csv"
     configs = [c.split("=", 1) for c in a.config]
+    D.check_label(raw, dict(binary=bsha, instance=a.instance, limit=a.limit,
+                            configs={name: shlex.split(flags) for name, flags in configs}), grow=("configs",))
     done = {(r["config"], int(r["seed"])) for r in D.read(out_csv)}
-    jobs = [(name, flags.split(), s) for name, flags in configs for s in a.seeds if (name, s) not in done]
+    jobs = [(name, shlex.split(flags), s) for name, flags in configs for s in a.seeds if (name, s) not in done]
     print(f"{len(jobs)} runs on {Path(a.instance).name} ({bsha}), {a.limit} s", flush=True)
     P.wait_for_load(a.max_load)
     cm, t0 = D.commit(), time.time()

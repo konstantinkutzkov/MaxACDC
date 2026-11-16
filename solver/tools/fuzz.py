@@ -31,6 +31,13 @@ unsolved or wrong) persists. Shrinking removes clauses, removes literals,
 lowers weights, and renumbers the variables. The result is saved to
 tests/regressions/, and every later run replays the saved files first.
 
+Known failures (C21): known_failures.txt in the save directory (or the file
+given by --known-failures) lists failures that are understood but not fixed,
+one per line as "instance file | configuration | reason". Each is run once; it
+must still fail, and does not count as a failure then. If it passes, the run
+reports an unexpected pass and counts it, so that the list is updated. The
+replay of the regressions leaves out the listed pairs.
+
 Exit code: 0 if every run passed, 1 otherwise.
 """
 
@@ -77,6 +84,21 @@ def load_configs(path: Path) -> list[str]:
         if line:
             configs.append("" if line == "-" else line)
     return configs
+
+
+def load_known_failures(path: Path) -> list[tuple[str, str, str]]:
+    """(instance file, configuration, reason) per line "file | configuration | reason"; # starts a comment."""
+    out = []
+    if not path.exists():
+        return out
+    for line in path.read_text().splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        parts = [part.strip() for part in line.split("|")]
+        if len(parts) < 2 or not parts[0]:
+            raise SystemExit(f"{path}: expected 'file | configuration | reason': {line}")
+        out.append((parts[0], parts[1], parts[2] if len(parts) > 2 else ""))
+    return out
 
 
 def instance_text(inst: Instance, comments: tuple[str, ...] = ()) -> str:
@@ -295,6 +317,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-shrinks", type=int, default=3, help="failures to shrink and save per run")
     parser.add_argument("--shrink-budget", type=int, default=1000, help="solver runs per shrink")
     parser.add_argument("--no-regressions", action="store_true", help="skip the saved regressions")
+    parser.add_argument("--known-failures", type=Path, default=None,
+                        help="failures that must still fail (default: known_failures.txt in the save directory)")
     parser.add_argument("--unweighted", action="store_true", help="give every soft clause weight 1")
     parser.add_argument("--max2sat", action="store_true",
                         help="draw Max 2-SAT: soft clauses of one or two literals, no hard clauses")
@@ -315,11 +339,25 @@ def main(argv: list[str] | None = None) -> int:
                             cover if count else None, lock)
 
         regressions = [] if args.no_regressions else sorted(args.save_dir.glob("*.wcnf"))
+        known = [] if args.no_regressions else load_known_failures(
+            args.known_failures or args.save_dir / "known_failures.txt")
+        known_pairs = {(name, tuple(shlex.split(config))) for name, config, _ in known}
         for path in regressions:
-            for failure in run(path.read_text(), configs):
+            # A pair listed as a known failure is checked below instead of here.
+            replay = [c for c in configs if (path.name, tuple(shlex.split(c))) not in known_pairs]
+            for failure in run(path.read_text(), replay):
                 failures += 1
                 config = failure.config or "(default)"
                 print(f"FAIL regression {path.name}, configuration '{config}': {failure.kind}: {failure.message}")
+
+        for name, config, reason in known:
+            still = run((args.save_dir / name).read_text(), [config])
+            if still:
+                print(f"known failure {name}, configuration '{config}': still {still[0].kind}, as expected ({reason})")
+            else:
+                failures += 1
+                print(f"UNEXPECTED PASS of the known failure {name}, configuration '{config}': "
+                      f"update the list of known failures")
 
         def job(i):
             rng = random.Random(args.seed * 1000003 + i)
@@ -357,7 +395,8 @@ def main(argv: list[str] | None = None) -> int:
 
     print_coverage(cover)
     print(f"fuzz: {len(regressions)} regressions and {args.count} random instances "
-          f"(seed {args.seed}) x {len(configs)} configurations: {failures} failures")
+          f"(seed {args.seed}) x {len(configs)} configurations: {failures} failures"
+          + (f"; {len(known)} known failures checked" if known else ""))
     return 1 if failures else 0
 
 

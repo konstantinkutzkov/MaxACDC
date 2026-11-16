@@ -123,9 +123,12 @@ lib$(LIB)_release.a:	$(filter-out */Main.or, $(RCOBJS))
 
 
 ## Build rule
+## MaxACDC (C21): every object writes its own dependency file (<object>.d) while it compiles, so a change
+## to any header it includes, in any directory, rebuilds it. The former depend.mk covered the objects of
+## this directory only, so a change to core/Solver.h left the core objects stale.
 %.o %.op %.od %.or:	%.cc
 	@echo Compiling: $(subst $(MROOT)/,,$@)
-	@$(CXX) $(CFLAGS) -c -o $@ $<
+	@$(CXX) $(CFLAGS) -MMD -MP -MF $@.d -MT $@ -c -o $@ $<
 
 ## Linking rules (standard/profile/debug/release)
 $(EXEC) $(EXEC)_profile $(EXEC)_debug $(EXEC)_release $(EXEC)_static:
@@ -147,19 +150,9 @@ clean:
 	@rm -f $(EXEC) $(EXEC)_profile $(EXEC)_debug $(EXEC)_release $(EXEC)_static \
 	  $(COBJS) $(PCOBJS) $(DCOBJS) $(RCOBJS) \
 	  $(ALLCOBJS) $(ALLPCOBJS) $(ALLDCOBJS) $(ALLRCOBJS) \
-	  *.core depend.mk 
+	  $(addsuffix .d,$(ALLCOBJS) $(ALLPCOBJS) $(ALLDCOBJS) $(ALLRCOBJS)) \
+	  *.core depend.mk
 
-## Make dependencies
-depend.mk: $(CSRCS) $(CHDRS)
-	@echo Making dependencies
-	@$(CXX) $(CFLAGS) -I$(MROOT) \
-	   $(CSRCS) -MM | sed 's|\(.*\):|$(PWD)/\1 $(PWD)/\1r $(PWD)/\1d $(PWD)/\1p:|' > depend.mk
-	@for dir in $(DEPDIR); do \
-	      if [ -r $(MROOT)/$${dir}/depend.mk ]; then \
-		  echo Depends on: $${dir}; \
-		  cat $(MROOT)/$${dir}/depend.mk >> depend.mk; \
-	      fi; \
-	  done
-
+## Dependencies on headers (MaxACDC, C21): the files the build rule writes, in place of depend.mk
 -include $(MROOT)/mtl/config.mk
--include depend.mk
+-include $(wildcard $(addsuffix .d,$(ALLCOBJS) $(ALLPCOBJS) $(ALLDCOBJS) $(ALLRCOBJS)))

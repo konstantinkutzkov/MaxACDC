@@ -263,10 +263,10 @@ int main(int argc, char** argv) {
                           "through MaxCDCL's table instead of skipping them (C16).",
                           false);
     StringOption c15_use("MAXACDC", "acdc-use",
-                         "With -acdc-fixed and -acdc-clauses, count the uses of "
-                         "each family clause written at the start and write "
-                         "them to this file at the end of the run (C15, step "
-                         "1); the search is unchanged.",
+                         "With -acdc-encode, or with -acdc-fixed and -acdc-clauses, "
+                         "count the uses of each clause written at the start and "
+                         "write them to this file at the end of the run (C15, step "
+                         "1; C20, step 1); the search is unchanged.",
                          "");
     IntOption c15_sample("MAXACDC", "acdc-sample",
                          "With -acdc-fixed, keep the clauses that our check creates "
@@ -409,7 +409,7 @@ int main(int argc, char** argv) {
       exit(1);
     }
     if ((S.encBudget > 0 || S.encMaxDelay >= 0 || S.encOrderDelay || S.encOrderDegree != 0) && !S.encOn) {
-      printf("c acdc-budget, -acdc-max-delay and -acdc-order-delay need -acdc-encode\n");
+      printf("c acdc-budget, -acdc-max-delay, -acdc-order-delay and -acdc-order-degree need -acdc-encode\n");
       exit(1);
     }
     if (S.encOn && c04_fixed) {
@@ -418,6 +418,24 @@ int main(int argc, char** argv) {
     }
     if (S.encDump && !S.encOn) {
       printf("c acdc-encode-dump needs -acdc-encode\n");
+      exit(1);
+    }
+    // MaxACDC (C21): a switch that would have no effect stops the run, so that an omission on the
+    // command line cannot pass for an experiment (the review's Q2.4).
+    if (!c04_fixed && (c04_dump || c12_keep || c12_oneway || c14_clauses > 0 || c13_lookahead)) {
+      printf("c acdc-dump, -acdc-keep-reasons, -acdc-one-way, -acdc-clauses and -acdc-lookahead need -acdc-fixed\n");
+      exit(1);
+    }
+    if (c15_sample_kb != 4096 && !S.smpOn) {  // 4096: the option's default
+      printf("c acdc-sample-kb needs -acdc-sample\n");
+      exit(1);
+    }
+    if (!S.encDummyModel.empty() && !S.encDummyLong) {
+      printf("c acdc-dummy-model needs -acdc-dummy-long\n");
+      exit(1);
+    }
+    if ((S.encOrderDelay || S.encOrderDegree != 0) && !(S.encBudget > 0)) {
+      printf("c acdc-order-delay and -acdc-order-degree need -acdc-budget\n");
       exit(1);
     }
     if (drup || strlen(drup_file)) {

@@ -1,3 +1,39 @@
+# MaxACDC
+
+MaxACDC is a research fork of MaxCDCL 2026, an exact solver for unweighted Max-SAT. It adds pruning constraints: for each variable, a constraint that some optimal assignment satisfies, written at the start as hard clauses through counter encodings. With no switch it runs as MaxCDCL. The switches, the design and where the code is: [FORK.md](FORK.md); the tickets and the measurements: `solver/PLAN.md` and `solver/notes/results.md`.
+
+## Build
+
+```bash
+cd code/simp
+make      # -O3 with assertions and the final check of the model: the build of every experiment so far
+make r    # release: -O3 -DNDEBUG, without assertions and without the check of the model (maxacdc_release)
+```
+
+The binary is `code/simp/maxacdc` (`code/simp/maxacdc_release` after `make r`). Every object writes its own dependency file while it compiles (`code/mtl/template.mk`), so a change to a header rebuilds every object that includes it.
+
+## Run
+
+```bash
+code/simp/maxacdc -acdc-encode -acdc-max-delay=5 -acdc-budget=1 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only instance.wcnf
+```
+
+These are the switches of the current experiments (`solver/PLAN.md`, C20). The fork reads unweighted instances only, and exits with 30 for an optimum and 20 when the hard clauses are unsatisfiable. A switch that would have no effect, for lack of the switch it needs, stops the run with a message.
+
+## Tests
+
+From `solver/`, the exactness harness runs the solver against brute force on small random instances, after the saved regressions and the known failures of `tests/regressions_maxacdc/`:
+
+```bash
+python3 tools/fuzz.py --solver maxacdc/code/simp/maxacdc --config=-acdc-encode --unweighted --exit-codes 20,30 --save-dir tests/regressions_maxacdc --count 1000 --seed 1 --jobs 8
+```
+
+Add `--max2sat` for the Max 2-SAT draw, and pass `--configs tools/fuzz_configs_maxacdc.txt` instead of `--config` for every configuration of the gate.
+
+---
+
+The rest of this file is MaxCDCL's own README. Its build script (`tools/build.sh`) and the `bin` folder are not part of the fork.
+
 # MaxCDCL
 
 ## Build without SCIP

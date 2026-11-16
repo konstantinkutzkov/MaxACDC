@@ -54,6 +54,24 @@ class FuzzTest(unittest.TestCase):
             code, out = run_fuzz("", save, count=0)
             self.assertEqual(code, 0, out)
 
+    def test_known_failure_must_still_fail(self):
+        # C21: a listed known failure that still fails passes the run; one that passes is reported and counted
+        four = "p wcnf 4 5 100\n10 1 2 3 4 0\n1 -1 0\n1 -2 0\n1 -3 0\n1 -4 0\n"
+        with tempfile.TemporaryDirectory() as save:
+            (Path(save) / "four.wcnf").write_text(four)
+            (Path(save) / "known_failures.txt").write_text("# test\nfour.wcnf | --bug=drop4 | the fake drops a clause\n")
+            code, out = run_fuzz("", save, count=0)
+            self.assertEqual(code, 0, out)
+            self.assertIn("still wrong, as expected", out)
+            # the replay of the regressions leaves the listed pair out, so the run passes under that configuration
+            code, out = run_fuzz("--bug=drop4", save, count=0)
+            self.assertEqual(code, 0, out)
+            self.assertNotIn("FAIL regression", out)
+            (Path(save) / "known_failures.txt").write_text("four.wcnf |  | fixed by now\n")
+            code, out = run_fuzz("", save, count=0)
+            self.assertEqual(code, 1, out)
+            self.assertIn("UNEXPECTED PASS", out)
+
     def test_unsolved_and_crash_kinds(self):
         with tempfile.TemporaryDirectory() as save:
             code, out = run_fuzz("--bug=unknown", save, count=5)

@@ -365,7 +365,14 @@ def check(rows: list[dict], optima: dict[str, tuple[str, int]]) -> list[str]:
         finished = [r for r in group if r["status"] in SOLVED]
         if len({r["status"] for r in finished}) > 1:
             problems.append(f"{instance}: runs disagree on satisfiability")
-        costs = {r["config"]: r.get("cost") for r in finished if r["status"] == "OPTIMUM FOUND"}
+        # C21 (the review's Q2.2): every optimal row counts, seeds included; a dict keyed by the
+        # configuration alone kept one seed per configuration, so two seeds could disagree unseen.
+        label = lambda r: r["config"] + ("" if r.get("seed") in (None, "") else f" seed {r['seed']}")  # noqa: E731
+        optimal = [r for r in finished if r["status"] == "OPTIMUM FOUND"]
+        for r in optimal:
+            if r.get("cost") is None:
+                problems.append(f"{instance}: {label(r)} reports OPTIMUM FOUND without a cost")
+        costs = {label(r): r["cost"] for r in optimal if r.get("cost") is not None}
         if len(set(costs.values())) > 1:
             problems.append(f"{instance}: costs differ: {costs}")
         elif costs:

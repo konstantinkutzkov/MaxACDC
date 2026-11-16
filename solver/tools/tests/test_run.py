@@ -100,6 +100,19 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("costs differ", text)
 
+    def test_seeds_of_one_configuration_must_agree(self):
+        # C21: two seeds of one configuration that claim different optima (the check kept one seed per configuration)
+        rows = [{"instance": "a.wcnf", "config": "plain", "seed": s, "status": "OPTIMUM FOUND", "cost": c}
+                for s, c in ((1, 1), (2, 2))]
+        problems = run.check(rows, {})
+        self.assertEqual(len(problems), 1)
+        self.assertIn("costs differ", problems[0])
+        self.assertIn("plain seed 2", problems[0])
+
+    def test_optimum_without_a_cost_is_reported(self):
+        rows = [{"instance": "a.wcnf", "config": "plain", "seed": 1, "status": "OPTIMUM FOUND", "cost": None}]
+        self.assertIn("without a cost", " ".join(run.check(rows, {})))
+
     def test_known_optimum_is_checked(self):
         (self.dir / "optima.csv").write_text("instance,field,value\nsmall.wcnf,cost,5\nfour.wcnf,,\n")
         grid = self.grid('plain = ""\n', extra=f'optima = "{self.dir}/optima.csv"', files="small.wcnf")

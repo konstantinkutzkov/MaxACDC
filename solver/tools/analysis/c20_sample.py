@@ -14,6 +14,7 @@ copy of the binary. compare reads MaxCDCL from the store and step 7c from result
 import argparse
 import csv
 import math
+import shlex
 import shutil
 import sys
 import time
@@ -80,8 +81,11 @@ def do_run(a):
         sys.exit(f"{frozen} holds another binary; a label belongs to one binary")
     if not frozen.exists():
         shutil.copy2(a.binary, frozen)
-    extra = a.flags.split() if a.flags else []
+    extra = shlex.split(a.flags) if a.flags else []
     cm = D.commit()
+    D.check_label(raw, dict(binary=bsha, flags=extra, seed=SEED, limit=LIMIT,
+                            instances=D.list_sha(r["instance"] for r in D.read(SAMPLE))),
+                  D.read(out_csv), " ".join(["encode"] + extra))
     done = {r["instance"] for r in D.read(out_csv)}
     jobs = [r for r in D.read(SAMPLE) if r["instance"] not in done]
     print(f"{len(jobs)} runs of label {a.label} ({bsha}, {' '.join(extra)}), {LIMIT} s", flush=True)

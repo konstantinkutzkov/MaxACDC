@@ -50,7 +50,7 @@ Do not start any work before you have discussed it with the user (see "How we wo
 
 **Environment (macOS).**
 - **Python.** `python3` is 3.9. The harness needs 3.10 or later, so run it with `/opt/homebrew/bin/python3`. Run Python that reads downloaded instances with `python3 -I`.
-- **Build.** `make -C solver/maxacdc/code/simp` gives `solver/maxacdc/code/simp/maxacdc`. After changing a header, run `make clean` first: the Makefile does not rebuild every object that includes it, and the mismatched binary crashes at start.
+- **Build.** `make -C solver/maxacdc/code/simp` gives `solver/maxacdc/code/simp/maxacdc`. Since C21 (16 Nov) every object writes its own dependency file, so a change to a header rebuilds every object that includes it; before, the Makefile did not, and the mismatched binary crashed at start.
 - **MaxCDCL** is the fork without switches.
 - **Downloads** go into their own new folder and are git-ignored. Ask the user before every download, giving the file name, source and size.
 - **Git.**

@@ -4,7 +4,7 @@
     python3 tools/analysis/c19_dev.py generate [--sizes calibration|final]
     python3 tools/analysis/c19_dev.py maxcdcl --group pilot ours [--jobs 6]
     python3 tools/analysis/c19_dev.py select
-    python3 tools/analysis/c19_dev.py run --label NAME --binary PATH [--jobs 6]
+    python3 tools/analysis/c19_dev.py run --label NAME --binary PATH [--flags=...] [--jobs 6]
     python3 tools/analysis/c19_dev.py report --labels NAME [NAME ...]
 
 The set (agreed 15 Nov): the pilot's instances (tools/analysis/c18_grid.py, the new group) that MaxCDCL needs at least
@@ -26,9 +26,11 @@ MaxCDCL's times on them (PLAN.md, C19, step 2).
 import argparse
 import csv
 import hashlib
+import json
 import math
 import os
 import re
+import shlex
 import shutil
 import signal
 import statistics as stt
@@ -85,6 +87,38 @@ def commit():
 
 def read(path):
     return g.read_rows(path) if Path(path).exists() else []
+
+
+def list_sha(items):
+    """A short fingerprint of a list of instances, for a label's manifest."""
+    return hashlib.sha256("\n".join(sorted(items)).encode()).hexdigest()[:12]
+
+
+def check_label(raw, settings, rows=(), config=None, grow=()):
+    """C21 (the review's Q2.3): a label stands for one binary and one configuration, so that a resumed run cannot
+    mix configurations under it. The first run writes `settings` to <raw>/manifest.json; a later run must bring the
+    same settings, except that the dicts named in `grow` may gain entries (new named configurations of
+    c20_single.py) but not change the old ones. With `config`, every row already written under the label must carry
+    that config string, which also covers the labels run before manifests existed."""
+    if config is not None:
+        other = sorted({r["config"] for r in rows if r.get("config") != config})
+        if other:
+            sys.exit(f"label {raw.name}: its rows have the configuration {other}, this run {config!r}")
+    m = Path(raw) / "manifest.json"
+    new = json.loads(json.dumps(settings))  # tuples become lists, as they are read back
+    if m.exists():
+        old = json.loads(m.read_text())
+        if set(old) != set(new):
+            sys.exit(f"{m}: settings {sorted(old)}, this run {sorted(new)}")
+        for k, v in new.items():
+            if k in grow:
+                changed = {n: (old[k][n], f) for n, f in v.items() if n in old[k] and old[k][n] != f}
+                if changed:
+                    sys.exit(f"{m}: configurations changed (before, now): {changed}")
+                new[k] = {**old[k], **v}
+            elif old[k] != v:
+                sys.exit(f"{m}: {k} was {old[k]!r}, this run has {v!r}; a label belongs to one configuration")
+    m.write_text(json.dumps(new, indent=1, sort_keys=True) + "\n")
 
 
 def append(path, rows, fields):
@@ -354,14 +388,18 @@ def do_run(a):
     if not frozen.exists():
         shutil.copy2(a.binary, frozen)
     cm = commit()
+    extra = shlex.split(a.flags) if a.flags else []
+    config = " ".join(["encode"] + extra)
+    check_label(raw, dict(binary=bsha, flags=extra, seed=SEED, limit=LIMIT,
+                          instances=list_sha(r["instance"] for r in read(SET_CSV))), read(out_csv), config)
     done = {r["instance"] for r in read(out_csv)}
     jobs = [r for r in read(SET_CSV) if r["instance"] not in done]
-    print(f"{len(jobs)} runs to make (label {a.label}, binary {bsha}, {LIMIT} s)", flush=True)
+    print(f"{len(jobs)} runs to make (label {a.label}, binary {bsha}, {config}, {LIMIT} s)", flush=True)
     t0 = time.time()
 
     def task(r):
-        row = run_one(frozen, r["instance"], ["-acdc-encode"], SEED, LIMIT, raw / "out")
-        row.update(group=r["group"], family=r["family"], instance=r["instance"], config="encode", seed=SEED,
+        row = run_one(frozen, r["instance"], ["-acdc-encode"] + extra, SEED, LIMIT, raw / "out")
+        row.update(group=r["group"], family=r["family"], instance=r["instance"], config=config, seed=SEED,
                    limit=LIMIT, binary_sha=bsha, commit=cm)
         return row
 
@@ -437,6 +475,7 @@ def main(argv):
     p = sub.add_parser("run")
     p.add_argument("--label", required=True)
     p.add_argument("--binary", required=True)
+    p.add_argument("--flags", default="", help="switches after -acdc-encode; give them as --flags=...")
     p.add_argument("--jobs", type=int, default=6)
     p = sub.add_parser("report")
     p.add_argument("--labels", nargs="+", required=True)

@@ -848,11 +848,11 @@ class Solver {
   bool encIsAux(Var v) const { return encOn && v >= encAuxLo && v < encAuxLo + (Var)encAuxNeg.size(); }
   // C13 (11 Nov), step 1: -acdc-lookahead lets the lookahead use the constraints
   // (solver/PLAN.md, C13; Lemma L in notes/practical_design_notes.md). The
-  // lookahead will keep running counts of the true terms of each constraint,
-  // in its first phase only: counted from the assignment at the start of a
-  // call, added to when propagateForLK takes a term off the trail, and copied
-  // back at each reset, which always cuts the trail back to trailRecord. This
-  // step builds the data, at the end of pcInit, and nothing uses it yet.
+  // lookahead keeps running counts of the true terms of each constraint, in
+  // its first phase only: counted from the assignment at the start of a call
+  // (lkBegin), added to when propagateForLK takes a term off the trail
+  // (lkPropagateLit), and copied back at each reset, which always cuts the
+  // trail back to trailRecord. lkInit builds the data at the end of pcInit.
   // lkStart[l] .. lkStart[l + 1] delimit, in lkEntries, the entries of the
   // literal with index l: the constraints in which it is a term, and its weight
   // there. lkThr[c] is the bound of the constraint of the variable c minus its

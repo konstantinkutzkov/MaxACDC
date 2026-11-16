@@ -9750,8 +9750,8 @@ void Solver::pcInit() {
 
 // C13, step 1 (11 Nov): the data of the lookahead's running counts, built from
 // the constraints that pcInit registered (a constraint written as clauses, or
-// one that never acts, has no entry in pcPref). Nothing reads it yet; see
-// Solver.h. The data is checked against the lists that the check uses.
+// one that never acts, has no entry in pcPref). lkBegin and lkPropagateLit read
+// it (Solver.h). The data is checked against the lists that the check uses.
 void Solver::lkInit() {
   int n = (int)pcPref.size();
   // C16: with -acdc-rename-map a term can be a literal of a variable beyond those of F (a soft literal).
@@ -11189,13 +11189,13 @@ void Solver::encInit() {
     std::vector<uint64_t> est(cs.size(), 0);
     std::vector<char> keep(cs.size(), 0);
     for (size_t i = 0; i < cs.size(); i++) {
-      est[i] = estimate(cs[i]);
       const int d = delay(cs[i]);
       if (encDelayBound >= 0 && d > encDelayBound) {
         encGateDropped++;
         if (encDummyLong && cs[i].bound < 0) dummyLens.push_back(1 + (int)cs[i].esc.size());
         continue;
       }
+      est[i] = estimate(cs[i]);  // C21: only for the constraints the gate keeps; it has no side effects
       order.push_back(std::make_tuple(encOrderDelay && gateOn ? (int64_t)d : (int64_t)0, degreeKey(cs[i]), est[i], i));
     }
     std::sort(order.begin(), order.end());
@@ -11204,7 +11204,7 @@ void Solver::encInit() {
       const size_t i = std::get<3>(o);
       if (encBudget > 0 && (double)(used + est[i]) > cap) {
         encBudgetDropped++;
-        continue;  // first fit: by size, every later one is as large, so this ends the selection
+        continue;  // first fit: try the next one (in an order by size alone, none of the later ones fits)
       }
       keep[i] = 1;
       used += est[i];
