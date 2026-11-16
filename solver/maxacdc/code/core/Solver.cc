@@ -5286,6 +5286,7 @@ lbool Solver::search(int& nof_conflicts) {
 #endif
 
   for (;;) {
+    if (stopRequested && onStop) onStop();  // MaxACDC (C21): a timeout or an interrupt ends the run here
     /* //for(int j=0; j<nVars(); j++) {
        vec<Watcher>&  ws  = watches[toLit(206)];
        for(int i=0; i<ws.size(); i++)
@@ -8839,6 +8840,7 @@ lbool Solver::solve_() {
       // Print the lower bound (new for MSE26).
       printf("\nc LB %" PRIu64 "\n", UB + solutionCost + fixedCostBySearch +
                                        derivedCost + nbCompSoftLitPairs);
+      fflush(stdout);  // MaxACDC (C21): the lower bound reaches the output at once, as the o lines do
 
       savedConflLits = totalConflLits;
       savedNbConfls = totalNbConfls;

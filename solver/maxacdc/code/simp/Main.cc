@@ -40,6 +40,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 #include <errno.h>
 #include <signal.h>
 #include <sys/resource.h>
+#include <unistd.h>  // MaxACDC (C21): write, alarm
 #include <zlib.h>
 
 #include "core/Dimacs.h"
@@ -146,7 +147,12 @@ static Solver* solver;
 // 'exit()' calls destructors and may cause deadlocks if a malloc/free function
 // happens to be running (these functions are guarded by locks for multithreaded
 // use).
-static void SIGINT_exit(int signum) {
+// MaxACDC (C21, 16 Nov; the review's Q3.2): this report ran inside the signal
+// handler, where printf, the statistics and our counters (which read clauses
+// that relocation may be moving, and write files) are not safe. It now runs
+// from search() at the top of its loop, a safe point, through Solver::onStop;
+// its output is the same as before.
+static void interruptedExit() {
   printf("\n");
   printf("c *** INTERRUPTED ***\n");
   if (solver->verbosity > 0) {
@@ -160,6 +166,30 @@ static void SIGINT_exit(int signum) {
   if (solver->encOn) solver->encPrint();     // MaxACDC (C18)
   fflush(stdout);                            // MaxACDC: _exit() does not flush
   _exit(1);
+}
+
+// MaxACDC (C21): the end of a run outside the search (parsing, preprocessing,
+// the encoder), with async-signal-safe calls only and without the statistics.
+// Output that stdio still holds is lost then; o and LB lines are flushed when
+// printed.
+static void SIGINT_now(int) {
+  static const char msg[] = "\nc *** INTERRUPTED *** (outside the search; no statistics)\n";
+  if (write(STDOUT_FILENO, msg, sizeof msg - 1) < 0) {
+  }
+  _exit(1);
+}
+
+// MaxACDC (C21): the first SIGINT, SIGXCPU or SIGTERM asks search() to stop at
+// its next safe point and starts a 10-second alarm (SIGINT_now). A repeated
+// SIGINT or SIGTERM ends the run at once; a repeated SIGXCPU is ignored, since
+// some systems send one every second after the soft limit.
+static void SIGINT_stop(int signum) {
+  if (!solver->stopRequested) {
+    solver->stopRequested = 1;
+    alarm(10);
+    return;
+  }
+  if (signum != SIGXCPU) SIGINT_now(signum);
 }
 
 //=================================================================================================
@@ -451,9 +481,11 @@ int main(int argc, char** argv) {
     solver = &S;
     // Use signal handlers that forcibly quit until the solver will be able to
     // respond to interrupts:
-    signal(SIGINT, SIGINT_exit);
-    signal(SIGXCPU, SIGINT_exit);
-    signal(SIGTERM, SIGINT_exit);  // MaxACDC: print the statistics and counts at the timeout
+    S.onStop = interruptedExit;  // MaxACDC (C21): the report, at the next safe point of the search
+    signal(SIGINT, SIGINT_stop);
+    signal(SIGXCPU, SIGINT_stop);
+    signal(SIGTERM, SIGINT_stop);  // MaxACDC: print the statistics and counts at the timeout
+    signal(SIGALRM, SIGINT_now);   // MaxACDC (C21): the end of a run outside the search
 
     // Set limit on CPU-time:
     if (cpu_lim != INT32_MAX) {

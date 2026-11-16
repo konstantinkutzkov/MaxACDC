@@ -61,6 +61,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 #include "mtl/Vec.h"
 #include "utils/Options.h"
 
+#include <csignal>  // MaxACDC (C21): sig_atomic_t
 #include <string>   // MaxACDC
 #include <unordered_map>  // MaxACDC (C15)
 #include <vector>   // MaxACDC
@@ -644,6 +645,13 @@ class Solver {
   bool simplifyLearnt_local();
 
   int nbOrignalVars;
+
+  // MaxACDC, C21 (16 Nov; the review's Q3.2): a timeout or an interrupt only
+  // sets stopRequested (the signal handler in simp/Main.cc); search() calls
+  // onStop at the top of its loop, a safe point, and onStop prints the report
+  // and ends the run.
+  volatile sig_atomic_t stopRequested = 0;
+  void (*onStop)() = nullptr;
 
   // MaxACDC, C04 step 1 (solver/PLAN.md, part 2): at each bound conflict,
   // the refuted literal p and the constraint C(p) it would give, evaluated
