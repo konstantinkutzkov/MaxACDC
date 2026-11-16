@@ -1226,3 +1226,47 @@ optima that differ from MaxCDCL's: 0; runs with another status: 0
 **Run.** `tools/analysis/c18_steps.py run --step 7a`, `--step 7b` (7a and 7b) and `--step 7c` (7a, 7b and 7c), each on the panel (seeds 1 to 10, 1,800 s) and the 788 new instances (seed 1, 60 s), with 6 jobs (7b: 2,946 s); the binaries `137c9090c136`, `b9033a6770e1` and `b3cb93199682`; `results/c18_step7a.csv`, `c18_step7b.csv` and `c18_step7c.csv`, each compared with step 7; MaxCDCL from the store and the pilot. `tools/analysis/c18_compare.py 7 7a 7b 7c` prints the tables above.
 
 **Limits.** One seed for the new instances and 60 s of CPU. Every instance compared here is one that MaxCDCL solves within 60 s (median 4.4 s on the instances it needs at least 1 s for), so start-up weighs more than it would in long runs; the conflicts and the cost per conflict carry over better. C19 moves the measurements to a harder development set.
+
+## C19: MaxCDCL at 3 minutes on the development candidates (16 November)
+
+**Run.** MaxCDCL (the fork without switches, binary `fd84c01b82b4`) once on every candidate of the development set: our classes (the unit-weight Borchers and Biq Mac instances, and the generated families at their calibration sizes, seeds 1 to 3) and the 220 pilot instances it did not solve in 60 s. Seed 1, 180 s of CPU, 6 jobs, `tools/analysis/c19_dev.py maxcdcl`: 334 runs in 8,717 s, then 6 calibration runs of `gnp-d16` at 120 and 150 variables. Every row is in `results/c19_maxcdcl.csv`, with the course of the best cost (`o_trace`: each o line stamped with its seconds since the start) and the last lower bound (`lb`); the solved runs are also in the store; the complete outputs are in `results/raw/c19_maxcdcl/` (not committed).
+
+**Runs by MaxCDCL's result**
+
+| group | family | runs | solved in under 10 s | 10 to 60 s | 60 to 180 s | not solved, with a solution | not solved, none |
+|---|---|---:|---:|---:|---:|---:|---:|
+| ours | biqmac-g05 | 30 | 0 | 0 | 0 | 10 | 20 |
+| ours | biqmac-pm1d | 20 | 0 | 0 | 0 | 0 | 20 |
+| ours | biqmac-pm1s | 19 | 8 | 3 | 7 | 1 | 0 |
+| ours | borchers-2sat | 15 | 15 | 0 | 0 | 0 | 0 |
+| ours | borchers-3sat | 11 | 9 | 0 | 2 | 0 | 0 |
+| ours | gen-gnp-d16 | 15 | 6 | 3 | 1 | 4 | 1 |
+| ours | gen-maxcut-reg3 | 9 | 2 | 1 | 0 | 6 | 0 |
+| ours | gen-maxcut-reg4 | 9 | 0 | 3 | 2 | 4 | 0 |
+| ours | gen-maxcut-sbm | 9 | 0 | 0 | 2 | 4 | 3 |
+| ours | gen-random_support | 9 | 0 | 4 | 2 | 3 | 0 |
+| pilot | drmx-cryptogen | 1 | 0 | 0 | 1 | 0 | 0 |
+| pilot | frb | 3 | 0 | 0 | 2 | 0 | 1 |
+| pilot | logic-synthesis | 10 | 0 | 0 | 0 | 8 | 2 |
+| pilot | maxclique | 23 | 0 | 0 | 3 | 5 | 15 |
+| pilot | maxcut | 169 | 0 | 0 | 32 | 135 | 2 |
+| pilot | ramsey | 14 | 0 | 0 | 0 | 0 | 14 |
+| all | | 366 | 40 | 14 | 54 | 180 | 78 |
+
+**What it shows.**
+- **3 minutes instead of 1** solve 38 of the 220 pilot instances, all in 60 to 180 s: `maxcut` 32, `maxclique` 3, `frb` 2, `drmx-cryptogen` 1.
+- **The course of the best cost.** Of the 180 runs not solved but with a solution, the last improvement came before 60 s in 58, in 60 to 120 s in 72 and after 120 s in 50.
+- **78 runs found no solution.** MaxCDCL first asks for a solution cheaper than a target cost that doubles (1, 2, 4, …) and prints `c LB <bound>` each time a target fails; only a target above the optimum gives solutions. On these runs it was still raising the bound at the limit: 512 on `g05` with 100 vertices and on `pm1d`, 256 on `g05` with 80 vertices and on `gen-maxcut-sbm` with 220. Four printed no bound at all (`ram_k4` with 18 to 20 vertices, `frb40-19-3`). No run's lower bound exceeds its best cost.
+- **Our classes.** Borchers is easy (24 of 26 in under 10 s); `pm1s` needs 10 to 180 s on 10 of 19 and is not solved on 1; `g05` and `pm1d` are not solved (10 of the 30 `g05` runs, those with 60 vertices, find a solution).
+
+**The generated families' calibration** (MaxCDCL's seconds on seeds 1, 2 and 3; T: not solved in 180 s; in bold the size the rule picks so far, the median closest to 60 s within 10 to 180 s):
+
+| family | MaxCDCL's seconds by size |
+|---|---|
+| gen-random_support | 70: 42 16 20; **80: 29 153 64**; 90: T T T |
+| gen-gnp-d16 | 60: 2 0 1; 75: 9 2 12; **90: 13 36 6**; 120: T T 108; 150: T T T |
+| gen-maxcut-reg3 | 220: 30 8 9; 280: T T T; 340: T T T (240 and 260 not run yet) |
+| gen-maxcut-reg4 | 130: 17 80 35; **160: 51 101 T**; 190: T T T |
+| gen-maxcut-sbm | **140: 112 T 131**; 180: T T T; 220: T T T |
+
+**Status.** The user stopped the runs at about 2:00 on 16 Nov ("No, stop the runs! Just record the results from MaxCDCL, the rest will be in the next days"). Still to do: `gen-maxcut-reg3` at 240 and 260, the final sizes, seeds 4 to 10 there, the selection, and step 7 and 7c on the set (`PLAN.md`, C19).
