@@ -31,3 +31,9 @@
 -acdc-fixed -acdc-lookahead -acdc-rename-map -acdc-sample=20   # C15: the sample with the counters of the lookahead
 -acdc-fixed -acdc-rename-map -acdc-nodes=/dev/null   # C08 step 1: the node file (the search must not change)
 -acdc-encode                     # C18 step 4: every variable's constraint written at the start as clauses in its smallest exact form
+-acdc-encode -acdc-use=/dev/null   # C20 step 1: the use counters of our clauses, by constraint (the search must not change)
+-acdc-encode -acdc-budget=1          # C20 step 3: the constraints with the smallest encodings, up to the formula's size
+-acdc-encode -acdc-max-delay=5 -acdc-budget=1 -acdc-order-delay   # C20 step 4: the delay gate, then the budget, filled by delay
+-acdc-encode -acdc-max-delay=5 -acdc-budget=1 -acdc-order-delay -acdc-order-degree=-1   # C20 step 5: ties by the degree in short hard clauses, lowest first
+-acdc-encode -acdc-max-delay=5 -acdc-delay-log -acdc-budget=1.5 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only   # C20 step 6: the combined rule
+-acdc-encode -acdc-max-delay=5 -acdc-budget=1 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only   # C20: the current rule (with hard clauses delay <= 5, budget 1, lowest degree first; without them budget 1 by size)

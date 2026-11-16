@@ -289,6 +289,36 @@ int main(int argc, char** argv) {
                           "at the start as clauses in its smallest exact form (C17, C18; "
                           "working name). Not with -acdc-fixed.",
                           false);
+    DoubleOption c20_budget("MAXACDC", "acdc-budget",
+                            "With -acdc-encode, keep the constraints with the smallest estimated "
+                            "encodings until they reach <k> times the formula's clauses; 0 keeps all (C20).",
+                            0, DoubleRange(0, true, 1e9, true));
+    IntOption c20_max_delay("MAXACDC", "acdc-max-delay",
+                            "With -acdc-encode, keep only the constraints that can act after at most <D> literals "
+                            "(counting: bound + 1 + escapes; one clause: escapes); -1 keeps all (C20).",
+                            -1, IntRange(-1, INT32_MAX));
+    BoolOption c20_order_delay("MAXACDC", "acdc-order-delay",
+                               "With -acdc-budget, fill the budget by delay and then size, instead of by size (C20).",
+                               false);
+    IntOption c20_order_degree("MAXACDC", "acdc-order-degree",
+                               "With -acdc-budget, order the constraints after the delay by the mean degree of their "
+                               "variables in short hard clauses: 1 highest first, -1 lowest first, 0 off (C20).",
+                               0, IntRange(-1, 1));
+    BoolOption c20_delay_log("MAXACDC", "acdc-delay-log",
+                             "With -acdc-max-delay=<D>, use max(D, floor(log2 of the variables)) as the gate (C20).",
+                             false);
+    BoolOption c20_dummy_long("MAXACDC", "acdc-dummy-long",
+                              "Debug (C20): in place of each one-clause constraint the delay gate leaves out, an "
+                              "inert clause of the same length (a hard clause plus random literals).",
+                              false);
+    StringOption c20_dummy_model("MAXACDC", "acdc-dummy-model",
+                                 "Debug (C20), with -acdc-dummy-long: the 'v' line of an optimal solution; the inert "
+                                 "clauses are then random literals, one of them true in it.",
+                                 "");
+    BoolOption c20_gate_hard_only("MAXACDC", "acdc-gate-hard-only",
+                                  "With -acdc-max-delay, apply the delay gate and the order by delay only when the "
+                                  "formula has hard clauses (C20).",
+                                  false);
     BoolOption c18_dump("MAXACDC", "acdc-encode-dump",
                         "With -acdc-encode, print the level-0 literals, the constraints "
                         "and every clause written (C18).",
@@ -334,8 +364,8 @@ int main(int argc, char** argv) {
     }
     S.useCountPath = (const char*)c15_use;  // MaxACDC (C15, step 1)
     S.useOn = !S.useCountPath.empty();
-    if (S.useOn && !(c04_fixed && c14_clauses > 0)) {
-      printf("c acdc-use needs -acdc-fixed and -acdc-clauses\n");
+    if (S.useOn && !((c04_fixed && c14_clauses > 0) || c18_encode)) {  // C20: also with -acdc-encode
+      printf("c acdc-use needs -acdc-fixed and -acdc-clauses, or -acdc-encode\n");
       exit(1);
     }
     S.smpPercent = c15_sample;  // MaxACDC (C15)
@@ -358,6 +388,30 @@ int main(int argc, char** argv) {
     }
     S.encOn = c18_encode;  // MaxACDC (C18)
     S.encDump = c18_dump;
+    S.encBudget = c20_budget;  // MaxACDC (C20, step 3)
+    S.encMaxDelay = c20_max_delay;  // MaxACDC (C20, step 4)
+    S.encOrderDelay = c20_order_delay;
+    S.encOrderDegree = c20_order_degree;  // MaxACDC (C20, step 5)
+    S.encDelayLog = c20_delay_log;  // MaxACDC (C20, step 6)
+    S.encDummyLong = c20_dummy_long;  // MaxACDC (C20, a control)
+    S.encDummyModel = (const char*)c20_dummy_model;
+    S.encGateHardOnly = c20_gate_hard_only;  // MaxACDC (C20, step 6)
+    if (S.encGateHardOnly && S.encMaxDelay < 0) {
+      printf("c acdc-gate-hard-only needs -acdc-max-delay\n");
+      exit(1);
+    }
+    if (S.encDummyLong && S.encMaxDelay < 0) {
+      printf("c acdc-dummy-long needs -acdc-max-delay\n");
+      exit(1);
+    }
+    if (S.encDelayLog && S.encMaxDelay < 0) {
+      printf("c acdc-delay-log needs -acdc-max-delay\n");
+      exit(1);
+    }
+    if ((S.encBudget > 0 || S.encMaxDelay >= 0 || S.encOrderDelay || S.encOrderDegree != 0) && !S.encOn) {
+      printf("c acdc-budget, -acdc-max-delay and -acdc-order-delay need -acdc-encode\n");
+      exit(1);
+    }
     if (S.encOn && c04_fixed) {
       printf("c acdc-encode cannot be combined with -acdc-fixed\n");
       exit(1);

@@ -1,0 +1,25 @@
+c fuzz.py regression: exit under the configuration '-acdc-encode -acdc-budget=0.5'
+c exit code -6: Assertion failed: (cost == S.optimal), function check_solution_DIMACS_main, file Dimacs.h, line 289.
+c found as s1-i850
+1 -9 4 0
+1 -6 -4 0
+1 8 -4 0
+1 -8 1 0
+1 -4 -1 0
+1 -9 -1 0
+1 3 -1 0
+1 4 -6 0
+1 -3 6 0
+1 1 3 0
+1 6 7 0
+1 -5 9 0
+1 7 -5 0
+1 7 3 0
+1 8 -3 0
+1 -4 -8 0
+1 8 -9 0
+1 1 -7 0
+1 -3 -2 0
+1 2 -6 0
+1 6 5 0
+1 -7 4 0

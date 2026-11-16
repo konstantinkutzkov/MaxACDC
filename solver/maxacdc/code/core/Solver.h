@@ -761,6 +761,63 @@ class Solver {
   uint64_t encInlineEsc = 0, encInlineChain = 0, encInlineTerm = 0, encInlineCounter = 0;
   void encInline(uint64_t otherClauses, uint64_t otherVars);
   void encFlush();
+  // C20 (16 Nov): -acdc-use=<file> with -acdc-encode counts the uses of each clause of ours, and
+  // each clause knows the constraint it belongs to (solver/PLAN.md, C20). encCurOwner is the index in
+  // encCons of the constraint whose clauses encInit writes, -1 for a clause several share (an escape
+  // chain); encBufOwner follows the buffer, a resolvent of encInline takes a parent's owner, and
+  // encAddClause registers each clause with useAdd. The counters only read the solver's state.
+  struct EncCon {
+    Lit pref;
+    int bound, nTerms, weight;  // the bound and the weights after dividing by their gcd
+    int form;                   // -1 one clause, 0 plain, 1 sequential counter, 2 totalizer
+    int nEsc;
+  };
+  std::vector<EncCon> encCons;
+  int encCurOwner = -1;
+  std::vector<int> encBufOwner;
+  uint64_t encFormulaHard = 0, encFormulaSoft = 0;  // the clauses the constraints are computed from
+  // C20, step 3 (16 Nov): -acdc-budget=<k> keeps the constraints with the smallest encodings, as
+  // estimated before writing (the chosen form, the terms, the escapes as pairs), until the estimates
+  // reach k times the clauses of the formula the constraints are computed from; 0 keeps all. Leaving a
+  // constraint out is safe: the optimal assignment of Lemma 3.1 satisfies any subset of them.
+  double encBudget = 0;
+  uint64_t encBudgetKept = 0, encBudgetDropped = 0, encBudgetUsed = 0;
+  // C20, step 4 (16 Nov): a strength gate and an order. The delay of a constraint is the number of
+  // literals to set before it can act: its bound (after dividing by the gcd of the weights) + 1 + its
+  // escapes for a counting constraint, its escapes for one clause. -acdc-max-delay=<D> leaves out the
+  // constraints with a larger delay (-1: none); -acdc-order-delay fills the budget by delay, then by the
+  // estimated size, instead of by size; a constraint that does not fit is skipped (first fit).
+  int encMaxDelay = -1;
+  bool encOrderDelay = false;
+  uint64_t encGateDropped = 0;
+  // C20, step 5 (16 Nov): -acdc-order-degree=<1|-1> orders the candidates, after the delay, by the mean
+  // degree of their variables in the short hard clauses (2 literals weigh 1, 3 literals 1/2): 1 the highest
+  // first (constraints that augment the hard clauses' propagation), -1 the lowest first (constraints on
+  // variables the hard clauses leave alone); 0 off. Without hard clauses every degree is 0, so the order
+  // falls back to the size and the variable's number.
+  int encOrderDegree = 0;
+  // C20, step 6 (16 Nov; the user: "delay=max(5, ceil(log2(#vars)))", with the examples 6 for 100 and 8 for
+  // 500 variables, which are the floor): -acdc-delay-log raises the gate of -acdc-max-delay=<D> to
+  // max(D, floor(log2 n)) for the n variables of the formula the constraints are computed from.
+  bool encDelayLog = false;
+  int encDelayBound = -1;  // the gate's bound in use (for the counters)
+  // C20, step 6 (16 Nov; the user: "when there are no hard clauses, we will simply break ties arbitrarily. But
+  // then we might be a little more generous"): -acdc-gate-hard-only applies the delay gate and the order by
+  // delay only when the formula the constraints are computed from has hard clauses; without them the budget
+  // is filled by size (ties by the variable's number), as -acdc-budget alone.
+  bool encGateHardOnly = false;
+  // C20 (16 Nov), a control for MANN_a45 (the user: "If we add the same number of clauses all with dummy
+  // variables that would never fire, would we observe the same effect?"): -acdc-dummy-long writes, for
+  // each one-clause constraint the delay gate leaves out, an inert clause of the same length: a hard
+  // clause of the formula plus random literals over other unassigned variables (fixed pseudo-random
+  // sequence). It contains a hard clause, so whatever it forces, that hard clause forces too.
+  bool encDummyLong = false;
+  uint64_t encDummies = 0;
+  // With -acdc-dummy-model=<file> (the "v" line of an optimal solution) the inert clauses are instead L random
+  // literals over distinct unassigned variables, one of them true in that solution: not implied by the
+  // formula, so MaxCDCL's start keeps them (a clause containing a hard clause is removed as implied), and
+  // the optimum stays the same, since that solution satisfies them.
+  std::string encDummyModel;
   // C18, step 6: the last phase of decisions. The auxiliary variables are encAuxLo,
   // encAuxLo + 1, ..., created contiguously by encInit; encAuxNeg[i] is 1 when the role
   // value of encAuxLo + i is false. The variables before encCompCursor are assigned
@@ -872,7 +929,11 @@ class Solver {
   // (core/AcdcUse.cc). Each written clause gets a number; its CRef is kept in
   // useClauses and moved by relocAll, and MaxCDCL changes clauses in place, so
   // the number follows a clause through the root steps.
-  enum { USE_MS = 0, USE_LK_FORCED, USE_LK_CORE1, USE_LK_CORE2, USE_LK_CUT, USE_KINDS };
+  // C20 (16 Nov): with -acdc-encode, USE_LK_FORCED counts the original literals a clause forces in
+  // the lookahead and USE_LK_AUX the auxiliary ones; USE_MS_FORCED and USE_MS_AUX the same in the
+  // search (uncheckedEnqueue). USE_MS stays the clause's part in the search's conflict analyses.
+  enum { USE_MS = 0, USE_LK_FORCED, USE_LK_CORE1, USE_LK_CORE2, USE_LK_CUT, USE_LK_AUX, USE_MS_FORCED, USE_MS_AUX,
+         USE_KINDS };
   std::string useCountPath;  // -acdc-use=<file>; empty: off
   bool useOn = false;
   struct UseClause {

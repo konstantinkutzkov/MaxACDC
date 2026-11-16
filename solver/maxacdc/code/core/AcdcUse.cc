@@ -137,8 +137,18 @@ void Solver::useWrite() {
           nbOrignalVars, useConflicts, useCalls, useCuts, useClauses.size());
   fprintf(f,
           "# C id pref bound terms root_size end_size removed ms lk_forced lk_core1 lk_core2 lk_cut "
-          "| the clause as written\n");
+          "lk_aux ms_forced ms_aux | the clause as written\n");
   fprintf(f, "# L literal conflicts_true\n");
+  if (encOn) {  // C20 (16 Nov): -acdc-encode; pref 0 marks a clause several constraints share
+    fprintf(f, "# formula hard %" PRIu64 " soft %" PRIu64 " aux_first %d aux %zu search_conflicts %" PRIu64 "\n",
+            encFormulaHard, encFormulaSoft, (int)encAuxLo + 1, encAuxNeg.size(), conflicts);
+    fprintf(f, "# K index pref bound terms weight form escapes (form: -1 one clause, 0 plain, 1 sequential, "
+               "2 totalizer; bound and weight after dividing by the gcd of the weights)\n");
+    for (size_t k = 0; k < encCons.size(); k++) {
+      const EncCon& e = encCons[k];
+      fprintf(f, "K %zu %d %d %d %d %d %d\n", k, useDimacs(e.pref), e.bound, e.nTerms, e.weight, e.form, e.nEsc);
+    }
+  }
   for (size_t i = 0; i < useClauses.size(); i++) {
     const UseClause& u = useClauses[i];
     char removed = u.removedAt;

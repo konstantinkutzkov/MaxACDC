@@ -1270,3 +1270,249 @@ optima that differ from MaxCDCL's: 0; runs with another status: 0
 | gen-maxcut-sbm | **140: 112 T 131**; 180: T T T; 220: T T T |
 
 **Status.** The user stopped the runs at about 2:00 on 16 Nov ("No, stop the runs! Just record the results from MaxCDCL, the rest will be in the next days"). Still to do: `gen-maxcut-reg3` at 240 and 260, the final sizes, seeds 4 to 10 there, the selection, and step 7 and 7c on the set (`PLAN.md`, C19).
+
+## C19: the progress set and its starting point, step 7c (16 November)
+
+**The set** (`PLAN.md`, C19; the user asked for about 10 representative instances on which to measure progress while the solver is being developed): where the counting constraints act, `max_cut_60_420_6`, `max_cut_60_500_6` and `kbtree9_7_3_5_90_6`; our classes, `pm1s_100.9`, `gen-maxcut-reg4-160_s1`, `gen-maxcut-sbm-140_s1`, `gen-gnp-d16-90_s2` and `gen-random_support-80_s3`; a control without counting constraints, `threshold128_9`; and `pm1s_100.1`, which MaxCDCL does not solve in 3 minutes.
+
+**Run.** Seeds 1 to 3, 180 s of CPU, 6 jobs: `tools/analysis/c19_progress.py run --label 7c --binary results/raw/c18_step7c/maxacdc` (the frozen binary of C18's step 7c, `b3cb93199682`, built from `51ff539`; the commit column holds the repository's head at run time). MaxCDCL's seeds 2 and 3 ran once for the set (`results/c19_progress_maxcdcl.csv`); its seed 1 comes from the earlier runs. 625 s for the 50 runs, started once the machine's load fell under 4.
+
+**Step 7c against MaxCDCL** (`c19_progress.py report --labels 7c`; seconds: the median over the seeds; ratios: geometric means over the seeds both solve):
+
+| # | instance | family | MaxCDCL solved | MaxCDCL s | solved | s | instructions | conflicts | per conflict | neither solves: best cost; lower bound |
+|---:|---|---|---:|---:|---:|---:|---:|---:|---:|---|
+| 1 | max_cut_60_420_6.asc | maxcut | 3 / 3 | 21 | 3 / 3 | 26 | 1.08 | 0.89 | 1.21 | - |
+| 2 | max_cut_60_500_6.asc | maxcut | 3 / 3 | 37 | 3 / 3 | 73 | 1.64 | 1.15 | 1.43 | - |
+| 3 | kbtree9_7_3_5_90_6.wcsp | kbtree | 3 / 3 | 26 | 3 / 3 | 22 | 0.74 | 0.73 | 1.01 | - |
+| 4 | pm1s_100.9 | biqmac-pm1s | 3 / 3 | 42 | 3 / 3 | 52 | 1.02 | 0.80 | 1.27 | - |
+| 5 | gen-maxcut-reg4-160_s1.mc | gen-maxcut-reg4 | 3 / 3 | 73 | 3 / 3 | 58 | 0.77 | 0.66 | 1.16 | - |
+| 6 | gen-maxcut-sbm-140_s1.mc | gen-maxcut-sbm | 3 / 3 | 114 | 3 / 3 | 109 | 0.83 | 0.80 | 1.04 | - |
+| 7 | gen-gnp-d16-90_s2 | gen-gnp-d16 | 3 / 3 | 36 | 3 / 3 | 58 | 1.32 | 1.16 | 1.14 | - |
+| 8 | gen-random_support-80_s3 | gen-random_support | 3 / 3 | 64 | 3 / 3 | 154 | 1.67 | 5.48 | 0.31 | - |
+| 9 | threshold128_9 | drmx-cryptogen | 3 / 3 | 15 | 3 / 3 | 18 | 1.30 | 1.46 | 0.89 | - |
+| 10 | pm1s_100.1 | biqmac-pm1s | 0 / 3 | > 180 | 0 / 3 | > 180 | - | - | - | each seed: 136 / 136; 128 / 128 |
+
+Solved: MaxCDCL 27, step 7c 27 of 30 runs. Where both solve (27 runs): instructions 1.11, conflicts 1.13, per conflict 0.98 of MaxCDCL's. No optimum differs from MaxCDCL's; no lower bound exceeds a solution's cost; no other status.
+
+**What it shows.**
+- **Fewer conflicts, each dearer.** Where the counting constraints act, they cut the conflicts on five instances (0.66 to 0.89: `max_cut_60_420_6`, `kbtree`, `pm1s_100.9`, `reg4`, `sbm`), while a conflict costs 1.01 to 1.27 times MaxCDCL's. That nets a gain on `kbtree` (0.74), `reg4` (0.77) and `sbm` (0.83), and about even on `max_cut_60_420_6` (1.08) and `pm1s_100.9` (1.02).
+- **The losses.** `max_cut_60_500_6` loses on every seed (1.6 to 1.7 times the instructions), mostly by the cost per conflict (1.43). `gnp-d16` loses on both counts (1.16 the conflicts, 1.14 per conflict). On `random_support`, seeds 1 and 2 take 220,000 to 258,000 conflicts against MaxCDCL's 20,000 to 22,000, and 191,000 to 234,000 of them are in hard clauses (MaxCDCL: about 650), that is in our encoded constraints; seed 3 is close (18,665 against 14,884). The control `threshold128_9` keeps step 7c's loss of the pilot (1.30).
+- **The hard one.** On `pm1s_100.1` both stop at the same best cost (136) and lower bound (128) on every seed. 136 is the optimum: the Biq Mac library gives the maximum cut 126, and in our encoding the cost is the positive edges (262) minus the cut (the same rule gives 131 on `pm1s_100.9`, as solved). Both find it (ours at 50, 103 and 73 s, MaxCDCL at 100, 74 and 80 s) and spend the rest of the 3 minutes on the proof, where MaxCDCL prints no bound, so no progress shows at this limit. The same holds for MaxCDCL on `g05_60.0` and `g05_60.3`: its best costs at 3 minutes (349 and 347) are their optima (885 edges minus the cuts 536 and 538).
+
+## C19: where step 7c loses time on the progress set (16 November)
+
+**Method.** Two sources. (1) The solvers' own counters in the outputs of the progress set's runs (seeds 2 and 3): conflicts (soft and hard), lookahead calls (`nbLK`), the lookahead's propagations (`nbLKup`), its work counter (`lk_ticks`), the main propagation's (`propagations`, `ticks`). (2) A CPU profile with macOS `sample` (every millisecond, one run at a time, seed 2): `tools/analysis/c19_profile.py`, which attributes each sample to a part of the solver as `tools/analysis/c11_profile.py` does (reports in `results/raw/c19_profile/`, not committed).
+
+**The counters** (step 7c against MaxCDCL, the same seed):
+
+| instance | step 7c's instructions | conflicts | lookahead's share of the work | lookahead propagations per call | work per lookahead propagation | encoding: clauses, auxiliary variables (formula: variables, hard clauses) |
+|---|---:|---:|---:|---:|---:|---|
+| max_cut_60_500_6 (loss) | 1.64 | 1.14 to 1.19 | 0.99 (MaxCDCL 0.99) | 1.65 | 1.21 to 1.29 | 9,352, 1,683 (60, 0) |
+| gen-gnp-d16-90_s2 (loss) | 1.32 | 1.38 to 1.48 | 0.96 to 0.98 (0.99) | 2.11 to 2.13 | 0.81 to 0.98 | 11,527, 2,149 (90, 0) |
+| gen-random_support-80_s3 (loss) | 1.67 | 1.25 (seed 3) to 11.05 (seed 2) | 0.87 to 0.99 (1.00) | 0.96 to 1.64 | 1.11 to 2.02 | 19,277, 3,536 (80, 0) |
+| threshold128_9 (control) | 1.30 | 1.46 | no lookahead | - | - | 108,868, 26,102 (1,400 after simplification, 6,844) |
+| gen-maxcut-reg4-160_s1 (gain) | 0.77 | 0.46 to 0.79 | 0.98 (0.97 to 0.98) | 1.19 to 1.23 | 0.79 to 0.90 | 960, 0 (160, 0) |
+| kbtree9_7_3_5_90_6 (gain) | 0.74 | 0.61 to 0.94 | 0.99 (0.98 to 0.99) | 1.11 to 1.14 | 0.83 to 0.98 | 2,935, 452 (280, 364) |
+
+**The profile** (CPU seconds by part, seed 2; the parts as in `c11_profile.py`, plus our encoding and MaxCDCL's simplification at the start and during the search):
+
+| instance | MaxCDCL | step 7c | where the extra time is |
+|---|---:|---:|---|
+| gen-random_support-80_s3 | 64.1 s | 161.5 s | lookahead +73.8 s (its propagation, `propagateForLK`, +60.6 s), main propagation +13.4 s, simplification +7.1 s, backtracking +1.8 s |
+| gen-gnp-d16-90_s2 | 34.1 s | 66.6 s | lookahead +29.6 s (`propagateForLK` +27.0 s), main propagation +1.4 s, simplification +1.0 s |
+| threshold128_9 | 18.1 s | 23.4 s | main propagation +3.6 s, simplification +0.9 s, conflict analysis +0.4 s |
+| max_cut_60_500_6 | 35.9 s | 67.8 s | lookahead +31.5 s (`propagateForLK` +20.1 s, picking the next soft literal +4.6 s, its enqueueing +2.7 s); everything else +0.4 s |
+
+(The first profile of `max_cut_60_500_6` was lost to a file-name bug in the tool; the row above is the rerun.)
+
+**What it shows.**
+- **On Max-Cut and Max 2-SAT the time is MaxCDCL's lookahead**, its lower bound: 96 to 99% of the work for both solvers. Our encoded constraints sit in its path as hard clauses with auxiliary variables: `max_cut_60_500_6` grows from 60 variables and no hard clause to 1,743 variables and 9,352 clauses. Each lookahead then propagates 1.65 (`maxcut`) to 2.1 (`gnp-d16`) times as many literals, and on `maxcut` each propagation costs 1.2 to 1.3 times as much; the extra seconds are almost all in the lookahead's propagation (`propagateForLK`). The encoding itself takes 3 to 26 ms.
+- **On the losses the constraints do not pay this back:** the conflicts rise (1.15 to 1.5 times MaxCDCL's) instead of falling. Where we gain (`reg4`, `kbtree`, also `sbm`), the lookahead grows only 1.1 to 1.2 times, a propagation is not dearer, and the conflicts fall (0.46 to 0.94).
+- **`random_support`** (seeds 1 and 2) adds a second cause: the search runs into our clauses, 191,000 to 234,000 hard conflicts against about 650, which also costs main propagation, backtracking and simplification during the search.
+- **The control `threshold128_9`** has no lookahead (it is a CDCL search on 6,844 hard clauses). The one-clause constraints and their escape variables add 26,102 variables and 108,868 clauses; a conflict costs no more, but the search needs 1.46 times the conflicts.
+
+## C20, steps 1 and 2: how often each constraint fires, and what size rules would keep (16 November)
+
+**Method.** `-acdc-use=<file>` now works with `-acdc-encode` (`maxacdc/FORK.md`): each clause of ours is registered with its constraint, and the solver counts per clause the original literals it forces (in the lookahead and in the search), the auxiliary literals it forces (the cost), its part in the lookahead's contradictions and in the search's conflict analyses. The search is identical with and without the switch, and identical to step 7c's binary (binary `c8de045f1db8`; the gate passed). `tools/analysis/c20_stats.py run` ran the progress set, seed 1, 180 s; one row per constraint in `results/c20_constraints.csv` (2,358 rows); `c20_stats.py report` gives per instance the counts by tightness (bound over the total weight of the terms) and what rules would keep. "Fires" below means: forces an original literal.
+
+| instance | step 7c / MaxCDCL (instructions) | constraints | firing at all | forced original literals | in lookahead contradictions | auxiliary assignments | per forced literal | budget 1 × the formula, smallest first: encoding / firings / cost kept |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| max_cut_60_420_6 | 1.08 | 60 | 60 | 631,000 | 599,000 | 147 million | 233 | 10% / 38% / 11% |
+| max_cut_60_500_6 | 1.64 | 60 | 60 | 853,000 | 936,000 | 456 million | 534 | 8% / 41% / 9% |
+| kbtree9_7_3_5_90_6 | 0.74 | 168 | 104 | 1,263,000 | 116,000 | 38 million | 30 | 35% / 84% / 24% |
+| pm1s_100.9 | 1.02 | 100 | 99 | 4,055,000 | 1,589,000 | 215 million | 53 | 13% / 68% / 6% |
+| gen-maxcut-reg4-160_s1 | 0.77 | 160 | 160 | 17,455,000 | 3,416,000 | 0 (no auxiliary variable) | 0 | 66% / 67% / - |
+| gen-maxcut-sbm-140_s1 | 0.83 | 140 | 139 | 274,000 | 86,000 | 523 million | 1,909 | 8% / 37% / 9% |
+| gen-gnp-d16-90_s2 | 1.32 | 90 | 90 | 6,422,000 | 5,167,000 | 369 million | 57 | 5% / 30% / 5% |
+| gen-random_support-80_s3 | 1.67 | 80 | 80 | 10,998,000 | 10,868,000 | 931 million | 85 | 7% / 17% / 6% |
+| threshold128_9 | 1.30 | 1,400 | 0 | 0 | 0 | 0 | - | 6% / - / - |
+| pm1s_100.1 (not solved) | - | 100 | 100 | 10,545,000 | 4,958,000 | 686 million | 65 | 13% / 56% / 6% |
+
+**What it shows.**
+- **The constraints fire, and often.** Except on the control, nearly every constraint forces original literals and takes part in the lookahead's contradictions, hundreds of thousands to millions of times per run. The inference of C19 ("unlikely to fire fast") does not hold as stated: the loose Max-Cut constraints fire too.
+- **Firing is not helping.** `max_cut_60_500_6` fires 853,000 times and still needs more conflicts than MaxCDCL; `gen-maxcut-sbm-140_s1` fires least per encoding (1,909 auxiliary assignments per forced literal) and wins. The counts measure activity, not what MaxCDCL would have found without the constraint, so only runs with fewer constraints can tell which ones pay (step 3).
+- **Small constraints carry most of the firings.** Taking the constraints by encoding size, smallest first, up to a budget of the formula's size keeps 17 to 84% of the firings for 5 to 35% of the encoding and 5 to 24% of the cost (the small ones are the low-degree vertices, with smaller bounds and fewer terms). The rule by tightness separates nothing on Max-Cut, where every bound is about half the degree (tightness 0.35 to 0.5); on `gnp-d16` and `random_support`, tightness at most 0.35 keeps 44 to 48% of the constraints, about 38% of the encoding and 75% of the firings. A rule by encoding size per constraint relative to the clauses per variable keeps nothing at 1 to 3 times on the dense instances, since every counter there is larger.
+- **The control never uses its constraints.** On `threshold128_9` the 1,400 one-clause constraints (with their escapes 108,868 clauses and 26,102 auxiliary variables) are all removed by MaxCDCL, 1,203 clauses at the root and the rest during the search, without a single use; MaxCDCL fixes 800 of its soft literals by hardening there. Its 1.46 times the conflicts therefore come from their presence during MaxCDCL's start-up and simplification, not from firing.
+
+## C20, step 3: a budget on the encoding, on the progress set (16 November)
+
+**Run.** `-acdc-budget=<k>` (binary `b2126c813380`; `maxacdc/FORK.md`) keeps the constraints with the smallest estimated encodings until they would pass k times the formula's clauses. The progress set (C19), seeds 1 to 3, 180 s, 6 jobs: `tools/analysis/c19_progress.py run --label budget<k> --binary maxacdc/code/simp/maxacdc --flags=-acdc-budget=<k>`, and `compare --labels 7c budget0.5 budget1 budget2`. Each run started once the machine's load fell under 4.
+
+| instance | MaxCDCL solved | step 7c | budget 0.5 | budget 1 | budget 2 |
+|---|---:|---:|---:|---:|---:|
+| max_cut_60_420_6 | 3 | 1.08 (3) | 1.01 (3) | 1.04 (3) | 1.12 (3) |
+| max_cut_60_500_6 | 3 | 1.64 (3) | 1.47 (3) | 1.29 (3) | 1.33 (3) |
+| kbtree9_7_3_5_90_6 | 3 | 0.74 (3) | 0.90 (3) | 0.92 (3) | 0.54 (3) |
+| pm1s_100.9 | 3 | 1.02 (3) | 1.16 (3) | 0.97 (3) | 1.05 (3) |
+| gen-maxcut-reg4-160_s1 | 3 | 0.77 (3) | 0.83 (3) | 0.69 (3) | 0.77 (3) |
+| gen-maxcut-sbm-140_s1 | 3 | 0.83 (3) | 1.16 (3) | 0.83 (3) | 1.17 (3) |
+| gen-gnp-d16-90_s2 | 3 | 1.32 (3) | 0.97 (3) | 0.92 (3) | 1.10 (3) |
+| gen-random_support-80_s3 | 3 | 1.67 (3) | 0.93 (3) | 0.85 (3) | 1.05 (3) |
+| threshold128_9 | 3 | 1.30 (3) | 1.11 (3) | 0.92 (3) | 0.53 (3) |
+| pm1s_100.1 | 0 | - (0) | - (0) | - (0) | - (0) |
+| all | 27 | 1.11 (27) | 1.04 (27) | 0.92 (27) | 0.92 (27) |
+
+Instructions against MaxCDCL (geometric mean over the seeds both solve; runs solved in brackets). Where both solve: budget 0.5 1.04 (conflicts 1.02, per conflict 1.03), budget 1 0.92 (conflicts 0.93, per conflict 0.99), budget 2 0.92 (0.93, 0.99); step 7c 1.11 (1.13, 0.98). No optimum differs from MaxCDCL's, no lower bound exceeds a solution's cost, no other status; `pm1s_100.1` stays unsolved by all.
+
+**What it shows.**
+- **A budget of the formula's size turns step 7c's 11% loss into an 8% gain**, with the cost per conflict back at MaxCDCL's (0.99) and 7% fewer conflicts. It removes most of the losses: `random_support` 1.67 → 0.85, `gnp-d16` 1.32 → 0.92, the control 1.30 → 0.92, `max_cut_60_500_6` 1.64 → 1.29 (still a loss); among the gains, `reg4` improves (0.77 → 0.69), `sbm` stays (0.83), `kbtree` loses part of its gain (0.74 → 0.92).
+- **Budget 2 has the same mean but swings**: 0.53 on the control and 0.54 on `kbtree`, but `sbm` 1.17 and `gnp-d16` 1.10. The control's three seeds give the same run (its search does not depend on the seed), so its 0.53 is one path, not three; budget 1 is the more even of the two.
+- **Limits.** Ten instances and three seeds; differences of about 10% on one instance are within the spread of runs at this length. The budget was chosen on this set, so it needs a check on other instances before it becomes a default.
+
+## C20, step 4: a strength gate by delay, on the progress set (16 November)
+
+**Run.** The delay of a constraint is the number of literals to set before it can act (counting: bound + 1 + escapes; one clause: escapes); `-acdc-max-delay=<D>` leaves out the constraints with a larger delay, and `-acdc-order-delay` fills the budget by delay, then size (`maxacdc/FORK.md`; binary `2cf3059ffa88`). The progress set, seeds 1 to 3, 180 s; instructions against MaxCDCL (runs solved in brackets):
+
+| instance | step 7c | budget 1 | delay ≤ 3, budget 2 | delay ≤ 5, budget 2 | delay ≤ 5, budget 1 |
+|---|---:|---:|---:|---:|---:|
+| max_cut_60_420_6 | 1.08 (3) | 1.04 (3) | 1.00 (3) | 1.06 (3) | 1.06 (3) |
+| max_cut_60_500_6 | 1.64 (3) | 1.29 (3) | 1.00 (3) | 1.02 (3) | 1.02 (3) |
+| kbtree9_7_3_5_90_6 | 0.74 (3) | 0.92 (3) | 0.68 (3) | 0.88 (3) | 0.86 (3) |
+| pm1s_100.9 | 1.02 (3) | 0.97 (3) | 1.05 (3) | 1.05 (3) | 0.97 (3) |
+| gen-maxcut-reg4-160_s1 | 0.77 (3) | 0.69 (3) | 0.77 (3) | 0.77 (3) | 0.69 (3) |
+| gen-maxcut-sbm-140_s1 | 0.83 (3) | 0.83 (3) | 1.00 (3) | 1.11 (3) | 1.11 (3) |
+| gen-gnp-d16-90_s2 | 1.32 (3) | 0.92 (3) | 0.98 (3) | 0.64 (3) | 0.92 (3) |
+| gen-random_support-80_s3 | 1.67 (3) | 0.85 (3) | 1.16 (3) | 1.24 (3) | 1.24 (3) |
+| threshold128_9 | 1.30 (3) | 0.92 (3) | 0.97 (3) | 1.13 (3) | 1.13 (3) |
+| all | 1.11 (27) | 0.92 (27) | 0.95 (27) | 0.97 (27) | 0.99 (27) |
+
+No optimum differs from MaxCDCL's.
+
+**What it shows.**
+- **Delay ≤ 3 reaches the fallback the user asked for:** on the dense Max-Cut instances no constraint passes, and the run is MaxCDCL's (1.00 on `max_cut_60_420_6`, `max_cut_60_500_6` and `sbm`); `kbtree` gets its best result (0.68).
+- **But the gate also drops loose constraints that paid:** `sbm` 0.83 → 1.00 and `random_support` 0.85 → 1.16 against budget 1, which keeps the small among the loose constraints. Overall budget 1 alone stays slightly ahead (0.92 against 0.95).
+- **The noise.** `random_support` under delay ≤ 3 keeps 1% of its constraints and still moves to 1.16, and `gnp-d16` reaches 0.64 under delay ≤ 5 with budget 2: on one instance a small change of the formula moves a run by 15 to 35%. Rules have to be compared on many instances (the sample of C20, step 5).
+
+## C20, step 5: which constraints first, on 181 pilot instances with hard clauses (16 November)
+
+**Run.** The pilot's 181 instances that have hard clauses, on which step 7c writes constraints, and that MaxCDCL solves in 1 to 60 s (`tools/analysis/c20_sample.py select`; `results/c20_sample.csv`), seed 1, 60 s, 6 jobs, binary `f99fea4a193d`. Rules: budget 1 alone (`b1`); delay ≤ 5 with budget 1, filled by delay and then by size (`d5b1`), by the lowest mean degree of the variables in short hard clauses (`d5b1low`, `-acdc-order-degree=-1`), or by the highest (`d5b1high`). Step 7c from the pilot (`results/c18_step7c.csv`, same seed and limit). Instructions against MaxCDCL (geometric mean where both solve; runs solved in brackets, of the family's instances):
+
+| family | instances | step 7c | b1 | d5b1 | d5b1low | d5b1high |
+|---|---:|---:|---:|---:|---:|---:|
+| maxclique | 44 | 1.01 (43) | 1.01 (43) | 1.01 (43) | 1.01 (43) | 1.01 (42) |
+| drmx-cryptogen | 39 | 1.35 (38) | 1.01 (38) | 0.92 (39) | 0.92 (39) | 0.92 (39) |
+| kbtree | 36 | 1.06 (36) | 1.02 (36) | 1.12 (36) | 1.05 (36) | 0.99 (36) |
+| drmx-atmostk | 28 | 1.19 (28) | 0.96 (28) | 0.96 (28) | 0.90 (28) | 0.99 (28) |
+| maxone | 16 | 0.86 (16) | 0.80 (16) | 0.89 (16) | 0.78 (16) | 0.91 (16) |
+| routing | 10 | 0.35 (10) | 0.68 (10) | 0.58 (10) | 0.42 (10) | 0.81 (10) |
+| frb | 7 | 0.93 (7) | 0.93 (7) | 1.01 (7) | 1.02 (7) | 1.02 (7) |
+| logic-synthesis | 1 | 1.29 (1) | 2.16 (1) | 0.82 (1) | 0.61 (1) | 1.65 (1) |
+| all | 181 | 1.03 (179) | 0.96 (179) | 0.96 (180) | 0.91 (180) | 0.96 (179) |
+
+No optimum differs from MaxCDCL's.
+
+**What it shows.**
+- **The lowest degree first is best**: 0.91 of MaxCDCL's instructions and 180 of 181 solved, against 0.96 with ties by size and 0.96 (179) with the highest degree first. It leads on `drmx-atmostk` (0.90), `maxone` (0.78) and `routing` (0.42, the nearest to step 7c's 0.35); `kbtree` leans the other way (0.99 with the highest first, 1.05 with the lowest), within the noise of one seed. Constraints on variables the short hard clauses leave alone pay more than constraints that augment them, as the activity counts of step 1 hinted (`kbtree`'s rank correlation -0.38; `threshold128_9`).
+- **The delay gate repairs `drmx-cryptogen`**: 1.35 → 0.92, and `threshold128_2` is solved again (30 s, MaxCDCL 37 s). `MANN_a45` stays unsolved within 60 s under every rule. (Corrected 16 Nov: the delay gate does leave out 45 of its 1,035 one-clause constraints, the longest; with seed 1 the run then needs 67 s, MaxCDCL 50 s, and over ten seeds the rule ties with MaxCDCL, "C20: the current rule".)
+- **`routing` wants more constraints**: every cap loses part of step 7c's gain (0.35); the lowest degree first loses least.
+- **Limits.** One seed and 60 s, instances MaxCDCL solves in at most a minute; several families are small (`routing` 10, `frb` 7, `logic-synthesis` 1).
+
+## C20: MANN_a45 alone (16 November)
+
+**Why.** `MANN_a45` (maxclique, 1,035 vertices, 1,980 hard binary clauses for the non-edges, a soft unit per vertex) is the one instance of the 181 that MaxCDCL solves in 60 s and no rule does. Every constraint there is one clause, the maximality of the clique for a vertex: "if v is out, one of its non-neighbours is in" (3 to 22 non-neighbours, median 3). The budget never binds; the delay gate (≤ 5) leaves out the 45 clauses of the vertices with more than 5 non-neighbours.
+
+**Run.** `tools/analysis/c20_single.py run --label mann_a45`, seeds 1 to 3, 600 s, binary `f99fea4a193d`; a fourth run of the same search with `-acdc-use` for the counts.
+
+| configuration | seed 1 | seed 2 | seed 3 | instructions against MaxCDCL (geometric mean) |
+|---|---:|---:|---:|---:|
+| MaxCDCL | 49.7 s, 775,000 conflicts | 68.2 s, 1,114,000 | 69.1 s, 1,115,000 | 1 |
+| every constraint (step 7c) | 186.3 s, 2,066,000 | 216.7 s, 2,189,000 | 162.9 s, 1,716,000 | 2.47 |
+| delay ≤ 5, budget 1, lowest degree first | 67.2 s, 1,227,000 | 40.2 s, 691,000 | 63.3 s, 1,133,000 | 0.81 |
+
+Every run finds and proves the optimum 690. With every constraint the solver needs about twice the conflicts at about 1.5 times the cost per conflict (10,500 conflicts per second against MaxCDCL's 16,000); without the 45 long clauses it is on a par with MaxCDCL (17,800 conflicts per second).
+
+**The counts** (every constraint, seed 1):
+- **The 45 long clauses are never used**: no forced literal, no part in a lookahead contradiction or a search conflict. Yet leaving them out takes the run from 2.5 times MaxCDCL's instructions to 0.8: they act only through their presence, as on `threshold128_9`.
+- **The 990 short clauses are very active**: 73.8 million original literals forced in the lookahead and 7.4 million in the search, 1.5 million parts in lookahead contradictions and 664,000 in search conflicts. The guess that clauses whose literals all agree with the soft literals stay out of the lookahead's contradictions is wrong: once the lookahead's assumptions push a vertex's non-neighbours out, the clause pulls a vertex in.
+- **Open**: how 45 clauses that are never used cost a factor 2.5. A profile of the runs with and without them is next.
+
+**The profile** (seed 1; `tools/analysis/c19_profile.py run1` and `parts1`, macOS `sample` every millisecond, one run at a time; binary `f99fea4a193d`):
+
+| part | MaxCDCL s | every constraint s | delay ≤ 5 s |
+|---|---:|---:|---:|
+| lookahead | 40.3 | 153.4 | 55.5 |
+| of it, its propagation (`propagateForLK`, own samples) | 21.7 | 101.4 | 37.6 |
+| main propagation | 3.8 | 16.0 | 6.1 |
+| everything else | 4.9 | 18.4 | 5.6 |
+| total | 49.0 | 187.8 | 67.2 |
+
+**What the 45 long clauses do.** Nothing directly: in a debug build that counted inside the lookahead's propagation (removed again), they were visited about 10,600 times out of 632 million watcher visits and forced no literal, as the use counter says. But with them the search is different on every seed (MaxCDCL's own counters, seeds 1 to 3):
+
+| | MaxCDCL | every constraint | delay ≤ 5 |
+|---|---:|---:|---:|
+| conflicts | 0.77 to 1.12 million | 1.72 to 2.19 million | 0.69 to 1.23 million |
+| literals per learnt clause | 19.0 to 20.7 | 25.4 to 26.9 | 17.8 to 20.0 |
+| literals propagated per lookahead call | 395 to 423 | 678 to 708 | 292 to 330 |
+| main-search propagations per conflict | 62 to 64 | 96 to 98 | 32 to 36 |
+| restarts | 1,638 to 2,376 | 3,404 to 4,263 | 1,458 to 2,365 |
+
+Not the cause: MaxCDCL's counter of the upper bound (it starts when at most 200 soft literals are open, which happened on seed 1 only, late, at UB 19), or the initial activities (0). Which part of MaxCDCL reacts to clauses that never act is open; the next test drops them when the search starts, which separates MaxCDCL's start from the search.
+
+**Chance? Ten seeds** (16 Nov; the user: "can we exclude that the above happens purely by chance?"; instructions, since other work ran on the machine at the same time). Instructions against MaxCDCL with the same seed:
+
+| seed | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | geometric mean |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| every constraint | 3.12 | 2.51 | 1.93 | 2.31 | 3.15 | 2.27 | 2.63 | 2.57 | 2.28 | 2.45 | 2.50 |
+| delay ≤ 5 (without the 45) | 1.23 | 0.51 | 0.84 | 1.04 | 1.38 | 0.80 | 0.90 | 0.84 | 0.94 | 0.92 | 0.91 |
+
+Conflicts: MaxCDCL 0.77 to 1.26 million, every constraint 1.72 to 2.45 million, delay ≤ 5 0.69 to 1.38 million; every run solved. With the 45 clauses the solver is slower than MaxCDCL on all ten seeds (from 1.9 to 3.2 times; about 2.3 to 2.8 for the geometric mean at two standard errors), without them on three (0.77 to 1.08): not chance. Next, the user's control: 45 clauses of the same lengths that can never fire, in place of the 45, to see whether any such clauses slow MaxCDCL down or only these.
+
+**The control: 45 inert clauses in place of the 45** (16 Nov; the user: "If we add the same number of clauses all with dummy variables that would never fire, would we observe the same effect?"). `-acdc-dummy-long -acdc-dummy-model` (`maxacdc/FORK.md`; binary `33fec14dc1db`): 45 clauses of 23 literals, like the 45 maximality clauses, over random vertices, each literal "the vertex is in" (the polarity of the soft clauses, as in the originals), the first vertex one of an optimal clique, so every optimal solution is still allowed. All 45 are kept by MaxCDCL and never used (30 s with `-acdc-use`). A first version that contained a hard clause was removed by MaxCDCL's start as implied; a second with random polarities fired often (246,000 forced literals in 30 s). Instructions against MaxCDCL, the same seeds:
+
+| seed | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | geometric mean |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| every constraint (the 45 maximality clauses) | 3.12 | 2.51 | 1.93 | 2.31 | 3.15 | 2.27 | 2.63 | 2.57 | 2.28 | 2.45 | 2.50 |
+| the 45 inert clauses instead | 1.69 | 1.89 | 1.27 | 1.42 | 2.01 | 1.47 | 1.43 | 1.28 | 1.75 | 1.84 | 1.59 |
+| neither (delay ≤ 5) | 1.23 | 0.51 | 0.84 | 1.04 | 1.38 | 0.80 | 0.90 | 0.84 | 0.94 | 0.92 | 0.91 |
+
+Conflicts with the inert clauses: 1.21 to 2.13 million (MaxCDCL 0.77 to 1.26, every constraint 1.72 to 2.45, neither 0.69 to 1.38).
+
+**What it shows.** Clauses that never fire are not free in MaxCDCL: 45 inert clauses of 23 literals make the run slower than MaxCDCL on every seed (1.59 against 0.91 without them), with more conflicts. That is about half of the effect of the 45 maximality clauses (on a log scale, 1.75 of the factor 2.75); the rest (1.57) belongs to those particular clauses. For the choice of constraints: a constraint that is unlikely to fire costs search, not only propagation, so a rule must leave such constraints out; the delay gate does on `MANN_a45`. Why MaxCDCL's search reacts to clauses that never act is a question about MaxCDCL, not followed here.
+
+## C20, step 6: the combined rule (16 November)
+
+**Run.** `-acdc-max-delay=5 -acdc-delay-log -acdc-budget=1.5 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only` (binary `eabd019a0bd0`): with hard clauses, the gate at max(5, floor(log2 n)) (8 to 10 on the instances here), budget 1.5, the lowest degree first; without hard clauses, no gate, budget 1.5 by size (the user: "Let us even go for a budget of 1.5 ... we still want to focus on the constraints"; "delay=max(5, floor(log2(#vars)))"). The gate passed (both draws, 1,000 instances and the 34 regressions each, seeds 1 and 2). Instructions against MaxCDCL:
+
+| set | step 7c | budget 1 | delay ≤ 5, budget 1, lowest degree first | combined |
+|---|---:|---:|---:|---:|
+| progress set (10 instances, 3 seeds, 180 s) | 1.11 (27) | 0.92 (27) | not run as one rule | 0.99 (27) |
+| sample with hard clauses (181, seed 1, 60 s) | 1.03 (179) | 0.96 (179) | 0.91 (180) | 0.98 (178) |
+
+Per instance on the progress set, combined: `max_cut_60_420_6` 1.01, `max_cut_60_500_6` 1.37, `kbtree` 0.81, `pm1s_100.9` 1.01, `reg4` 0.77, `sbm` 1.14, `gnp-d16` 0.99, `random_support` 0.77, `threshold128_9` 1.18. Per family on the sample: `drmx-cryptogen` 1.08 (37 of 39 solved, against 0.92 and 39), `maxone` 0.92 (0.78), `routing` 0.74 (0.42), `drmx-atmostk` 0.90 (0.90), `kbtree` 1.03 (1.05), `maxclique` 0.99 (1.01). No optimum differs.
+
+**What it shows.** Being more generous costs on both sets. The gate at floor(log2 n) instead of 5 lets in one-clause constraints with up to 10 escapes (`drmx-cryptogen` 0.92 → 1.08 with two instances unsolved, `threshold128_9` 1.18); budget 1.5 instead of 1 lets in more loose constraints on Max-Cut (`max_cut_60_500_6` 1.29 → 1.37, `sbm` 0.83 → 1.14, `reg4` 0.69 → 0.77), and only `random_support` gains (0.85 → 0.77). As on `MANN_a45`, constraints that rarely fire cost more than they give. The best rules so far stay the tighter ones: budget 1 on formulas without hard clauses, delay ≤ 5 with budget 1 and the lowest degree first on formulas with them.
+
+## C20: the current rule (16 November)
+
+**The rule** (the user: "OK, keep delay ≤ 5, budget 1 for now"): `-acdc-encode -acdc-max-delay=5 -acdc-budget=1 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only`. With hard clauses: the constraints that can act after at most 5 literals, filled up to the formula's size by delay, then by the lowest degree of their variables in short hard clauses, then by size. Without hard clauses: no gate, filled up to the formula's size by size. The gate passed: both draws, 1,000 random instances and the 34 regressions each, seeds 1 and 2 (binary `eabd019a0bd0`; a line of `tools/fuzz_configs_maxacdc.txt`).
+
+**Measured** (binary `eabd019a0bd0`), instructions against MaxCDCL:
+
+| set | step 7c | the current rule |
+|---|---:|---:|
+| progress set (10 instances, seeds 1 to 3, 180 s) | 1.11 (27 solved, as MaxCDCL) | 0.90 (27; conflicts 0.89, per conflict 1.01) |
+| sample with hard clauses (181, seed 1, 60 s) | 1.03 (179 of 181) | 0.91 (180; the run `d5b1low` of step 5, the same rule there) |
+
+Per instance on the progress set: `max_cut_60_420_6` 1.04, `max_cut_60_500_6` 1.29, `kbtree` 0.59 (the best of every rule so far), `pm1s_100.9` 0.97, `reg4` 0.69, `sbm` 0.83, `gnp-d16` 0.92, `random_support` 0.85, `threshold128_9` 1.13. On the eight instances without hard clauses the runs are those of budget 1 alone, conflict for conflict (21 runs equal; `pm1s_100.1` stops at the time limit, where the counts depend on the speed). No optimum differs from MaxCDCL's.
+
+**On `MANN_a45`** (the user: "So, we even beat MaxCDCL on MANN_a45?"): a tie, not a win. There the rule keeps the same 990 clauses as the ten-seed runs of "C20: MANN_a45 alone" (the gate leaves out the 45, the budget never binds), and today's binary repeats seed 2 conflict for conflict (690,921). Over the ten seeds it needs 0.91 of MaxCDCL's instructions, from 0.51 to 1.38, lower on 7 of 10 (0.77 to 1.08 at two standard errors; sign test p = 0.34). It needs more conflicts on 9 of 10 seeds (1.15, from 0.62 to 1.79) at a lower cost per conflict on all 10 (0.79, from 0.76 to 0.83): the clauses make each conflict cheaper (the lookahead propagates about a quarter fewer literals per call, 292 to 330 against 395 to 423 on seeds 1 to 3) but do not shorten the search. Within 60 s seed 1 stays unsolved: the one run of the 181 sample that the rule does not solve.
