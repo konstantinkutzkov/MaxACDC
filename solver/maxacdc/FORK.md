@@ -157,3 +157,5 @@ C21, the removal of the native constraints (17 Nov; binary `f6ceda8256ea`): `-ac
 C21, the encoder in `core/AcdcEncode.cc` (17 Nov, binary `1c1a81975ced`): Gate passed (`-acdc-encode` and the current rule on both draws, seeds 1 and 2, and the 8 configurations on the default draw); on the progress set the current rule (label `c21d`) repeats `tight` on all 27 solved runs with 0.999 of the instructions of the run before the move (`c21c`). The encoder's tests pass with the same counts.
 
 C21, `-acdc-delay-log` removed and AccuSolver retired (17 Nov, binary `9b237a438fa5`): `-acdc-encode` and the current rule on both draws, seeds 1 and 2, no failure, run with the harness's new defaults (the fork, its configurations and its regressions); the encoder's dumps under the current rule are identical to the binary before on 37 instances.
+
+C21 closed (17 Nov, binary `9b237a438fa5`): The closing gate passed: all 7 configurations of `tools/fuzz_configs_maxacdc.txt` on the default draw (seed 1) and the Max 2-SAT draw (seed 2), 1,000 random instances and the 34 regressions each, no failure; the known failure still fails.
