@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Exactness harness: run AccuSolver against brute force on random small instances.
+"""Exactness harness: run the solver against brute force on random small instances.
 
   fuzz.py [--count 200] [--seed 1] [--config ARGS ...] [--solver CMD] [...]
 
 The harness runs every instance under every configuration. By default the
-configurations are the lines of tools/fuzz_configs.txt; each is a set of
-extra AccuSolver switches. Each run must:
+configurations are the lines of tools/fuzz_configs_maxacdc.txt; each is a set
+of extra switches of the solver, by default the MaxACDC fork
+(maxacdc/code/simp/maxacdc), which needs --unweighted and --exit-codes 20,30.
+(AccuSolver, the prototype of part 1, was the default until C21; it is at the
+git tag accusolver-last.) Each run must:
 - exit with code 0, or with one of the codes given by --exit-codes (the
   evaluation's solvers, such as the MaxACDC fork, exit with 30 for an optimum
   and 20 for unsatisfiable hard clauses);
@@ -29,7 +32,7 @@ reproduce it; --max2sat draws other instances for the same seed.
 A failing instance is shrunk while the same kind of failure (timeout, exit,
 unsolved or wrong) persists. Shrinking removes clauses, removes literals,
 lowers weights, and renumbers the variables. The result is saved to
-tests/regressions/, and every later run replays the saved files first.
+tests/regressions_maxacdc/, and every later run replays the saved files first.
 
 Known failures (C21): known_failures.txt in the save directory (or the file
 given by --known-failures) lists failures that are understood but not fixed,
@@ -62,9 +65,9 @@ import gen
 from wcnf import Instance, parse, read, write_wcnf
 
 SOLVER_DIR = Path(__file__).resolve().parents[1]
-DEFAULT_SOLVER = SOLVER_DIR / "build" / "release" / "accusolver"
-DEFAULT_CONFIGS = Path(__file__).with_name("fuzz_configs.txt")
-DEFAULT_SAVE_DIR = SOLVER_DIR / "tests" / "regressions"
+DEFAULT_SOLVER = SOLVER_DIR / "maxacdc" / "code" / "simp" / "maxacdc"  # C21: the fork, in place of AccuSolver
+DEFAULT_CONFIGS = Path(__file__).with_name("fuzz_configs_maxacdc.txt")
+DEFAULT_SAVE_DIR = SOLVER_DIR / "tests" / "regressions_maxacdc"
 
 
 @dataclass
@@ -255,7 +258,7 @@ def save_regression(save_dir: Path, failure: Failure, text: str, origin: str) ->
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--solver", default=str(DEFAULT_SOLVER), help="solver command (default: the Release AccuSolver)")
+    parser.add_argument("--solver", default=str(DEFAULT_SOLVER), help="solver command (default: the MaxACDC fork, maxacdc/code/simp/maxacdc)")
     parser.add_argument("--configs", type=Path, default=DEFAULT_CONFIGS, help="file with one configuration per line")
     parser.add_argument("--config", action="append", help="a configuration; repeatable; overrides --configs")
     parser.add_argument("--count", type=int, default=200, help="random instances to run")

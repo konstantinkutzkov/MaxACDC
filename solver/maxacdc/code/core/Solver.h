@@ -742,10 +742,6 @@ class Solver {
   // variables the hard clauses leave alone); 0 off. Without hard clauses every degree is 0, so the order
   // falls back to the size and the variable's number.
   int encOrderDegree = 0;
-  // C20, step 6 (16 Nov; the user: "delay=max(5, ceil(log2(#vars)))", with the examples 6 for 100 and 8 for
-  // 500 variables, which are the floor): -acdc-delay-log raises the gate of -acdc-max-delay=<D> to
-  // max(D, floor(log2 n)) for the n variables of the formula the constraints are computed from.
-  bool encDelayLog = false;
   int encDelayBound = -1;  // the gate's bound in use (for the counters)
   // C20, step 6 (16 Nov; the user: "when there are no hard clauses, we will simply break ties arbitrarily. But
   // then we might be a little more generous"): -acdc-gate-hard-only applies the delay gate and the order by

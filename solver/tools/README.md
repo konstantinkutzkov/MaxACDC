@@ -11,14 +11,14 @@ The Python tooling for the solver. It needs Python 3.11 or newer (for `tomllib`)
 - `brute.py` computes the exact optimum by enumerating all assignments, with a bit-sliced count (up to about 22 variables).
 - `check.py` checks a solver's output: the format, the hard clauses, and that the `o` line matches the `v` line. With `--brute`, it also checks against the exact optimum.
 - `fuzz.py` is the exactness harness, the gate of every ticket.
-  - It runs AccuSolver on random small instances under every configuration in `fuzz_configs.txt`, and compares the results with brute force.
-  - It shrinks each failing instance and saves it to `tests/regressions/`. Later runs replay the saved files first.
-  - A ticket that adds a switch adds its combinations to `fuzz_configs.txt`.
-  - `tests/fake_solver.py` stands in for AccuSolver in the harness's own tests, and can inject faults.
-  - The MaxACDC fork (part 2 of the plan) handles unweighted instances only and exits with the evaluation's codes. Its gate is `python3 tools/fuzz.py --solver maxacdc/code/simp/maxacdc --configs tools/fuzz_configs_maxacdc.txt --unweighted --exit-codes 20,30 --save-dir tests/regressions_maxacdc`, which keeps its regressions apart from AccuSolver's. The same with `--max2sat` draws Max 2-SAT (soft clauses of one or two literals, no hard clauses), where the fork's pruning constraints act on about half of the instances.
+  - It runs the solver, by default the MaxACDC fork (`maxacdc/code/simp/maxacdc`), on random small instances under every configuration in `fuzz_configs_maxacdc.txt`, and compares the results with brute force. The fork handles unweighted instances only and exits with the evaluation's codes, so its gate adds `--unweighted --exit-codes 20,30`, and `--max2sat` for the Max 2-SAT draw.
+  - It shrinks each failing instance and saves it to `tests/regressions_maxacdc/`. Later runs replay the saved files first, and run the known failures listed in `known_failures.txt` there, which must still fail.
+  - A ticket that adds a switch adds its combinations to `fuzz_configs_maxacdc.txt`.
+  - `tests/fake_solver.py` stands in for a solver in the harness's own tests, and can inject faults.
 - `diff_fuzz.py` is the differential test for instances too large for brute force. It draws random instances as `fuzz.py` does, with up to `--max-vars` variables, and checks that every configuration of a file finds the optimum of a reference configuration (default: the solver without switches). It found two defects of C13 step 2 that the exactness harness found only later.
 - `run.py` is the experiment runner (T16).
   - A grid file in `grids/` names the configurations (AccuSolver switches), the instance sets (glob patterns, with extra switches such as `--format=maxcut`), the local-search seeds, the timeout and, optionally, a CSV of known optima.
+  - AccuSolver was retired in C21 (17 Nov; git tag `accusolver-last`): a grid's `[configs]` need its binary. The fork runs as an `[external.NAME]` entry, as in `grids/c01_fork.toml`.
   - Each run's `c stats` line becomes one row of `results/NAME.csv`, with the set, the configuration, the seed, the status (TIMEOUT for runs it killed), the wall time, the CPU and the OS. The raw output goes to `results/raw/NAME/`, which git ignores.
   - It checks that all runs agree on each instance's cost and match the known optima, and prints a summary per set and configuration: solved runs, timeouts, PAR-2, and nodes and time on the instances that every configuration solved.
   - It refuses a solver that is not a Release build unless `--any-build` is given. `--jobs` runs in parallel, which makes the times noisier.
@@ -47,15 +47,11 @@ The Python tooling for the solver. It needs Python 3.11 or newer (for `tomllib`)
 Examples, run in `solver/`:
 
 ```sh
-python3 tools/gen.py maxsat --vars 18 --clauses 70 --lengths 1,2,3 --max-weight 5 --hard 0.2 --planted --seed 1 -o /tmp/a.wcnf
+python3 tools/gen.py maxsat --vars 18 --clauses 70 --lengths 1,2,3 --max-weight 1 --hard 0.2 --planted --seed 1 -o /tmp/a.wcnf
 python3 tools/brute.py /tmp/a.wcnf
-build/release/accusolver /tmp/a.wcnf > /tmp/a.out; python3 tools/check.py /tmp/a.wcnf /tmp/a.out --brute
-python3 tools/fuzz.py                                        # the gate: 200 instances, all configurations
-python3 tools/fuzz.py --solver build/debug/accusolver --count 50  # with sanitizers
-python3 tools/run.py tools/grids/smoke.toml --dry-run            # list the runs of a grid
-python3 tools/run.py tools/grids/smoke.toml --jobs 4             # run it; writes results/smoke.csv
+maxacdc/code/simp/maxacdc /tmp/a.wcnf > /tmp/a.out; python3 tools/check.py /tmp/a.wcnf /tmp/a.out --brute
+python3 tools/fuzz.py --unweighted --exit-codes 20,30 --count 1000   # the gate: every configuration of the fork
+python3 tools/run.py tools/grids/c01_fork.toml --dry-run          # list the runs of a grid
 python3 tools/analysis/t18_tables.py results/t18_stage1.csv results/t18_stage2.csv  # the T18 tables
 python3 -m unittest discover -s tools/tests
 ```
-
-`ctest` also runs the tests (test `tools_python`). Its test `fuzz` runs the harness on each build's AccuSolver, and `tools_run_smoke` runs the small grid end to end.

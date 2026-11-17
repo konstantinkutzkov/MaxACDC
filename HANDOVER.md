@@ -34,7 +34,7 @@ Do not start any work before you have discussed it with the user (see "How we wo
 
 | What | Where |
 |---|---|
-| Plan, tickets, decisions with the user's words | `solver/PLAN.md` (part 2: MaxACDC, tickets C01–C18; part 1: the earlier prototype AccuSolver) |
+| Plan, tickets, decisions with the user's words | `solver/PLAN.md` (part 2: MaxACDC, tickets C01–C22; part 1: the earlier prototype AccuSolver, retired in C21, tag `accusolver-last`) |
 | Results, by ticket and date | `solver/notes/results.md` |
 | Lemmas and proofs (Lemma 2.4′, Lemma 3.1, MaxCDCL's extended formula) | `solver/notes/practical_design_notes.md` |
 | Literature on encodings (C18, step 1) | `solver/notes/c18_encodings.md` |

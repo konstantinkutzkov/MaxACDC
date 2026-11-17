@@ -5,6 +5,11 @@
                    [--solved-in CSV] [--out CSV] [--raw DIR] [--any-build]
                    [--dry-run] [--quiet]
 
+(C21, 17 Nov: AccuSolver, the prototype of part 1, is retired; its code is at the git
+tag accusolver-last. A grid's [configs] are AccuSolver's switches and need its
+binary; the MaxACDC fork and the other solvers run as [external.NAME] entries,
+described below.)
+
 A grid file names the configurations (AccuSolver switches), the instance sets
 (glob patterns, with extra switches such as --format=maxcut) and the
 local-search seeds:
@@ -102,7 +107,7 @@ from wcnf import read, write_wcnf
 
 SOLVER_DIR = Path(__file__).resolve().parents[1]
 REPO_DIR = SOLVER_DIR.parent
-DEFAULT_SOLVER = SOLVER_DIR / "build" / "release" / "accusolver"
+DEFAULT_SOLVER = SOLVER_DIR / "build" / "release" / "accusolver"  # retired in C21; [configs] need it (tag accusolver-last)
 DEFAULT_CONVERTED = REPO_DIR / "data" / "converted"
 SOLVED = ("OPTIMUM FOUND", "UNSATISFIABLE")
 # Seconds past the timeout before a run is killed. AccuSolver stops itself at the

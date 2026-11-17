@@ -264,9 +264,6 @@ int main(int argc, char** argv) {
                                "With -acdc-budget, order the constraints after the delay by the mean degree of their "
                                "variables in short hard clauses: 1 highest first, -1 lowest first, 0 off (C20).",
                                0, IntRange(-1, 1));
-    BoolOption c20_delay_log("MAXACDC", "acdc-delay-log",
-                             "With -acdc-max-delay=<D>, use max(D, floor(log2 of the variables)) as the gate (C20).",
-                             false);
     BoolOption c20_dummy_long("MAXACDC", "acdc-dummy-long",
                               "Debug (C20): in place of each one-clause constraint the delay gate leaves out, an "
                               "inert clause of the same length (a hard clause plus random literals).",
@@ -312,7 +309,6 @@ int main(int argc, char** argv) {
     S.encMaxDelay = c20_max_delay;  // MaxACDC (C20, step 4)
     S.encOrderDelay = c20_order_delay;
     S.encOrderDegree = c20_order_degree;  // MaxACDC (C20, step 5)
-    S.encDelayLog = c20_delay_log;  // MaxACDC (C20, step 6)
     S.encDummyLong = c20_dummy_long;  // MaxACDC (C20, a control)
     S.encDummyModel = (const char*)c20_dummy_model;
     S.encGateHardOnly = c20_gate_hard_only;  // MaxACDC (C20, step 6)
@@ -322,10 +318,6 @@ int main(int argc, char** argv) {
     }
     if (S.encDummyLong && S.encMaxDelay < 0) {
       printf("c acdc-dummy-long needs -acdc-max-delay\n");
-      exit(1);
-    }
-    if (S.encDelayLog && S.encMaxDelay < 0) {
-      printf("c acdc-delay-log needs -acdc-max-delay\n");
       exit(1);
     }
     if ((S.encBudget > 0 || S.encMaxDelay >= 0 || S.encOrderDelay || S.encOrderDegree != 0) && !S.encOn) {

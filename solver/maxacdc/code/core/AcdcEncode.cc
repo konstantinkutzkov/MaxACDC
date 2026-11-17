@@ -1020,8 +1020,8 @@ void Solver::encInit() {
 }
 
 // C20, steps 3 to 6 (16 Nov), a function of its own since C21 (17 Nov; the review's Q1.1): which
-// constraints of encInit's list cs are written. The delay gate (-acdc-max-delay, -acdc-delay-log,
-// -acdc-gate-hard-only) leaves out the constraints that need more literals set before they can act.
+// constraints of encInit's list cs are written. The delay gate (-acdc-max-delay, -acdc-gate-hard-only)
+// leaves out the constraints that need more literals set before they can act.
 // The budget (-acdc-budget=<k>) takes the others in the order of -acdc-order-delay and
 // -acdc-order-degree, then by estimated size and index, and keeps each one whose estimate still fits in
 // k times the clauses of the formula the constraints are computed from (first fit: one that does not fit
@@ -1062,9 +1062,7 @@ void Solver::encSelect(std::vector<EncC>& cs, const std::vector<std::vector<Lit>
     if (!c.conj.empty() || !c.disj.empty()) gd = encGcd(gd, 1);
     return c.bound / gd + 1 + (int)c.esc.size();
   };
-  encDelayBound = encMaxDelay;  // C20, step 6: with -acdc-delay-log, at least floor(log2 n)
-  if (encDelayLog && encDelayBound >= 0 && n > 1)
-    encDelayBound = std::max(encDelayBound, (int)std::floor(std::log2((double)n)));
+  encDelayBound = encMaxDelay;  // C21: -acdc-delay-log, which could raise it to floor(log2 n), was removed
   const bool gateOn = !(encGateHardOnly && H.empty());  // C20, step 6: without hard clauses, no gate
   if (!gateOn) encDelayBound = -1;
   std::vector<double> hdeg;  // C20, step 5: the weighted degree of each variable in the short hard clauses
