@@ -1,4 +1,7 @@
 # Known failures of the MaxACDC fork (tools/fuzz.py, C21): understood and not fixed. The harness runs each one
 # and expects it to fail; an unexpected pass is counted as a failure, so that this list gets updated.
 # Format: instance file | configuration | reason
+# Caution (17 Nov): on this instance MaxCDCL's own result depends on memory addresses, even without any switch
+# (one build reached the optimum in 8 of 16 runs). An unexpected pass of this entry is no proof of a fix: look again
+# before the entry goes.
 exit-acdc_encode_acdc_budget_0_5-s1-i850.wcnf | -acdc-encode -acdc-budget=0.5 | MaxCDCL's own defect, a model that breaks a hard clause of a kept constraint (maxacdc/FORK.md, C20 step 3; tests/upstream_maxcdcl/i850-hard-binary-lost.wcnf)

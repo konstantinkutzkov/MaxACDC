@@ -142,6 +142,43 @@ def last_lb(stdout):
     return int(lbs[-1]) if lbs else ""
 
 
+def check_model(path, stdout):
+    """C21 (the review's Q3.1): the model a solved run prints, against the instance, which is read as a stream (large
+    instances need no memory): every hard clause satisfied, and the last o line equal to the cost of the model. The
+    default build checks this itself and stops at an assertion; a release build (-DNDEBUG) does not. Returns an error
+    message, or "" when the model is right. Both WCNF formats: "h" for a hard clause, or a p line with the top weight."""
+    v = "".join(line[1:].strip() for line in stdout.splitlines() if line.startswith("v"))
+    costs = re.findall(r"^o (\d+)", stdout, re.M)
+    if not v or not costs:
+        return "no v line or no o line"
+    if set(v) <= {"0", "1"}:  # the compact format of the MaxSAT Evaluation: one character per variable
+        value = lambda x: x <= len(v) and v[x - 1] == "1"  # noqa: E731
+    else:  # literals
+        true = {int(l) for l in v.split() if int(l) > 0}
+        value = lambda x: x in true  # noqa: E731
+    top, broken, cost = None, 0, 0
+    with open(REPO / path) as fh:
+        for line in fh:
+            t = line.split()
+            if not t or line[0] == "c":
+                continue
+            if t[0] == "p":
+                top = int(t[4]) if len(t) > 4 else None
+                continue
+            hard = t[0] == "h" or (top is not None and int(t[0]) >= top)
+            if any(value(abs(int(l))) == (int(l) > 0) for l in t[1:-1]):
+                continue
+            if hard:
+                broken += 1
+            else:
+                cost += int(t[0])
+    if broken:
+        return f"the model breaks {broken} hard clause{'s' if broken > 1 else ''}"
+    if cost != int(costs[-1]):
+        return f"the last o line says {costs[-1]}, the model costs {cost}"
+    return ""
+
+
 def run_one(binary, path, flags, seed, limit, raw_dir=None):
     """One run under /usr/bin/time -l (the solver stops itself at -cpu-lim), as tools/analysis/c18_steps.py, reading
     the output as it comes: each o line (a better solution; the fork flushes it at once) is stamped with the wall-clock
@@ -179,6 +216,10 @@ def run_one(binary, path, flags, seed, limit, raw_dir=None):
         row["status"] = f"exit{proc.returncode}"
     elif row.get("status") == "no answer" and "INTERRUPTED" in stdout:
         row["status"] = "timeout"
+    if row.get("status") == "ok":  # C21: the printed model must be right, also from a release build
+        row["model_error"] = check_model(path, stdout)
+        if row["model_error"]:
+            row["status"] = "badmodel"
     j = re.findall(r"^c acdc-encode (\{.*\})", stdout, re.M)
     row["enc"] = j[-1] if j else ""
     return row

@@ -664,7 +664,8 @@ class Solver {
   // generalized totalizer, with auxiliary variables. No check runs: MaxCDCL's own
   // machinery handles the clauses. C18, step 6 (15 Nov): the auxiliary variables are
   // not decision variables; when nothing else is left to decide, pickBranchLit decides
-  // the open ones with the value of their role (encCompNext).
+  // the open ones with the value of their role (encCompNext). C21 (17 Nov; the review's
+  // Q1.1): the functions are in core/AcdcEncode.cc, the hooks in core/Solver.cc.
   bool encOn = false;
   bool encDump = false;  // -acdc-encode-dump: print the level-0 literals, the constraints, the clauses
   uint64_t encSkipFixed = 0, encSkipGone = 0, encUnits = 0, encPref = 0, encCounting = 0;
@@ -675,8 +676,16 @@ class Solver {
   // escapes left out in the last round (refuted), and the units from refuted binary escapes
   uint64_t encRounds = 0, encEscTests = 0, encEscDead = 0, encEscUnits = 0;
   double encTime = 0;  // CPU seconds spent in encInit
-  std::vector<Lit> encPendingUnits;
+  std::vector<Lit> encPendingUnits;  // the encodings' unit clauses until encInit sets them (C21: then freed)
   void encInit();
+  // C21 (17 Nov; the review's Q1.1): encInit computes the constraints as a list of EncC (defined in
+  // core/AcdcEncode.cc); encSelect applies C20's delay gate and budget to the list, and
+  // encWriteDummies writes the inert clauses of -acdc-dummy-long.
+  struct EncC;
+  void encSelect(std::vector<EncC>& cs, const std::vector<std::vector<Lit>>& H, size_t nSoft, int n,
+                 std::vector<int>& dummyLens);
+  void encWriteDummies(const std::vector<std::vector<Lit>>& H, const std::vector<std::vector<Lit>>& S, int n,
+                       const std::vector<int>& dummyLens);
   bool encGone(Var v);  // eliminated or substituted by MaxCDCL: encInit gives it no constraint
   void encPrint();
   void encAddClause(vec<Lit>& ps);
@@ -686,6 +695,7 @@ class Solver {
   // encVirtRole: role value true; encVirtKind: 'e' escape, 'c' chain link, 't' term, 'k' counter).
   // encInline writes out every one that MaxCDCL's elimination would remove (encVirtGone), and
   // encFlush makes the others solver variables, contiguous from encAuxLo, and adds the clauses.
+  // encFlush releases the buffer and (C21, 17 Nov; the review's Q4.9) the three encVirt arrays.
   bool encBuffering = false;
   std::vector<char> encVirtRole, encVirtKind, encVirtGone;
   std::vector<Lit> encBufLits;
@@ -700,6 +710,8 @@ class Solver {
   // encCons of the constraint whose clauses encInit writes, -1 for a clause several share (an escape
   // chain); encBufOwner follows the buffer, a resolvent of encInline takes a parent's owner, and
   // encAddClause registers each clause with useAdd. The counters only read the solver's state.
+  // C21 (17 Nov; the review's Q4.9): encCons, encCurOwner and encBufOwner are filled only with
+  // -acdc-use (useOn), whose counters are their only readers; without it encCurOwner stays -1.
   struct EncCon {
     Lit pref;
     int bound, nTerms, weight;  // the bound and the weights after dividing by their gcd
