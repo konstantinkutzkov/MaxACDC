@@ -40,7 +40,7 @@ Do not start any work before you have discussed it with the user (see "How we wo
 | Literature on encodings (C18, step 1) | `solver/notes/c18_encodings.md` |
 | The fork: changes, switches, build, exactness | `solver/maxacdc/FORK.md`; code in `solver/maxacdc/code` (`core/Solver.cc`, `core/Solver.h`, `simp/Main.cc`; our code is marked "MaxACDC") |
 | The encoder (`-acdc-encode`) | `encInit()` and helpers in `core/Solver.cc` |
-| The old check (`-acdc-fixed`), kept only as a reference | `pcInit()`, `pcCheck()` and friends in `core/Solver.cc` |
+| The old check (`-acdc-fixed`), removed in C21 (17 Nov) | at the git tag `acdc-fixed-last` (`pcInit()`, `pcCheck()` and friends in `core/Solver.cc` there) |
 | Datasets and how they were obtained | `data/README.md` (sections 6–8), `data/fetch.sh` (with checksums), `data/sets.csv` |
 | MaxCDCL's runs, run once and kept | `solver/results/maxcdcl_baseline.csv`, tool `solver/tools/analysis/maxcdcl_baseline.py` |
 | Exactness harness (brute force) | `solver/tools/fuzz.py`, configurations `solver/tools/fuzz_configs_maxacdc.txt` |

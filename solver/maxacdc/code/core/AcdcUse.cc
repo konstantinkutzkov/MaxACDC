@@ -1,11 +1,11 @@
-// MaxACDC, C15 step 1 (13 Nov): the uses of the family clauses written at the
-// start (-acdc-use=<file>, with -acdc-fixed -acdc-clauses=N; solver/PLAN.md,
-// C15). The format of the file is described in solver/maxacdc/FORK.md and read
-// by tools/analysis/c15_use.py.
+// MaxACDC, C15 step 1 (13 Nov), C20 step 1 (16 Nov): the uses of the clauses
+// that the encoder writes at the start (-acdc-use=<file>, with -acdc-encode;
+// solver/PLAN.md, C15 and C20). The format of the file is described in
+// solver/maxacdc/FORK.md and read by tools/analysis/c15_use.py and c20_stats.py.
 //
 // The functions below read the solver's state and change none of it, so the
-// search is the same with and without the counters. Each family clause gets a
-// number in pcWriteFamily; its CRef is kept in useClauses and moved by
+// search is the same with and without the counters. Each clause gets a number
+// in encAddClause (useAdd); its CRef is kept in useClauses and moved by
 // relocAll. MaxCDCL changes clauses in place (vivification at the root, the
 // substitution of equivalent literals), so the number follows a clause through
 // the root steps; a clause that MaxCDCL removes is marked removed.
@@ -58,7 +58,7 @@ void Solver::useReloc(ClauseAllocator& to) {
 }
 
 // initialization() has saved the clauses that cancelUntilBeginning rebuilds,
-// in the order of `clauses`; record where each family clause is.
+// in the order of `clauses`; record where each clause of ours is.
 void Solver::useSave() {
   useSavedPos.assign(useClauses.size(), -1);
   for (int i = 0; i < clauses.size(); i++) {
@@ -68,7 +68,7 @@ void Solver::useSave() {
 }
 
 // cancelUntilBeginning has rebuilt the saved clauses in a new arena, in the
-// same order: a family clause that was saved is clauses[its position] again
+// same order: a clause of ours that was saved is clauses[its position] again
 // (alive, also if the search had removed it); the others stay removed.
 void Solver::useRestore() {
   size_t top = 0;
@@ -105,17 +105,6 @@ void Solver::useSearchStart() {
       u.rootSize = ca[u.cr].size();
   }
   useSearchStarted = true;
-  useLitTrue.assign(2 * (size_t)nbOrignalVars, 0);
-}
-
-// At each conflict of the search: which literals of F are true.
-void Solver::useAtConflict() {
-  if (!useSearchStarted) return;
-  useConflicts++;
-  for (int i = 0; i < trail.size(); i++) {
-    Lit p = trail[i];
-    if (var(p) < nbOrignalVars) useLitTrue[toInt(p)]++;
-  }
 }
 
 // The lookahead call ended in a conflict (a UB-cut): the clauses in the
@@ -132,22 +121,24 @@ void Solver::useWrite() {
     printf("c acdc-use: cannot write %s\n", useCountPath.c_str());
     return;
   }
+  // "conflicts 0" and the "# L" line: the L lines, the per-conflict counts of true literals,
+  // were written with the native constraints only (removed in C21); kept so that the format of
+  // the file and of the stdout line is unchanged.
   fprintf(f, "# acdc-use 1 (MaxACDC, C15 step 1)\n");
-  fprintf(f, "# vars %d conflicts %" PRIu64 " calls %" PRIu64 " cuts %" PRIu64 " clauses %zu\n",
-          nbOrignalVars, useConflicts, useCalls, useCuts, useClauses.size());
+  fprintf(f, "# vars %d conflicts 0 calls %" PRIu64 " cuts %" PRIu64 " clauses %zu\n", nbOrignalVars, useCalls,
+          useCuts, useClauses.size());
   fprintf(f,
           "# C id pref bound terms root_size end_size removed ms lk_forced lk_core1 lk_core2 lk_cut "
           "lk_aux ms_forced ms_aux | the clause as written\n");
   fprintf(f, "# L literal conflicts_true\n");
-  if (encOn) {  // C20 (16 Nov): -acdc-encode; pref 0 marks a clause several constraints share
-    fprintf(f, "# formula hard %" PRIu64 " soft %" PRIu64 " aux_first %d aux %zu search_conflicts %" PRIu64 "\n",
-            encFormulaHard, encFormulaSoft, (int)encAuxLo + 1, encAuxNeg.size(), conflicts);
-    fprintf(f, "# K index pref bound terms weight form escapes (form: -1 one clause, 0 plain, 1 sequential, "
-               "2 totalizer; bound and weight after dividing by the gcd of the weights)\n");
-    for (size_t k = 0; k < encCons.size(); k++) {
-      const EncCon& e = encCons[k];
-      fprintf(f, "K %zu %d %d %d %d %d %d\n", k, useDimacs(e.pref), e.bound, e.nTerms, e.weight, e.form, e.nEsc);
-    }
+  // C20 (16 Nov): the constraints of -acdc-encode; pref 0 marks a clause several constraints share
+  fprintf(f, "# formula hard %" PRIu64 " soft %" PRIu64 " aux_first %d aux %zu search_conflicts %" PRIu64 "\n",
+          encFormulaHard, encFormulaSoft, (int)encAuxLo + 1, encAuxNeg.size(), conflicts);
+  fprintf(f, "# K index pref bound terms weight form escapes (form: -1 one clause, 0 plain, 1 sequential, "
+             "2 totalizer; bound and weight after dividing by the gcd of the weights)\n");
+  for (size_t k = 0; k < encCons.size(); k++) {
+    const EncCon& e = encCons[k];
+    fprintf(f, "K %zu %d %d %d %d %d %d\n", k, useDimacs(e.pref), e.bound, e.nTerms, e.weight, e.form, e.nEsc);
   }
   for (size_t i = 0; i < useClauses.size(); i++) {
     const UseClause& u = useClauses[i];
@@ -165,11 +156,8 @@ void Solver::useWrite() {
     for (size_t j = 0; j < u.lits.size(); j++) fprintf(f, " %d", useDimacs(u.lits[j]));
     fprintf(f, "\n");
   }
-  for (size_t l = 0; l < useLitTrue.size(); l++)
-    if (useLitTrue[l] > 0) fprintf(f, "L %d %" PRIu64 "\n", useDimacs(toLit((int)l)), useLitTrue[l]);
   fclose(f);
-  printf("c acdc-use {\"clauses\": %zu, \"conflicts\": %" PRIu64 ", \"calls\": %" PRIu64 ", \"cuts\": %" PRIu64
-         "}\n",
-         useClauses.size(), useConflicts, useCalls, useCuts);
+  printf("c acdc-use {\"clauses\": %zu, \"conflicts\": 0, \"calls\": %" PRIu64 ", \"cuts\": %" PRIu64 "}\n",
+         useClauses.size(), useCalls, useCuts);
   fflush(stdout);
 }

@@ -1887,8 +1887,6 @@ bool Solver::eliminateEqLits_(int& debut) {
       if (propagate() != CRef_Undef) return false;
     }
   }
-  if (smpOn) smpAfterElim();  // C15: the sample
-  if (!pcEvent(1)) return false;  // MaxACDC (C16; step 6: a unit that is false at level 0)
   return true;
 }
 
@@ -1973,7 +1971,6 @@ bool Solver::moreEliminateEqLits() {
 #endif
   collectClauses(clauses);
   collectClauses(learnts_core, CORE);
-  if (smpOn) smpCollect(false);  // C15: the sample
   collectClauses(learnts_tier2, TIER2);
 
   collectClauses(learnts_local, LOCAL);
@@ -2212,7 +2209,6 @@ bool Solver::backwardSubsume() {
   }
 
   collectClauses(learnts_core, CORE, true);
-  if (smpOn) smpCollect(true);  // C15: the sample
   collectClauses(learnts_tier2, TIER2, true);
   collectClauses(cardinalityC, CORE, true);
   //  collectClauses(learnts_local, LOCAL, true);
@@ -2824,7 +2820,6 @@ void Solver::cancelUntil(int blevel) {
       Var x = var(add_tmp[i]);
       uncheckedEnqueue(add_tmp[i], level(x), reason(x));
     }
-    if (pcOn) pcFreeReasons(blevel);  // MaxACDC (C12): the reasons of the undone literals
     if (encOn) {  // MaxACDC (C18, step 6): the last phase of decisions
       encCompCursor = 0;
       if (encCompLevel > blevel) encCompLevel = -1;
@@ -2883,9 +2878,6 @@ Lit Solver::pickBranchLit() {
 }
 
 void Solver::reduceClause(CRef cr, int pathC) {
-  // MaxACDC (C12): a temporary clause of the constraints is neither attached
-  // nor kept, so it is not strengthened.
-  if (pcOn && pcTemp(ca[cr])) return;
   nbFlyReduced++;
   Clause& c = ca[cr];
   assert(value(c[0]) == l_True);
@@ -3632,9 +3624,6 @@ CRef Solver::propagate() {
           break;
         }
       }
-      if (confl == CRef_Undef && pcArmed &&
-          (confl = pcPropagateLit(p)) != CRef_Undef)
-        break;  // MaxACDC: a violated constraint of the fixed orientation
       // if (confl == CRef_Undef)
       //   if (shortenSoftClauses(p))
       //     break;
@@ -4523,13 +4512,11 @@ CRef Solver::lPropagate() {
 #endif
   // if (decisions > 6325)
   //   printf("break");
-  pcArmed = pcOn;  // MaxACDC: only this propagation checks the constraints
   CRef confl = propagate();
   if (confl != CRef_Undef || softConflictFlag) {
 #ifdef analyzeRunRimes
     lUPtime += cpuTime() - debutlUPtime;
 #endif
-    pcArmed = false;
     return confl;
   }
   // to optimize in order not to traverse all softlits all time
@@ -4546,7 +4533,6 @@ CRef Solver::lPropagate() {
 #ifdef analyzeRunRimes
   lUPtime += cpuTime() - debutlUPtime;
 #endif
-  pcArmed = false;
   return confl;
 }
 
@@ -4576,7 +4562,6 @@ bool Solver::collectAssumedLits(vec<Lit>& lits, int pathC, int endIndex) {
         lits.push(~p);
       } else {
         Clause& rc = ca[confl];
-        lkSee(rc);  // C13
         // Special case for binary clauses: the first one has to be SAT
         if (rc.size() == 2) pushTrueLitAt0(rc);
         for (int j = 1; j < rc.size(); j++) {
@@ -4607,11 +4592,9 @@ void Solver::simplelookback(CRef confl, Var falseVar, vec<Lit>& lits) {
       seen[var(binConfl[0])] = 1;
       seen[var(binConfl[1])] = 1;
       pathC = 2;
-      if (lkBinMine) lkUsed = true;  // C13
     } else {
       pathC = 0;
       Clause& c = ca[confl];
-      lkSee(c);  // C13
       if (c.size() == 2) pushTrueLitAt0(c);
       for (int i = 0; i < c.size(); i++) {
         Lit q = c[i];
@@ -5311,7 +5294,6 @@ lbool Solver::search(int& nof_conflicts) {
         step_size -= step_size_dec;
       conflicts++;
       if (encOn && encInComp()) encCompConflicts++;  // MaxACDC (C18, step 6)
-      if (useOn && !encOn) useAtConflict();  // C15, step 1 (C20: not needed with -acdc-encode)
       nof_conflicts--;
       subconflicts++;
       myConflicts++;
@@ -5329,15 +5311,9 @@ lbool Solver::search(int& nof_conflicts) {
       }
       learnt_clause.clear();
       bool softClauseAdded = false;
-      Lit c04P = lit_Undef;  // MaxACDC: the literal the bound conflict refutes
-      bool c04PDecision = false;
       if (softConflictFlag) {
         softConflicts++;
         analyzeSoftConflict(learnt_clause, backtrack_level, lbd);
-        if (c04Count && learnt_clause.size() > 0) {
-          c04P = ~learnt_clause[0];
-          c04PDecision = reason(var(c04P)) == CRef_Undef;
-        }
         softConflictFlag = false;
         softClauseAdded = true;
       } else {
@@ -5364,13 +5340,11 @@ lbool Solver::search(int& nof_conflicts) {
                                               : binConflCRef));
           } else
             uncheckedEnqueue(ca[confl][0], level(var(ca[confl][1])), confl);
-          if (pcOn) pcFlushConflicts();  // MaxACDC (C12): the conflict clause may now be a reason
           continue;
         }
         analyze(confl, learnt_clause, backtrack_level, lbd);
       }
       cancelUntil(backtrack_level);
-      if (pcOn) pcFlushConflicts();  // MaxACDC (C12): the conflict has been analyzed
       // if (conflicts==5619)
       //   printf("c break\n");
       if (backtrack_level == 0 && learnt_clause.size() == 0) {
@@ -5426,8 +5400,6 @@ lbool Solver::search(int& nof_conflicts) {
         if (value(ca[cr][1]) == l_False && value(ca[cr][0]) == l_Undef)
           uncheckedEnqueue(ca[cr][0], level(var(ca[cr][1])), cr);
       }
-      if (c04P != lit_Undef)
-        c04Observe(c04P, c04PDecision, learnt_clause.size() - 1);
       if (drup_file) {
 #ifdef BIN_DRUP
         binDRUP('a', learnt_clause, drup_file);
@@ -5472,7 +5444,6 @@ lbool Solver::search(int& nof_conflicts) {
 #endif
         return l_Undef;
       }
-      if (smpOn && smpPending && decisionLevel() == 0) smpLevel0();  // C15: the sample
       // Simplify the set of problem clauses:
       if (decisionLevel() == 0 && !simplify()) {
 #ifdef analyzeRunRimes
@@ -5493,7 +5464,6 @@ lbool Solver::search(int& nof_conflicts) {
         reduceDB(learnts_local);
         reduceDB(hardens);
         reduceLearnt(redundants, 0, 0);
-        if (smpOn) smpDecay();  // C15: the sample
       }
       if (learnts_core.size() >= coreLimit) {
         // next_L_reduce = conflicts + 15000;
@@ -5605,10 +5575,6 @@ lbool Solver::search(int& nof_conflicts) {
           return l_False;
         }
         cancelUntil(0);
-        // MaxACDC: with the constraints, a new solution can leave UB = 1 here;
-        // harden the free soft literals, as solve_() does before a try with
-        // UB = 1, since lookahead_() expects them all assigned then.
-        if (pcOn && UB == 1) hardenFromQuasiSoftConflict();
         if (lPropagate() != CRef_Undef || softConflictFlag || costByLA >= UB) {
 #ifdef analyzeRunRimes
           searchTime += cpuTime() - debutSearchTime;
@@ -5678,7 +5644,6 @@ lbool Solver::search(int& nof_conflicts) {
         cores_lim.push(cores.size());
         disabledCores_lim.push(disabledCores.size());
         costByLA_lim.push(costByLA);
-        if (nodesOn) nodesWrite();  // C08, step 1
         newDecisionLevel();
         uncheckedEnqueue(next, decisionLevel());
         // printf("c %" PRIu64" %d %lf\n", decisions, toInt(next),
@@ -5909,13 +5874,6 @@ CRef Solver::propagateForLK(bool further) {
     NextClause:;
     }
     ws.shrink(i - j);
-    if (lkInCall && confl == CRef_Undef && falseVar == var_Undef) {  // C13: the constraints
-      CRef lc = lkPropagateLit(p, further);
-      if (lc != CRef_Undef) {
-        confl = lc;
-        qhead = trail.size();
-      }
-    }
     /*
     if (sinzVars.size()>0 && dynVar(var(p)) && confl == CRef_Undef
         && (falseVar==var_Undef || (decisionLevel()==0 && !further))) {
@@ -5935,8 +5893,6 @@ CRef Solver::propagateForLK(bool further) {
     // 	if (shortenSoftClauses(p))
     // 	  break;
   }
-  if (lkCheck && lkInCall && confl == CRef_Undef && falseVar == var_Undef && ++lkCheckTick2 % lkCheck == 0)
-    lkCheckFixpoint();  // C13, step 4
   lk_propagations += num_props;
   lk_ticks += myTicks;
   return confl;
@@ -6011,7 +5967,6 @@ void Solver::lookbackResetTrail(CRef confl, Var falseVar, Core& core, bool last,
     seen[var(binConfl[0])] = 1;
     seen[var(binConfl[1])] = 1;
     pathC = 2;
-    if (lkBinMine) lkUsed = true;  // C13
     if (hookOn) clauseUse(binConflCRef, further ? USE_LK_CORE2 : USE_LK_CORE1);  // C15, step 1
     debut = 0;
     if (VSIDS) {
@@ -6020,7 +5975,6 @@ void Solver::lookbackResetTrail(CRef confl, Var falseVar, Core& core, bool last,
     }
   } else {
     Clause& c = ca[confl];
-    lkSee(c);  // C13
     if (hookOn) clauseUse(confl, further ? USE_LK_CORE2 : USE_LK_CORE1);  // C15, step 1
     if (falseVar == var_Undef)
       debut = 0;
@@ -6083,7 +6037,6 @@ void Solver::lookbackResetTrail(CRef confl, Var falseVar, Core& core, bool last,
       } else {
         if (auxiVar(v)) insertAuxiVarOrder(v);
         Clause& rc = ca[confl];
-        lkSee(rc);  // C13
         if (hookOn) clauseUse(confl, further ? USE_LK_CORE2 : USE_LK_CORE1);  // C15, step 1
         // Special case for binary clauses: the first one has to be SAT
         if (rc.size() == 2) pushTrueLitAt0(rc);
@@ -6465,13 +6418,6 @@ bool Solver::lookahead() {
 // static bool switch_mode = false;
 // static void SIGALRM_switch(int signum) { switch_mode = true; }
 
-// C13: begins the counts of a lookahead call, and ends them on every way out of it.
-struct LkGuard {
-  Solver& s;
-  explicit LkGuard(Solver& s_) : s(s_) { s.lkBegin(); }
-  ~LkGuard() { s.lkEnd(); }
-};
-
 bool Solver::lookahead_() {
 #ifdef analyzeRunRimes
   double debutLAtime = cpuTime();
@@ -6599,7 +6545,6 @@ bool Solver::lookahead_() {
   orderHeapAuxi.build(vs);
 
   setBeginRecords();
-  LkGuard lkGuard(*this);  // C13
   while (1) {
     Var v = pickAuxiVar();
     if (v == var_Undef) break;
@@ -6609,16 +6554,10 @@ bool Solver::lookahead_() {
     uncheckedEnqueueForLK(softLits[v]);
     CRef confl = propagateForLK();
     if (confl != CRef_Undef || falseVar != var_Undef) {
-      if (pcTraceOn) traceSync();  // C13, step 7a
       if (decisionLevel() == 0) {
         vec<Lit> ps;
         if (!learnIsetClause(confl, falseVar, ps)) {
           assert(ps.size() == 1);
-          if (pcTraceOn) {  // C13, step 7a
-            vec<Lit> none;
-            traceContradiction(2, softLits[v], none, ps);
-          }
-          lkContradiction();  // C13
           restoreCoreLitLockForLK(unLockVarsRecord);
           // cntxt.coresEnd = currentNbCores; cntxt.costByLA=nbConfl;
           costByLA += nbConfl;
@@ -6642,17 +6581,6 @@ bool Solver::lookahead_() {
       if (falseVar != var_Undef) confl = CRef_Undef;
       if (confl != CRef_Undef) {
         lookbackResetTrail(confl, var_Undef, core, nbConfl == lb);
-        if (pcTraceOn) {  // C13, step 7a
-          vec<Lit> learned;
-          const bool fix = core.lits.size() == 0 && lb > nbConfl;  // as the branch below
-          if (fix) {
-            learned.push(core.reasons.last());
-            for (int i = 0; i < core.reasons.size() - 1; i++) learned.push(core.reasons[i]);
-          }
-          traceContradiction(fix ? 1 : 0, softLits[v], core.lits, learned);
-        }
-        lkContradiction();  // C13
-        lkReset();  // C13
         if (core.lits.size() == 0 && lb > nbConfl) {
           // assert(decisionLevel() > 0);
           vec<Lit>& reasons = core.reasons;
@@ -6688,12 +6616,6 @@ bool Solver::lookahead_() {
 #endif
       } else if (falseVar != var_Undef) {  // printf("\n");
         lookbackResetTrail(reason(falseVar), falseVar, core, false);
-        if (pcTraceOn) {  // C13, step 7a
-          vec<Lit> none;
-          traceContradiction(0, softLits[v], core.lits, none);
-        }
-        lkContradiction();  // C13
-        lkReset();  // C13
 #ifdef printTestedVar
         printf("$ %d %d\n", falseVar, nbConfl);
 #endif
@@ -6707,7 +6629,6 @@ bool Solver::lookahead_() {
         costByLA += nbConfl;
         softConflictFlag = true;
         nbLKsuccess++;
-        lkUbCut();  // C13
         totalPrunedLB += lb;
         totalPrunedLB2 += lb * lb;
         totalConflLits += conflLits.size();
@@ -6735,7 +6656,6 @@ bool Solver::lookahead_() {
   }
   trail.shrink(trail.size() - trailRecord);
   qhead = trailRecord;
-  lkEnd();  // C13: the second phase, furtherLookahead (FurtherLA.cc), calls propagateForLK too, with resets of its own, and does not use the constraints
   restoreCoreLitLockForLK(unLockVarsRecord);
 
   nbConfl += furtherLookahead(lb - nbConfl - costByLA, toHarden);
@@ -6745,7 +6665,6 @@ bool Solver::lookahead_() {
   if (lb == costByLA) {
     softConflictFlag = true;
     nbLKsuccess++;
-    lkUbCut();  // C13
     totalPrunedLB += lb;
     totalPrunedLB2 += lb * lb;
     totalConflLits += conflLits.size();
@@ -6805,9 +6724,7 @@ void Solver::addHardClausesForSoftClauses() {
   int nbNonUnitSoft = 0;
   hardSoftClauses.clear();
   nbOrignalVars = nVars();
-  if (c04Count) c04Init();  // MaxACDC: before the soft literals are added
-  if (pcOn) pcInit();       // MaxACDC: likewise
-  if (encOn) encInit();     // MaxACDC, C18: likewise
+  if (encOn) encInit();  // MaxACDC, C18: before the soft literals are added
   unitSoftLits.clear();
   nonUnitSoftLits.clear();
   allSoftLits.clear();
@@ -6940,8 +6857,7 @@ void Solver::removeLearntClauses() {
 }
 
 void Solver::cancelUntilBeginning(int begnning) {
-  if (pcOn) pcDropAll();  // MaxACDC (C12): the reset clears every reason and rebuilds the clauses
-  if (encOn) {            // MaxACDC (C18, step 6): the last phase of decisions
+  if (encOn) {  // MaxACDC (C18, step 6): the last phase of decisions
     encCompCursor = 0;
     encCompLevel = -1;
   }
@@ -7009,7 +6925,6 @@ void Solver::cancelUntilBeginning(int begnning) {
     equivLits.push(p);
   }
   assert(equivLits.size() == initNbEquivLits);
-  pcEvent(3);  // MaxACDC (C16): the restore of the replacements and eliminations (it adds no unit: step 6)
 
   feasibleNbEq = initFeasibleNbEq;
   prevEquivLitsNb = initPrevEquivLitsNb;
@@ -7055,7 +6970,6 @@ void Solver::cancelUntilBeginning(int begnning) {
 
   to.moveTo(ca);
   if (useOn) useRestore();  // C15, step 1
-  if (smpOn) smpRestore();  // C15: the sample
   for (int i = 0; i < clauses.size(); i++) attachClause(clauses[i]);
 
   learnts_local.clear();
@@ -8687,7 +8601,6 @@ lbool Solver::solve_() {
   if (UB > (inf + sup + 1) / 2) UB = (inf + sup + 1) / 2;
   if (UB > providedUB) UB = providedUB;
 
-  if (pcTraceOn) traceStart();  // C13, step 7a: D0, before the first search
   int nbVSIDSphase = 0, nbLRBphase = 0;
   do {
     status = l_Undef;
@@ -9298,8 +9211,6 @@ lbool Solver::presolveByScip(vec<lbool>& scipOptmodel, int64_t& scipcostUB,
 }
 
 void Solver::relocAll(ClauseAllocator& to) {
-  if (pcOn) pcFlushConflicts();  // MaxACDC (C12): before any clause is moved
-  lkFlush();                     // C13: likewise
   nbGrbgCllct++;
   // All watchers:
   //
@@ -9347,7 +9258,6 @@ void Solver::relocAll(ClauseAllocator& to) {
   relocClauses(learnts_local, to);
   relocClauses(clauses, to);
   if (useOn) useReloc(to);  // C15, step 1
-  if (smpOn) smpReloc(to);  // C15: the sample
   relocClauses(softClauses, to);
   relocClauses(hardSoftClauses, to);
   relocClauses(falseSoftClauses, to);
@@ -9446,1046 +9356,15 @@ void Solver::garbageCollect() {
 }
 
 //=================================================================================================
-// MaxACDC, C04 step 1: counting the constraints of bound conflicts (solver/PLAN.md, part 2).
-// Nothing here changes the search.
-
-void Solver::c04Init() {
-  // The original soft and hard clauses: satisfied at level 0 dropped, false
-  // literals removed. They form the formula F of the design notes' "MaxCDCL's
-  // extended formula"; MaxCDCL's soft literals are not yet created.
-  std::vector<Lit> lits;
-  auto clean = [&](const Clause& c) {
-    lits.clear();
-    for (int j = 0; j < c.size(); j++) {
-      if (value(c[j]) == l_True) return false;
-      if (value(c[j]) == l_Undef) lits.push_back(c[j]);
-    }
-    return !lits.empty();
-  };
-  for (int i = 0; i < softClauses.size(); i++)
-    if (clean(ca[softClauses[i]])) c04Soft.push_back(lits);
-  for (int i = 0; i < clauses.size(); i++)
-    if (clean(ca[clauses[i]])) c04Hard.push_back(lits);
-  c04SoftOcc.assign(2 * nVars(), std::vector<int>());
-  c04HardOcc.assign(2 * nVars(), std::vector<int>());
-  for (int i = 0; i < (int)c04Soft.size(); i++)
-    for (Lit l : c04Soft[i]) c04SoftOcc[toInt(l)].push_back(i);
-  for (int i = 0; i < (int)c04Hard.size(); i++)
-    for (Lit l : c04Hard[i]) c04HardOcc[toInt(l)].push_back(i);
-}
-
-void Solver::c04Observe(Lit p, bool decision, int betaSize) {
-  // Called right after the backjump of a bound conflict that refutes beta and
-  // p, where the learned clause forces not p. The constraint would be
-  //   sum over soft (p v D) of [D = 0] + sum over soft (-p v E) of [E = 1]
-  //     <= d(-p) - d1(p) - 1 + (d(p) + 1) * #{hard (-p v R) : R = 0}.
-  c04BoundConfl++;
-  if (var(p) >= nbOrignalVars) {  // a soft literal of MaxCDCL: no constraint
-    c04Aux++;
-    return;
-  }
-  c04Orig++;
-  if (decision) c04Decision++;
-  c04BetaSum += betaSize;
-  int64_t dP = 0, dNP = 0, d1P = 0, sure = 0, open = 0, blocked = 0, blockOpen = 0;
-  for (int i : c04SoftOcc[toInt(p)]) {
-    const std::vector<Lit>& c = c04Soft[i];
-    dP++;
-    if (c.size() == 1) {
-      d1P++;
-      continue;
-    }
-    bool t = false, u = false;  // a literal of D true, unassigned
-    for (Lit l : c)
-      if (l != p) {
-        if (value(l) == l_True) t = true;
-        else if (value(l) == l_Undef) u = true;
-      }
-    if (!t) (u ? open : sure)++;
-  }
-  for (int i : c04SoftOcc[toInt(~p)]) {
-    const std::vector<Lit>& c = c04Soft[i];
-    dNP++;
-    if (c.size() == 1) continue;
-    bool t = false, u = false;  // a literal of E true, unassigned
-    for (Lit l : c)
-      if (l != ~p) {
-        if (value(l) == l_True) t = true;
-        else if (value(l) == l_Undef) u = true;
-      }
-    if (t) sure++;
-    else if (u) open++;
-  }
-  for (int i : c04HardOcc[toInt(~p)]) {
-    bool t = false, u = false;  // a literal of R true, unassigned
-    for (Lit l : c04Hard[i])
-      if (l != ~p) {
-        if (value(l) == l_True) t = true;
-        else if (value(l) == l_Undef) u = true;
-      }
-    if (!t) (u ? blockOpen : blocked)++;
-  }
-  int64_t bound = dNP - d1P - 1 + (dP + 1) * blocked;
-  c04TermsSum += sure + open;
-  if (sure > bound)
-    c04Violated++;  // the branch would be pruned at once
-  else if (sure == bound && open > 0 && blockOpen == 0) {
-    c04Tight++;  // every open term would be forced to 0
-    c04Forced += open;
-  } else {
-    c04Loose++;
-    c04SlackSum += bound - sure;
-    if (bound - sure < open || blockOpen > 0) c04CouldLater++;
-  }
-}
-
-void Solver::c04Print() {
-  printf("c acdc-count {\"conflicts\": %" PRIu64 ", \"bound_conflicts\": %" PRIu64 ", \"aux\": %" PRIu64
-         ", \"original\": %" PRIu64 ", \"decision\": %" PRIu64 ", \"beta_sum\": %" PRIu64
-         ", \"violated\": %" PRIu64 ", \"tight\": %" PRIu64 ", \"forced\": %" PRIu64
-         ", \"loose\": %" PRIu64 ", \"slack_sum\": %" PRIu64 ", \"could_later\": %" PRIu64
-         ", \"terms_sum\": %" PRIu64 ", \"soft_clauses\": %zu, \"hard_clauses\": %zu}\n",
-         conflicts, c04BoundConfl, c04Aux, c04Orig, c04Decision, c04BetaSum, c04Violated,
-         c04Tight, c04Forced, c04Loose, c04SlackSum, c04CouldLater, c04TermsSum,
-         c04Soft.size(), c04Hard.size());
-  fflush(stdout);
-}
-
-//=================================================================================================
-// MaxACDC, C04 step 2, first version: the constraints of the fixed orientation
-// (solver/PLAN.md, part 2, "The default: fixed orientation").
-
-// C14, way (a): a ceiling on the clauses that -acdc-clauses writes in all,
-// so that a large N cannot fill the memory; a constraint that would pass it
-// keeps the check.
-#define PC_FAMILY_CEILING 3000000ULL
-
-void Solver::pcInit() {
-  // For each variable v, the paper's preferred literal l_v, by the sign of the
-  // effective gap g_v = d2(v) - d2(-v) + 2 (d1(v) - d1(-v)), and the constraint
-  //   C(l_v):  sum over soft (l_v v u) of -u + sum over soft (-l_v v w) of w
-  //              <= d(-l_v) - d1(l_v) - 1,
-  // with equal terms merged into weights and complementary terms cancelled:
-  // u + -u always counts 1, so it lowers the bound by 1. A variable gets no
-  // constraint if it occurs in a hard clause or in a soft clause of more than
-  // two literals: then no flip is blocked and every term is a literal. Called
-  // before MaxCDCL adds its soft literals, so clauses holds the hard clauses
-  // of the input.
-  //   The clauses are first reduced by the level-0 literals: a satisfied
-  // clause drops out, false and repeated literals are removed, and a
-  // tautology drops out. MaxCDCL keeps some clauses only partly reduced at
-  // this point, so without this the formula behind the gaps and terms would
-  // depend on the order in which it read the clauses (found in C04, step 3).
-  int n = nVars();
-  pcPref.assign(n, lit_Undef);
-  pcBound.assign(n, 0);
-  pcTerms.assign(n, std::vector<std::pair<Lit, int>>());
-  pcOcc.assign(2 * n, std::vector<Var>());
-  std::vector<char> skip(n, 0);
-  std::vector<int> d1(2 * n, 0), d2(2 * n, 0);
-  std::vector<std::vector<Lit>> nb(2 * n);  // literal -> the other literals of its binary soft clauses
-  std::vector<Lit> lits;
-  auto reduce = [&](Clause& c) {  // false if the clause drops out
-    lits.clear();
-    for (int j = 0; j < c.size(); j++) {
-      if (value(c[j]) == l_True) return false;
-      if (value(c[j]) == l_Undef) lits.push_back(c[j]);
-    }
-    std::sort(lits.begin(), lits.end());
-    lits.erase(std::unique(lits.begin(), lits.end()), lits.end());
-    for (size_t j = 1; j < lits.size(); j++)
-      if (lits[j] == ~lits[j - 1]) return false;  // sorted: x and -x are neighbors
-    return true;
-  };
-  for (int i = 0; i < clauses.size(); i++)
-    if (reduce(ca[clauses[i]]))
-      for (Lit l : lits) skip[var(l)] = 1;
-  for (int i = 0; i < softClauses.size(); i++) {
-    if (!reduce(ca[softClauses[i]])) continue;
-    if (lits.size() == 1)
-      d1[toInt(lits[0])]++;
-    else if (lits.size() == 2) {
-      d2[toInt(lits[0])]++;
-      d2[toInt(lits[1])]++;
-      nb[toInt(lits[0])].push_back(lits[1]);
-      nb[toInt(lits[1])].push_back(lits[0]);
-    } else
-      for (Lit l : lits)
-        if (!skip[var(l)]) skip[var(l)] = 3;
-  }
-  // A variable already assigned at level 0 is skipped too: MaxCDCL may have
-  // removed, as satisfied, a hard clause that blocks its flip. This runs in
-  // initialization(), before solve_() records its beginning, so these values
-  // stay for the whole run.
-  for (Var v = 0; v < n; v++)
-    if (!skip[v] && value(v) != l_Undef) skip[v] = 2;
-  // With -acdc-dump, every variable's constraint, or why it has none, is
-  // printed (C04, step 3: tools/analysis/c04_recompute.py recomputes them).
-  auto dimacs = [](Lit l) { return (var(l) + 1) * (sign(l) ? -1 : 1); };
-  if (pcDump) {
-    printf("c acdc-dump level0");
-    for (Var v = 0; v < n; v++)
-      if (value(v) != l_Undef) printf(" %d", value(v) == l_True ? v + 1 : -(v + 1));
-    printf(" 0\n");
-    // Variables MaxCDCL has already eliminated or substituted; their hard
-    // clauses are gone, replaced by resolvents.
-    printf("c acdc-dump gone");
-    for (Var v = 0; v < n; v++)
-      if (pcGone(v)) printf(" %d", v + 1);
-    printf(" 0\n");
-  }
-  std::vector<int> w(2 * n, 0);  // the weights of the terms of one constraint
-  std::vector<int> touched;
-  std::vector<std::pair<Lit, int>> terms;
-  std::vector<Lit> units;  // C16, step 6: the constraints with a negative bound
-  for (Var v = 0; v < n; v++) {
-    if (skip[v]) {
-      (skip[v] == 2 ? pcSkipFixed : pcSkipHard)++;
-      if (pcDump)
-        printf("c acdc-dump var %d %s\n", v + 1,
-               skip[v] == 1 ? "hard" : skip[v] == 3 ? "long" : "fixed");
-      continue;
-    }
-    Lit x = mkLit(v);
-    int g = d2[toInt(x)] - d2[toInt(~x)] + 2 * (d1[toInt(x)] - d1[toInt(~x)]);
-    Lit pref = g >= 0 ? x : ~x;
-    int bound = d1[toInt(~pref)] + d2[toInt(~pref)] - d1[toInt(pref)] - 1;
-    touched.clear();
-    for (Lit u : nb[toInt(pref)])
-      if (w[toInt(~u)]++ == 0) touched.push_back(toInt(~u));
-    for (Lit u : nb[toInt(~pref)])
-      if (w[toInt(u)]++ == 0) touched.push_back(toInt(u));
-    for (int t : touched) {
-      int m = std::min(w[t], w[t ^ 1]);
-      w[t] -= m;
-      w[t ^ 1] -= m;
-      bound -= m;
-    }
-    terms.clear();
-    int total = 0;
-    for (int t : touched) {
-      if (w[t] > 0) terms.push_back(std::make_pair(toLit(t), w[t]));
-      total += w[t];
-      w[t] = 0;
-    }
-    const char* status = bound < 0 ? "negative" : total <= bound ? "never" : "constraint";
-    if (pcDump) {
-      printf("c acdc-dump var %d %s pref %d bound %d terms", v + 1, status, dimacs(pref), bound);
-      for (size_t i = 0; i < terms.size(); i++)
-        printf(" %d:%d", dimacs(terms[i].first), terms[i].second);
-      printf(" 0\n");
-    }
-    if (bound < 0) {  // l_v = 0 is never allowed: the unit l_v, put at level 0 after the loop (C16, step 6)
-      pcSkipNeg++;
-      units.push_back(pref);
-      continue;
-    }
-    if (total <= bound) {  // it can never force a literal or be violated
-      pcSkipNever++;
-      continue;
-    }
-    pcConstraints++;
-    // C14, way (a): a small family is written as permanent clauses, and the
-    // check never sees this constraint (no entry in pcPref and pcOcc).
-    if (pcClausesMax > 0 && pcFamilyClauses < PC_FAMILY_CEILING &&
-        pcWriteFamily(pref, bound, terms,
-                      std::min<uint64_t>((uint64_t)pcClausesMax, PC_FAMILY_CEILING - pcFamilyClauses))) {
-      pcAsClauses++;
-      continue;
-    }
-    pcPref[v] = pref;
-    pcBound[v] = bound;
-    for (size_t i = 0; i < terms.size(); i++)
-      pcOcc[toInt(terms[i].first)].push_back(v);
-    pcTerms[v] = terms;
-  }
-  // C16, step 6: the units, at level 0, as MaxCDCL puts a learned unit. Their variables are in no hard
-  // clause and unassigned (pcSkipHard, pcSkipFixed), and addHardClausesForSoftClauses encodes the soft
-  // clauses after pcInit, on the formula that these literals reduce, as for MaxCDCL's own level-0
-  // literals. They lie below the point to which the reset after a failed bound try returns (beginning,
-  // in solve_), so they stay: they hold in every try (Lemma 3.1 of the design notes).
-  // A variable that MaxCDCL's preprocessing has eliminated by resolution gets no unit: the variables of
-  // soft clauses are frozen there (setFrozenVars), so it has no soft clause, which alone makes its bound
-  // -1, and its hard clauses are gone, so the flip argument does not hold for it (units_gone; the gate
-  // found it, 12 Nov). A variable replaced by an equivalent literal gives the unit of that literal.
-  for (size_t i = 0; i < units.size(); i++) {
-    Lit u = units[i];
-    if (isEliminated(var(u))) {
-      if (rpr[toInt(u)] == lit_Undef || isEliminated(var(getRpr(u)))) {
-        pcUnitsGone++;
-        continue;
-      }
-      u = getRpr(u);
-    }
-    if (value(u) == l_True) continue;
-    if (value(u) == l_False) {  // cannot happen: the optimal assignment of Lemma 3.1 satisfies the unit
-      pcUnitsConflict++;
-      assert(false && "C16 step 6: a unit of pcInit is false at level 0");
-      continue;
-    }
-    uncheckedEnqueue(u);
-    pcUnitsInit++;
-  }
-  // They are propagated at once, as simplifyOriginalClauses propagates the units it finds: the family
-  // clauses of -acdc-clauses are attached already, and the vivification that follows assumes that no
-  // watched literal is false at level 0 (the gate found it, 12 Nov). The optimal assignment of Lemma 3.1
-  // satisfies the units, the families and the hard clauses, so there is no conflict. The soft conflict
-  // that propagate() can report here is MaxCDCL's test of the bound, UB, which still holds the parser's
-  // total weight: it fires when there is no soft clause (UB = 0), means nothing before the soft literals
-  // exist, and is cleared (the gate found it, 12 Nov).
-  if (pcUnitsInit > 0) {
-    CRef confl = propagate();
-    assert(confl == CRef_Undef);
-    (void)confl;
-    softConflictFlag = false;
-  }
-  if (smpOn) smpInit();  // C15: the sample
-  if (pcRename) {  // C16: the masters; the arrays hold the working copy, which equals them at the start
-    pcPref0 = pcPref;
-    pcBound0 = pcBound;
-    pcTerms0 = pcTerms;
-    pcBuildAct();
-  }
-  if (pcLookahead) lkInit();  // C13, step 1
-  if (pcDump) fflush(stdout);
-}
-
-// C13, step 1 (11 Nov): the data of the lookahead's running counts, built from
-// the constraints that pcInit registered (a constraint written as clauses, or
-// one that never acts, has no entry in pcPref). lkBegin and lkPropagateLit read
-// it (Solver.h). The data is checked against the lists that the check uses.
-void Solver::lkInit() {
-  int n = (int)pcPref.size();
-  // C16: with -acdc-rename-map a term can be a literal of a variable beyond those of F (a soft literal).
-  const int nl = pcRename ? 2 * nVars() : 2 * n;
-  lkStart.assign(nl + 1, 0);
-  lkThr.assign(n, 0);
-  lkCnt.assign(n, 0);
-  lkBase.assign(n, 0);
-  lkConstraints = 0;
-  lkCons.clear();
-  lkActive = false;
-  for (int c = 0; c < n; c++) {
-    if (pcPref[c] == lit_Undef) continue;
-    lkConstraints++;
-    lkCons.push_back(c);
-    int maxw = 0;
-    for (size_t i = 0; i < pcTerms[c].size(); i++) {
-      lkStart[toInt(pcTerms[c][i].first) + 1]++;
-      if (pcTerms[c][i].second > maxw) maxw = pcTerms[c][i].second;
-    }
-    lkThr[c] = pcBound[c] - maxw;
-  }
-  for (int l = 0; l < nl; l++) lkStart[l + 1] += lkStart[l];
-  lkEntries.assign(lkStart[nl], LkEntry{0, 0});
-  std::vector<int> next(lkStart.begin(), lkStart.end() - 1);
-  for (int c = 0; c < n; c++) {
-    if (pcPref[c] == lit_Undef) continue;
-    for (size_t i = 0; i < pcTerms[c].size(); i++) {
-      int at = next[toInt(pcTerms[c][i].first)]++;
-      lkEntries[at].c = c;
-      lkEntries[at].w = pcTerms[c][i].second;
-    }
-  }
-  // The data must agree with pcOcc and pcTerms: the same constraints in the
-  // same order for each literal, the same weights, and the thresholds.
-  bool ok = (int)lkEntries.size() == lkStart[nl];
-  for (int l = 0; l < nl && ok; l++) {
-    ok = lkStart[l + 1] - lkStart[l] == (int)pcOcc[l].size();
-    for (int k = lkStart[l]; ok && k < lkStart[l + 1]; k++) {
-      int c = lkEntries[k].c, w = 0;
-      ok = c == (int)pcOcc[l][k - lkStart[l]];
-      for (size_t i = 0; ok && i < pcTerms[c].size(); i++)
-        if (toInt(pcTerms[c][i].first) == l) w = pcTerms[c][i].second;
-      ok = ok && w > 0 && w == lkEntries[k].w;
-    }
-  }
-  for (int c = 0; c < n && ok; c++) {
-    if (pcPref[c] == lit_Undef) continue;
-    int maxw = 0;
-    for (size_t i = 0; i < pcTerms[c].size(); i++) maxw = std::max(maxw, pcTerms[c][i].second);
-    ok = lkThr[c] == pcBound[c] - maxw;
-  }
-  if (!ok) {
-    fprintf(stderr, "c acdc-lookahead: the data does not agree with the constraints\n");
-    exit(1);
-  }
-  lkActive = true;
-}
-
-// C13, step 2 (11 Nov): the lookahead mode; see Solver.h, solver/PLAN.md (C13)
-// and Lemma L in notes/practical_design_notes.md. A count far below every
-// threshold marks a constraint that cannot act in a call.
-static const int LK_DEAD = -(1 << 28);
-
-void Solver::lkBegin() {
-  if (!lkActive) return;
-  lkInCall = true;
-  lkCalls++;
-  lkUsed = lkBinMine = lkCallUsed = false;
-  lkConsSum += lkCons.size();  // C16: the state of the constraints at the calls, by reason
-  for (size_t k = 0; k < lkCons.size(); k++) {
-    int c = lkCons[k];
-    const std::vector<std::pair<Lit, int>>& terms = pcTerms[c];
-    bool dead = false;
-    if (value(pcPref[c]) == l_True) {
-      dead = true;
-      lkSatSum++;
-    } else if (pcGone(var(pcPref[c]))) {
-      dead = true;
-      lkOwnGoneSum++;
-    }
-    int sum = 0;
-    for (size_t i = 0; i < terms.size() && !dead; i++) {
-      if (pcGone(var(terms[i].first))) {
-        dead = true;
-        lkTermGoneSum++;
-      } else if (value(terms[i].first) == l_True)
-        sum += terms[i].second;
-    }
-    if (!dead) lkLiveSum++;
-    lkBase[c] = dead ? LK_DEAD : sum;
-  }
-  lkCnt = lkBase;
-  if (pcTraceOn) traceCall();  // C13, step 7a
-}
-
-void Solver::lkEnd() {
-  if (!lkActive) return;
-  lkReset();
-  lkInCall = false;
-  // The counters of step 3 hold at every end of a call.
-  assert(lkExplained + lkBinary == lkForced + lkConflicts);
-  assert(lkContrasUsed <= lkContras && lkUbCutsUsed <= lkUbCuts && lkUbCuts <= lkCalls);
-  assert(lkUbCuts == nbLKsuccess);
-}
-
-void Solver::lkReset() {
-  // The trail has been cut back to trailRecord, so the counts are those of the
-  // start of the call; and the analysis that read the temporary clauses of the
-  // call is over, so they can go.
-  lkCnt = lkBase;
-  lkFlush();
-  for (size_t i = 0; i < lkReasons.size(); i++) {
-    Var v = lkReasons[i].first;
-    CRef cr = lkReasons[i].second;
-    // Not expected: the literal is still set, with this clause as its reason.
-    // The clause is left, so that none is freed that is still used. A variable
-    // that has been set again, by a unit that the lookahead learned, has
-    // another reason now, and the clause can go.
-    if (value(v) != l_Undef && vardata[v].reason == cr) {
-      lkLeaked++;
-      assert(false);
-      continue;
-    }
-    pcFreeClause(cr);
-    if (vardata[v].reason == cr) vardata[v].reason = CRef_Undef;
-  }
-  lkReasons.clear();
-}
-
-void Solver::lkFlush() {
-  // The conflict clauses of the call, which no variable refers to. Called by
-  // lkReset, and before every garbage collection.
-  for (int i = 0; i < lkConfl.size(); i++) pcFreeClause(lkConfl[i]);
-  lkConfl.clear();
-}
-
-void Solver::lkContradiction() {
-  // A contradiction of the first phase has been traced back: it used a
-  // constraint if the trace-back read an explanation of the mode (lkSee).
-  if (!lkActive) return;
-  lkContras++;
-  if (lkUsed) {
-    lkContrasUsed++;
-    lkCallUsed = true;
-    // Only an explanation of the call can have been read.
-    assert(lkReasons.size() > 0 || lkConfl.size() > 0 || lkBinMine);
-  }
-  lkUsed = lkBinMine = false;
-}
-
-void Solver::lkUbCut() {
-  // A call ended in a UB-cut: the upper bound at the node is not above the incumbent.
-  if (!lkActive) return;
-  lkUbCuts++;
-  if (lkCallUsed) lkUbCutsUsed++;
-}
-
-bool Solver::lkPremiseExists(Var c, Lit pref, bool prefSet) {
-  // C16: c is the number of the constraint, not the variable of its preferred literal, which with
-  // -acdc-rename-map can be a variable of another number (a soft literal, say).
-  const std::vector<std::pair<Lit, int>>& terms = pcTerms[c];
-  if (prefSet && level(var(pref)) > decisionLevel()) return true;
-  for (size_t k = 0; k < lkChosen.size(); k++)
-    if (level(var(terms[lkChosen[k]].first)) > decisionLevel()) return true;
-  return false;
-}
-
-bool Solver::lkInCallPremise(Var c, Lit pref, bool prefSet) {
-  // An inference of the lookahead needs a premise that belongs to the lookahead:
-  // a literal assigned after the node began. Without one, it is a consequence of
-  // the node alone, which the main search would have drawn, and the analysis of
-  // the lookahead, which traces every conflict back to the literals it assumed,
-  // does not expect it. Skipping it is sound.
-  if (lkPremiseExists(c, pref, prefSet)) return true;
-  lkSkipped++;
-  return false;
-}
-
-// C13, step 4 (11 Nov): the checks of Lemma L's conditions; see Solver.h.
-void Solver::lkRequire(bool ok, const char* what) {
-  if (ok) return;
-  printf("c LKCHECK FAILED: %s (call %llu, decision level %d)\n", what, (unsigned long long)lkCalls, decisionLevel());
-  fflush(stdout);
-  abort();
-}
-
-void Solver::lkCheckCounts(Lit p) {
-  // The running counts are those of the true terms that were facts of the node, and of the
-  // literals of the call taken off the trail so far, before p, which is being taken off now.
-  lkCheckedCounts++;
-  const int idx = trailIndex(var(p));
-  for (size_t k = 0; k < lkCons.size(); k++) {
-    int c = lkCons[k];
-    if (lkBase[c] == LK_DEAD) continue;
-    const std::vector<std::pair<Lit, int>>& terms = pcTerms[c];
-    int fresh = 0;
-    for (size_t i = 0; i < terms.size(); i++) {
-      if (value(terms[i].first) != l_True) continue;
-      Var tv = var(terms[i].first);
-      // A fact of the node is in the count from the start, a literal of the call once it has been taken off the
-      // trail. The trail index of a fact of the node is not always up to date, so the level decides for those.
-      if (level(tv) <= decisionLevel() || trailIndex(tv) < idx) fresh += terms[i].second;
-    }
-    lkRequire(lkCnt[c] == fresh, "a running count differs from a count made again");
-  }
-}
-
-void Solver::lkCheckExplanation(Var c, int kind, Lit implied, int need) {
-  // The conditions of Lemma L for the explanation in lkChosen. kind 1: K1, a term
-  // is forced false (implied is its negation); 2: K2, a conflict; 3: K3, the
-  // preferred literal is forced.
-  lkCheckedExpl++;
-  const std::vector<std::pair<Lit, int>>& terms = pcTerms[c];
-  Lit pref = pcPref[c];
-  lkRequire(!pcGone(var(pref)), "the constraint of a variable that is gone is used");
-  // An original variable can be a soft literal itself (a unit soft clause), so auxiVar() does not tell a dummy
-  // variable p_c from one of F; the dummy variables are those made after the original ones.
-  // C16, Lemma L': with -acdc-rename-map the literals of a working constraint are literals of live, static
-  // variables, which can be soft literals or p_c, and the working copy is a fresh translation of its master.
-  if (pcRename)
-    lkRequire(!dynVar(var(pref)), "the preferred literal is a dynamic variable");
-  else
-    lkRequire(var(pref) < nbOrignalVars, "the preferred literal is not a literal of F");
-  for (size_t i = 0; i < terms.size(); i++) {
-    Var tv = var(terms[i].first);
-    lkRequire(!pcGone(tv), "a term is a variable that is gone");
-    if (pcRename)
-      lkRequire(!dynVar(tv), "a term is a dynamic variable");
-    else
-      lkRequire(tv < nbOrignalVars, "a term is not a literal of F");
-  }
-  if (pcRename) {
-    Lit fp = lit_Undef;
-    int fb = 0, fl = 0;
-    std::vector<std::pair<Lit, int>> ft;
-    int why = pcBuildOne(c, fp, fb, ft, fl);
-    lkRequire(why == 0 && fp == pref && fb == pcBound[c] && ft == terms,
-              "the working copy differs from a fresh translation of its master");
-  }
-  int sum = 0;
-  for (size_t k = 0; k < lkChosen.size(); k++) {
-    for (size_t j = 0; j < k; j++) lkRequire(lkChosen[j] != lkChosen[k], "a term is chosen twice");
-    lkRequire(value(terms[lkChosen[k]].first) == l_True, "a term of the explanation is not true");
-    sum += terms[lkChosen[k]].second;
-  }
-  lkRequire(sum > need, "the explanation does not exceed the bound");
-  for (size_t k = 0; k < lkChosen.size(); k++)
-    lkRequire(sum - terms[lkChosen[k]].second <= need, "the explanation is not minimal");
-  if (kind == 3) {
-    lkRequire(value(pref) == l_Undef, "K3 on a preferred literal that is set");
-  } else {
-    lkRequire(value(pref) == l_False, "K1 or K2 on a preferred literal that is not false");
-    if (kind == 1) lkRequire(value(implied) == l_Undef, "K1 forces a literal that is set");
-  }
-  if (kind == 2 && lkChosen.size() == 1)
-    lkRequire(level(var(pref)) > decisionLevel() && level(var(terms[lkChosen[0]].first)) > decisionLevel(),
-              "a conflict of two literals that has a fact of the node");
-  else
-    lkRequire(lkPremiseExists(c, pref, kind != 3), "an inference without a premise from the call");
-}
-
-void Solver::lkCheckFixpoint() {
-  // At the end of a propagation with no conflict, no rule applies, except those
-  // that the premise rule leaves out (and a conflict of two literals with a fact
-  // of the node). This also checks the thresholds that decide when a rule is tried.
-  lkCheckedFix++;
-  for (size_t k = 0; k < lkCons.size(); k++) {
-    int c = lkCons[k];
-    if (lkBase[c] == LK_DEAD) continue;
-    Lit pref = pcPref[c];
-    lbool pv = value(pref);
-    if (pv == l_True) continue;
-    const std::vector<std::pair<Lit, int>>& terms = pcTerms[c];
-    int bound = pcBound[c], W = 0;
-    for (size_t i = 0; i < terms.size(); i++)
-      if (value(terms[i].first) == l_True) W += terms[i].second;
-    if (W > bound) {  // K3 (the preferred literal is open) or K2 (it is false)
-      lkCollect(c);
-      lkChoose(c, bound);
-      if (pv == l_False && lkChosen.size() == 1) {
-        Lit a = pref, b = ~terms[lkChosen[0]].first;
-        lkRequire(level(var(a)) <= decisionLevel() || level(var(b)) <= decisionLevel(), "K2 applies at the fixpoint");
-      } else {
-        lkRequire(!lkPremiseExists(c, pref, pv == l_False), pv == l_False ? "K2 applies at the fixpoint" : "K3 applies at the fixpoint");
-      }
-    } else if (pv == l_False) {  // K1
-      int slack = bound - W;
-      bool collected = false;
-      for (size_t i = 0; i < terms.size(); i++) {
-        if (terms[i].second <= slack || value(terms[i].first) != l_Undef) continue;
-        if (!collected) lkCollect(c);
-        collected = true;
-        lkChoose(c, bound - terms[i].second);
-        lkRequire(!lkPremiseExists(c, pref, true), "K1 applies at the fixpoint");
-      }
-    }
-  }
-}
-
-CRef Solver::lkAlloc() {
-  lkExplained++;
-  CRef cr = ca.alloc(lkLits, false);
-  ca[cr].setLastPoint(0);  // tagged as a temporary clause of the fork (pcTemp)
-  return cr;
-}
-
-void Solver::lkEnqueue(Lit lit, CRef cr, bool further) {
-  // As propagateForLK does for a literal that a clause forces.
-  if (!uncheckedEnqueueForLK(lit, cr)) {  // a soft clause is falsified
-    if (decisionLevel() > 0 || further) qhead = trail.size();
-    if (falseVar == var_Undef) falseVar = var(lit);
-  }
-}
-
-void Solver::lkCollect(Var c) {
-  // The true terms of c, the earliest on the trail first.
-  const std::vector<std::pair<Lit, int>>& terms = pcTerms[c];
-  lkSel.clear();
-  for (size_t i = 0; i < terms.size(); i++)
-    if (value(terms[i].first) == l_True)
-      lkSel.push_back(std::make_pair(trailIndex(var(terms[i].first)), (int)i));
-  std::sort(lkSel.begin(), lkSel.end());
-}
-
-void Solver::lkChoose(Var c, int need) {
-  // lkChosen: a minimal set of the true terms of c whose weight exceeds need.
-  // Terms are taken earliest first until the weight exceeds need, and then the
-  // latest ones that are not needed are dropped, so that no term is left that
-  // could go.
-  const std::vector<std::pair<Lit, int>>& terms = pcTerms[c];
-  lkChosen.clear();
-  int sum = 0;
-  for (size_t k = 0; k < lkSel.size() && sum <= need; k++) {
-    lkChosen.push_back(lkSel[k].second);
-    sum += terms[lkSel[k].second].second;
-  }
-  for (int k = (int)lkChosen.size() - 1; k >= 0; k--) {
-    int w = terms[lkChosen[k]].second;
-    if (sum - w > need) {
-      sum -= w;
-      lkChosen.erase(lkChosen.begin() + k);
-    }
-  }
-  assert(sum > need);
-}
-
-CRef Solver::lkAct(Var c, bool further) {
-  // The rules of Lemma L on the constraint of c, under the lookahead's
-  // assignment: K1, a term that no longer fits is forced false; K2, a conflict;
-  // K3, the preferred literal is forced. The weights are counted again from the
-  // assignment, so a wrong count can only miss or repeat a try.
-  lkChecks++;
-  Lit pref = pcPref[c];
-  lbool pv = value(pref);
-  if (pv == l_True) return CRef_Undef;
-  const std::vector<std::pair<Lit, int>>& terms = pcTerms[c];
-  int bound = pcBound[c], W = 0, maxOpen = 0;
-  for (size_t i = 0; i < terms.size(); i++) {
-    lbool val = value(terms[i].first);
-    if (val == l_True)
-      W += terms[i].second;
-    else if (val == l_Undef && terms[i].second > maxOpen)
-      maxOpen = terms[i].second;
-  }
-  if (W <= bound && (pv == l_Undef || bound - W >= maxOpen)) return CRef_Undef;
-  lkActs++;
-  lkCollect(c);
-  if (pv == l_Undef) {  // K3
-    lkChoose(c, bound);
-    if (!lkInCallPremise(c, pref, false)) return CRef_Undef;
-    if (lkCheck) lkCheckExplanation(c, 3, pref, bound);
-    lkLits.clear();
-    lkLits.push(pref);
-    for (size_t k = 0; k < lkChosen.size(); k++) lkLits.push(~terms[lkChosen[k]].first);
-    CRef cr = lkAlloc();
-    lkReasons.push_back(std::make_pair(var(pref), cr));
-    lkForced++;
-    lkEnqueue(pref, cr, further);
-    return CRef_Undef;
-  }
-  if (W > bound) {  // K2
-    lkChoose(c, bound);
-    if (lkChosen.size() == 1) {
-      // A conflict of two literals is a binary conflict for the analysis, which
-      // wants both literals to belong to the lookahead and reads no clause. If
-      // one is a fact of the node, the conflict is skipped: that is sound, and
-      // it cannot happen where the main check works in both directions.
-      Lit a = pref, b = ~terms[lkChosen[0]].first;
-      if (level(var(a)) <= decisionLevel() || level(var(b)) <= decisionLevel()) return CRef_Undef;
-      if (lkCheck) lkCheckExplanation(c, 2, pref, bound);
-      binConfl[0] = a;
-      binConfl[1] = b;
-      binConflCRef = CRef_Undef;
-      lkConflicts++;
-      lkBinary++;
-      lkBinMine = true;  // the trace-back reads no clause for it
-      return CRef_Bin;
-    }
-    if (!lkInCallPremise(c, pref, true)) return CRef_Undef;
-    if (lkCheck) lkCheckExplanation(c, 2, pref, bound);
-    lkLits.clear();
-    lkLits.push(pref);
-    for (size_t k = 0; k < lkChosen.size(); k++) lkLits.push(~terms[lkChosen[k]].first);
-    CRef cr = lkAlloc();
-    lkConfl.push(cr);
-    lkConflicts++;
-    return cr;
-  }
-  int slack = bound - W;  // K1
-  for (size_t i = 0; i < terms.size(); i++) {
-    Lit t = terms[i].first;
-    int w = terms[i].second;
-    if (w <= slack || value(t) != l_Undef) continue;
-    lkChoose(c, bound - w);
-    if (!lkInCallPremise(c, pref, true)) continue;
-    if (lkCheck) lkCheckExplanation(c, 1, ~t, bound - w);
-    lkLits.clear();
-    lkLits.push(~t);
-    lkLits.push(pref);
-    for (size_t k = 0; k < lkChosen.size(); k++) lkLits.push(~terms[lkChosen[k]].first);
-    CRef cr = lkAlloc();
-    lkReasons.push_back(std::make_pair(var(t), cr));
-    lkForced++;
-    lkEnqueue(~t, cr, further);
-    if (falseVar != var_Undef && (decisionLevel() > 0 || further)) break;
-  }
-  return CRef_Undef;
-}
-
-CRef Solver::lkPropagateLit(Lit p, bool further) {
-  // p has just been taken off the trail by propagateForLK. Add its weight to
-  // the counts of the constraints it is a term of, and try those whose count
-  // has passed its threshold; and try the constraint whose preferred literal
-  // p has just made false.
-  if (lkCheck && ++lkCheckTick % lkCheck == 0) lkCheckCounts(p);  // C13, step 4
-  int l = toInt(p);
-  if (l + 1 < (int)lkStart.size()) {
-    const int k0 = lkStart[l], k1 = lkStart[l + 1];
-    int k = k0;
-    for (; k < k1; k++) {
-      int c = lkEntries[k].c;
-      int cnt = (lkCnt[c] += lkEntries[k].w);
-      if (cnt <= lkThr[c]) continue;
-      lbool pv = value(pcPref[c]);
-      if (pv == l_True || (pv == l_Undef && cnt <= pcBound[c])) continue;
-      CRef cr = lkAct(c, further);
-      if (cr != CRef_Undef) {
-        lkUpdates += k - k0 + 1;
-        return cr;
-      }
-      if (falseVar != var_Undef && (decisionLevel() > 0 || further)) {
-        lkUpdates += k - k0 + 1;
-        return CRef_Undef;
-      }
-    }
-    lkUpdates += k1 - k0;
-  }
-  if (pcRename) {  // C16: the constraints that p activates, found by the literal
-    if (toInt(p) < (int)pcAct.size()) {
-      const std::vector<Var>& act = pcAct[toInt(p)];
-      for (size_t i = 0; i < act.size(); i++) {
-        Var c = act[i];
-        if (lkCnt[c] <= lkThr[c]) continue;
-        CRef cr = lkAct(c, further);
-        if (cr != CRef_Undef) return cr;
-        if (falseVar != var_Undef && (decisionLevel() > 0 || further)) return CRef_Undef;
-      }
-    }
-    return CRef_Undef;
-  }
-  Var v = var(p);
-  if (v < (Var)pcPref.size() && pcPref[v] == ~p && lkCnt[v] > lkThr[v]) return lkAct(v, further);
-  return CRef_Undef;
-}
-
-bool Solver::pcGone(Var v) {
-  // Eliminated or substituted by MaxCDCL's simplification: the search does not
-  // assign such a variable, so a constraint that mentions it is skipped.
-  // C16: with -acdc-rename-map no constraint of the working copy mentions such a
-  // variable, so this is a guard (pcGoneOwn and pcGoneTerm count its hits), and
-  // an equivalence that is recorded but not yet used to replace the variable is
-  // no loss: the search never reads the table (Lemma L').
-  if (pcRename) return isEliminated(v);
-  return isEliminated(v) || rpr[toInt(mkLit(v))] != lit_Undef;
-}
-
-// C16 (12 Nov), -acdc-rename-map; see Solver.h and Lemma L' in
-// notes/practical_design_notes.md. The literal that stands for t now: t itself
-// while its variable is live (an equivalence that is recorded but not yet used to
-// replace the variable changes nothing: the search never reads rpr), else its
-// representative. False if there is none: the variable was eliminated by
-// resolution, or the representative is gone or a dynamic variable.
-bool Solver::pcTranslate(Lit t, Lit& r) {
-  if (!isEliminated(var(t))) {
-    r = t;
-    return true;
-  }
-  if (rpr[toInt(t)] == lit_Undef) return false;
-  Lit s = getRpr(t);
-  if (isEliminated(var(s)) || dynVar(var(s))) return false;
-  r = s;
-  return true;
-}
-
-// The working constraint of the master c: 0 if there is one (pref, bound and terms
-// are set), else 1 (the variable of l_v is gone), 2 (the bound is negative: the
-// constraint says that l_v is true) or 3 (it can never act). leftOut counts the
-// terms left out because their variable is gone. The steps are those of Lemma L':
-// terms that become one literal merge, complementary terms cancel and lower the
-// bound (as in pcInit), a term equal to l_v is dropped, a term equal to its
-// negation is dropped and lowers the bound. The terms keep the order of the
-// master (the first appearance of each literal), so that a constraint without
-// any change is its master.
-int Solver::pcBuildOne(Var c, Lit& pref, int& bound, std::vector<std::pair<Lit, int>>& terms, int& leftOut) {
-  leftOut = 0;
-  if (!pcTranslate(pcPref0[c], pref)) return 1;
-  bound = pcBound0[c];
-  if ((int)pcW.size() < 2 * nVars()) pcW.resize(2 * nVars(), 0);
-  pcTouched.clear();
-  const std::vector<std::pair<Lit, int>>& master = pcTerms0[c];
-  for (size_t i = 0; i < master.size(); i++) {
-    Lit r;
-    if (!pcTranslate(master[i].first, r)) {
-      leftOut++;
-      continue;
-    }
-    int l = toInt(r);
-    if (pcW[l] == 0) pcTouched.push_back(l);
-    pcW[l] += master[i].second;
-  }
-  for (size_t i = 0; i < pcTouched.size(); i++) {
-    int l = pcTouched[i];
-    int m = std::min(pcW[l], pcW[l ^ 1]);
-    pcW[l] -= m;
-    pcW[l ^ 1] -= m;
-    bound -= m;
-  }
-  const int lp = toInt(pref);
-  pcW[lp] = 0;
-  bound -= pcW[lp ^ 1];
-  pcW[lp ^ 1] = 0;
-  terms.clear();
-  int total = 0;
-  for (size_t i = 0; i < pcTouched.size(); i++) {
-    int l = pcTouched[i];
-    if (pcW[l] > 0) {
-      terms.push_back(std::make_pair(toLit(l), pcW[l]));
-      total += pcW[l];
-    }
-    pcW[l] = 0;
-  }
-  if (bound < 0) return 2;
-  if (total <= bound) return 3;
-  return 0;
-}
-
-// pcAct[p]: the constraints whose preferred literal is ~p, which p makes false.
-void Solver::pcBuildAct() {
-  int nl = 2 * nVars();
-  if ((int)pcAct.size() < nl) pcAct.resize(nl);
-  for (size_t l = 0; l < pcAct.size(); l++) pcAct[l].clear();
-  for (Var c = 0; c < (Var)pcPref.size(); c++)
-    if (pcPref[c] != lit_Undef) pcAct[toInt(~pcPref[c])].push_back(c);
-}
-
-// The working copy of the constraints, from the masters, through the table; and
-// the lists and the data of the lookahead that are built from it. Level 0, and
-// not inside a call of the lookahead.
-void Solver::pcRebuild(PcEvent& e) {
-  double t0 = cpuTime();
-  pcNewUnits.clear();
-  int nC = (int)pcPref0.size();
-  Lit pref = lit_Undef;
-  int bound = 0, leftOut = 0;
-  std::vector<std::pair<Lit, int>> terms;
-  for (Var c = 0; c < nC; c++) {
-    if (pcPref0[c] == lit_Undef) continue;
-    int why = pcBuildOne(c, pref, bound, terms, leftOut);
-    pcRebuildTerms += pcTerms0[c].size();
-    e.termsOut += leftOut;
-    if (why == 0) {
-      if (pref != pcPref0[c] || bound != pcBound0[c] || terms != pcTerms0[c]) e.renamed++;
-      pcPref[c] = pref;
-      pcBound[c] = bound;
-      pcTerms[c] = terms;
-      e.liveNew++;
-    } else {
-      pcPref[c] = lit_Undef;
-      pcBound[c] = 0;
-      pcTerms[c].clear();
-      (why == 1 ? e.dropOwn : why == 2 ? e.dropNeg : e.dropNever)++;
-      if (why == 2) pcNewUnits.push_back(pref);  // C16, step 6: the unit l', put at level 0 by pcEvent
-    }
-  }
-  int nl = 2 * nVars();
-  if ((int)pcOcc.size() < nl) pcOcc.resize(nl);
-  for (size_t l = 0; l < pcOcc.size(); l++) pcOcc[l].clear();
-  for (Var c = 0; c < nC; c++)
-    if (pcPref[c] != lit_Undef)
-      for (size_t i = 0; i < pcTerms[c].size(); i++) pcOcc[toInt(pcTerms[c][i].first)].push_back(c);
-  pcBuildAct();
-  if (pcLookahead) lkInit();
-  if (smpOn) smpRefreshMaster();  // C15: the sample
-  pcRebuilds++;
-  pcRebuildSeconds += cpuTime() - t0;
-}
-
-// Called where the set of live variables can have changed. It records the event,
-// in both modes, and with -acdc-rename-map it rebuilds the working copy.
-bool Solver::pcEvent(int kind) {
-  if (!pcOn) return true;
-  const std::vector<Lit>& mp = pcRename ? pcPref0 : pcPref;
-  const std::vector<std::vector<std::pair<Lit, int>>>& mt = pcRename ? pcTerms0 : pcTerms;
-  if (mp.empty()) return true;  // pcInit has not run yet
-  if (pcRename) assert(decisionLevel() == 0 && !lkInCall);
-  PcEvent e{};
-  e.conflicts = conflicts;
-  e.kind = kind;
-  for (Var c = 0; c < (Var)mp.size(); c++) {
-    if (mp[c] == lit_Undef) continue;
-    e.masters++;
-    // the old code's view: replaced or eliminated, a recorded equivalence included
-    if (isEliminated(var(mp[c])) || rpr[toInt(mp[c])] != lit_Undef) {
-      e.goneOwn++;
-      continue;
-    }
-    bool gone = false;
-    for (size_t i = 0; i < mt[c].size() && !gone; i++)
-      gone = isEliminated(var(mt[c][i].first)) || rpr[toInt(mt[c][i].first)] != lit_Undef;
-    if (gone)
-      e.goneTerm++;
-    else
-      e.live++;
-  }
-  if (pcRename)
-    pcRebuild(e);
-  else
-    e.liveNew = e.live;
-  pcEvents.push_back(e);
-  // C16, step 6: the units of the working constraints whose bound is negative. They hold while the
-  // replacements they come from hold. A rebuild during a try puts them above the point to which the
-  // reset after a failed try returns, so the reset undoes them with those replacements; they are
-  // propagated as eliminateEqLits_ propagates its own changes. A unit that is false is a conflict at
-  // level 0, which ends the try. After the restore (kind 3) the units of the restored state are on
-  // the trail already, and nothing is added inside the reset.
-  if (!pcRename || pcNewUnits.empty()) return true;
-  bool added = false;
-  for (size_t i = 0; i < pcNewUnits.size(); i++) {
-    Lit u = pcNewUnits[i];
-    if (value(u) == l_True) {
-      pcUnitsTrue++;
-    } else if (kind == 3) {
-      pcUnitsMissed++;
-      assert(false && "C16 step 6: a unit of the restored state is not on the trail");
-    } else if (value(u) == l_False) {
-      pcUnitsConflict++;
-      return false;
-    } else {
-      uncheckedEnqueue(u);
-      pcUnitsRebuild++;
-      added = true;
-    }
-  }
-  return !added || propagate() == CRef_Undef;
-}
-
-// C14, way (a): the minimal sets of terms whose weight exceeds the bound. The
-// terms are sorted by weight, descending, and a set is built term by term in
-// that order and recorded as soon as its weight exceeds the bound. So the term
-// that completes a set is its lightest, and every proper subset weighs at most
-// the bound; and every minimal set is found, since all its prefixes weigh at
-// most the bound. suffix[j] is the weight of the terms j, j + 1, ... Each set
-// is recorded as its size and its indices. The search stops once it has seen
-// more than cap sets.
-static void pcCovers(const std::vector<int>& w, const std::vector<int>& suffix, int bound, int from,
-                     int sum, std::vector<int>& chosen, std::vector<int>& out, uint64_t& count,
-                     uint64_t cap) {
-  for (int j = from; j < (int)w.size() && count <= cap; j++) {
-    if (sum + suffix[j] <= bound) return;  // the terms left cannot exceed the bound
-    chosen.push_back(j);
-    if (sum + w[j] > bound) {
-      count++;
-      if (count <= cap) {
-        out.push_back((int)chosen.size());
-        out.insert(out.end(), chosen.begin(), chosen.end());
-      }
-    } else
-      pcCovers(w, suffix, bound, j + 1, sum + w[j], chosen, out, count, cap);
-    chosen.pop_back();
-  }
-}
-
-bool Solver::pcWriteFamily(Lit pref, int bound, std::vector<std::pair<Lit, int>> terms,
-                           uint64_t cap) {
-  // C(l_v): if l_v is false, the true terms weigh at most the bound. Its
-  // clauses: l_v and the negations of a minimal set of terms that weighs more
-  // than the bound, as the check's own reason clauses are. They are ordinary
-  // hard clauses, written as MaxCDCL writes its soft-literal clauses.
-  if (pcGone(var(pref))) return false;
-  for (size_t i = 0; i < terms.size(); i++)
-    if (pcGone(var(terms[i].first))) return false;
-  std::stable_sort(terms.begin(), terms.end(),
-                   [](const std::pair<Lit, int>& a, const std::pair<Lit, int>& b) {
-                     return a.second > b.second;
-                   });
-  std::vector<int> w(terms.size()), suffix(terms.size() + 1, 0);
-  for (size_t i = 0; i < terms.size(); i++) w[i] = terms[i].second;
-  for (int i = (int)terms.size() - 1; i >= 0; i--) suffix[i] = suffix[i + 1] + w[i];
-  std::vector<int> chosen, out;
-  uint64_t count = 0;
-  pcCovers(w, suffix, bound, 0, 0, chosen, out, count, cap);
-  if (count > cap) return false;
-  vec<Lit> ps;
-  for (size_t at = 0; at < out.size();) {
-    int k = out[at++];
-    ps.clear();
-    ps.push(pref);
-    for (int i = 0; i < k; i++) ps.push(~terms[out[at++]].first);
-    CRef cr = ca.alloc(ps, false);
-    clauses.push(cr);
-    attachClause(cr);
-    if (useOn) useAdd(cr, pref, bound, (int)terms.size(), ps);  // C15, step 1
-  }
-  pcFamilyClauses += count;
-  return true;
-}
-
-//=================================================================================================
 // MaxACDC, C17/C18 (14 Nov): every variable's constraint as clauses, with -acdc-encode (working
 // name). solver/PLAN.md, C18, step 3; the forms and their sizes in notes/c18_encodings.md, and
 // tools/analysis/c18_sizes.py counts the same forms.
+
+bool Solver::encGone(Var v) {
+  // Eliminated or substituted by MaxCDCL's simplification: the search does not
+  // assign such a variable, so encInit gives it no constraint.
+  return isEliminated(v) || rpr[toInt(mkLit(v))] != lit_Undef;
+}
 
 Lit Solver::encNewAux(bool roleTrue, char kind) {
   // C18, step 6 (15 Nov): not a decision variable, so the search never branches on it. Our
@@ -10774,8 +9653,10 @@ void Solver::encAddClause(vec<Lit>& ps) {
 }
 
 // The minimal sets of terms whose weight exceeds the bound, the weights sorted in decreasing order:
-// a depth-first search that adds terms in that order and stops a set as soon as it exceeds the bound
-// (as pcCovers). At most cap sets are kept; count goes up to cap + 1.
+// a depth-first search that adds terms in that order and stops a set as soon as it exceeds the bound.
+// So the term that completes a set is its lightest, and every proper subset weighs at most the bound;
+// and every minimal set is found, since all its prefixes weigh at most the bound. suffix[j] is the
+// weight of the terms j, j + 1, ... At most cap sets are kept; count goes up to cap + 1.
 static void encCovers(const std::vector<int>& w, const std::vector<long>& suffix, long bound, int from,
                       long sum, std::vector<int>& chosen, std::vector<std::vector<int>>& out,
                       uint64_t& count, uint64_t cap) {
@@ -10946,7 +9827,7 @@ void Solver::encInit() {
         encSkipFixed++;
         continue;
       }
-      if (pcGone(v)) {
+      if (encGone(v)) {
         encSkipGone++;
         if (encDump) {
           snprintf(line, sizeof line, "c acdc-enc var %d gone\n", v + 1);
@@ -11557,10 +10438,12 @@ void Solver::encInit() {
   }
   encFlush();
 
-  // The units at level 0, propagated at once (as pcInit's units, C16 step 6): the fixed preferred
-  // literals and the unit clauses of the encodings. The optimal assignment of Lemma 3.1 satisfies
-  // them, the encodings and the hard clauses, so there is no conflict; the soft conflict that
-  // propagate() may report here is MaxCDCL's bound test before the soft literals exist (see pcInit).
+  // The units at level 0, propagated at once, as simplifyOriginalClauses propagates the units it
+  // finds: the fixed preferred literals and the unit clauses of the encodings. The optimal assignment
+  // of Lemma 3.1 satisfies them, the encodings and the hard clauses, so there is no conflict. The soft
+  // conflict that propagate() may report here is MaxCDCL's test of the bound, UB, which still holds the
+  // parser's total weight: it fires when there is no soft clause (UB = 0), means nothing before the
+  // soft literals exist, and is cleared.
   units.insert(units.end(), encPendingUnits.begin(), encPendingUnits.end());
   bool enq = false;
   for (Lit u : units) {
@@ -11603,288 +10486,5 @@ void Solver::encPrint() {
          encEscUnits, encBudget, encBudgetKept, encBudgetDropped, encBudgetUsed, encMaxDelay, (int)encOrderDelay, encGateDropped,
          encOrderDegree, encDelayBound, encDummies, encTime);
   fflush(stdout);
-  if (useOn && !pcOn) useWrite();  // C20: the uses of our clauses
-}
-
-CRef Solver::pcNewClause(vec<Lit>& ps) {
-  // C12: a reason or conflict clause of a constraint, only for the conflict
-  // analysis. Non-learned, so MaxCDCL never moves it into a clause list or
-  // bumps it; never attached, so it never propagates; in no clause list.
-  // pcFreeReasons, pcFlushConflicts and pcDropAll free it. Tagged (pcTemp) so
-  // that the conflict analysis does not strengthen it in place (reduceClause).
-  if (pcKeep) {
-    // -acdc-keep-reasons: as before C12, a learned clause of the local tier.
-    CRef cr = ca.alloc(ps, true);
-    ca[cr].set_lbd(computeLBD(ps));
-    learnts_local.push(cr);
-    claBumpActivity(ca[cr]);
-    attachClause(cr);
-    return cr;
-  }
-  CRef cr = ca.alloc(ps, false);
-  ca[cr].setLastPoint(0);
-  return cr;
-}
-
-void Solver::pcFileReason(Var v) {
-  // v is set, with a reason clause of the fork: file it under v's level.
-  int lev = level(v);
-  if ((int)pcReasonVars.size() <= lev) pcReasonVars.resize(lev + 1);
-  pcReasonVars[lev].push_back(v);
-}
-
-void Solver::pcFreeClause(CRef cr) {
-  assert(!ca[cr].learnt());
-  ca[cr].mark(1);
-  ca.free(cr);
-  pcFreed++;
-}
-
-void Solver::pcFreeReasons(int blevel) {
-  // C12, after cancelUntil(blevel): the variables filed above blevel are no
-  // longer set (cancelUntil puts back only literals of level at most blevel),
-  // so their reasons go. The reason is read from MaxCDCL's record next to the
-  // variable, which a garbage collection keeps up to date, and empties at
-  // level 0.
-  for (int L = (int)pcReasonVars.size() - 1; L > blevel; L--) {
-    std::vector<Var>& vs = pcReasonVars[L];
-    for (size_t i = 0; i < vs.size(); i++) {
-      Var v = vs[i];
-      if (value(v) != l_Undef) {  // not expected: keep it under its level
-        assert(false);
-        if (level(v) <= blevel) pcReasonVars[level(v)].push_back(v);
-        continue;
-      }
-      CRef cr = vardata[v].reason;
-      if (cr != CRef_Undef) {
-        pcFreeClause(cr);
-        vardata[v].reason = CRef_Undef;
-      }
-    }
-    vs.clear();
-  }
-}
-
-void Solver::pcFlushConflicts() {
-  // C12: the conflict clauses of the constraints whose conflict has been
-  // handled. MaxCDCL may have turned one into a reason (FindConflictLevel: a
-  // single literal at the highest level is forced at a lower level with the
-  // clause as its reason); that one is filed like a reason, the others are
-  // freed. Called by search() after each handled conflict and before every
-  // garbage collection (relocAll), so no conflict clause of the fork is ever
-  // moved while it is only referenced here.
-  for (int i = 0; i < pcPendingConfl.size(); i++) {
-    CRef cr = pcPendingConfl[i];
-    Clause& c = ca[cr];
-    if (locked(c)) {
-      int k = c.size() != 2 ? 0 : (value(c[0]) == l_True ? 0 : 1);
-      pcFileReason(var(c[k]));
-    } else
-      pcFreeClause(cr);
-  }
-  pcPendingConfl.clear();
-}
-
-void Solver::pcDropAll() {
-  // C12, at the start of cancelUntilBeginning, which then clears every reason
-  // and rebuilds the clause memory: free every clause of the fork.
-  for (size_t L = 0; L < pcReasonVars.size(); L++) {
-    for (size_t i = 0; i < pcReasonVars[L].size(); i++) {
-      Var v = pcReasonVars[L][i];
-      CRef cr = vardata[v].reason;
-      if (cr != CRef_Undef) {
-        pcFreeClause(cr);
-        vardata[v].reason = CRef_Undef;
-      }
-    }
-    pcReasonVars[L].clear();
-  }
-  for (int i = 0; i < pcPendingConfl.size(); i++) pcFreeClause(pcPendingConfl[i]);
-  pcPendingConfl.clear();
-}
-
-CRef Solver::pcCheck(Var c) {
-  // C(l_c) is active: l_c is false. Recount its true terms. If they exceed
-  // the bound, return a conflict clause; otherwise force to false every open
-  // term whose weight exceeds the slack. The clause consists of l_c and the
-  // negations of all true terms, plus the forced literal.
-  Lit pref = pcPref[c];
-  if (pcGone(var(pref))) {
-    pcGoneOwn++;
-    return CRef_Undef;
-  }
-  pcChecks++;
-  const std::vector<std::pair<Lit, int>>& terms = pcTerms[c];
-  int count = 0, maxOpen = 0;
-  for (size_t i = 0; i < terms.size(); i++) {
-    if (pcGone(var(terms[i].first))) {
-      pcGoneTerm++;
-      return CRef_Undef;
-    }
-    lbool val = value(terms[i].first);
-    if (val == l_True)
-      count += terms[i].second;
-    else if (val == l_Undef && terms[i].second > maxOpen)
-      maxOpen = terms[i].second;
-  }
-  int slack = pcBound[c] - count;
-  if (slack >= maxOpen) return CRef_Undef;
-  pcLits.clear();
-  pcLits.push(pref);
-  for (size_t i = 0; i < terms.size(); i++)
-    if (value(terms[i].first) == l_True) pcLits.push(~terms[i].first);
-  if (slack < 0) {
-    // The two literals of the highest levels first, for the watches and for
-    // FindConflictLevel.
-    for (int k = 0; k < 2; k++) {
-      int best = k;
-      for (int i = k + 1; i < pcLits.size(); i++)
-        if (level(var(pcLits[i])) > level(var(pcLits[best]))) best = i;
-      std::swap(pcLits[k], pcLits[best]);
-    }
-    pcConflicts++;
-    CRef cr = pcNewClause(pcLits);
-    if (smpOn && smpMaster[c]) smpEvent(pcLits);  // C15: the sample
-    if (!pcKeep) pcPendingConfl.push(cr);
-    return cr;
-  }
-  // The literal of the highest level first: it becomes the reason's second
-  // watch, and the forced literal gets its level.
-  int best = 0;
-  for (int i = 1; i < pcLits.size(); i++)
-    if (level(var(pcLits[i])) > level(var(pcLits[best]))) best = i;
-  std::swap(pcLits[0], pcLits[best]);
-  int lev = level(var(pcLits[0]));
-  for (size_t i = 0; i < terms.size(); i++) {
-    Lit t = terms[i].first;
-    if (terms[i].second <= slack || value(t) != l_Undef) continue;
-    pcClause.clear();
-    pcClause.push(~t);
-    for (int j = 0; j < pcLits.size(); j++) pcClause.push(pcLits[j]);
-    CRef cr = pcNewClause(pcClause);
-    if (smpOn && smpMaster[c]) smpEvent(pcClause);  // C15: the sample
-    uncheckedEnqueue(~t, lev, cr);
-    if (!pcKeep) pcFileReason(var(t));
-    pcForced++;
-  }
-  return CRef_Undef;
-}
-
-CRef Solver::pcPropagateLit(Lit p) {
-  // p has just been propagated: check the constraint that p activates, and
-  // the active constraints in which p is a term.
-  Var v = var(p);
-  if (pcRename) {  // C16: the constraints that p activates, found by the literal
-    if (toInt(p) < (int)pcAct.size()) {
-      const std::vector<Var>& act = pcAct[toInt(p)];
-      for (size_t i = 0; i < act.size(); i++) {
-        CRef cr = pcCheck(act[i]);
-        if (cr != CRef_Undef) return cr;
-      }
-    }
-  } else if (v < (Var)pcPref.size() && pcPref[v] == ~p) {
-    CRef cr = pcCheck(v);
-    if (cr != CRef_Undef) return cr;
-  }
-  if (toInt(p) < (int)pcOcc.size()) {
-    const std::vector<Var>& occ = pcOcc[toInt(p)];
-    for (size_t i = 0; i < occ.size(); i++) {
-      lbool pv = value(pcPref[occ[i]]);
-      if (pv == l_False) {
-        CRef cr = pcCheck(occ[i]);
-        if (cr != CRef_Undef) return cr;
-      } else if (pv == l_Undef && !pcOneWay)
-        pcCheckPref(occ[i]);  // C12 step 2: the missing direction
-    }
-  }
-  return CRef_Undef;
-}
-
-void Solver::pcCheckPref(Var c) {
-  // C12 step 2 (9 Nov): l_c is open and a term has just become true. If the
-  // true terms exceed the bound, C(l_c) forces l_c. The reason is l_c and the
-  // negations of true terms, taken by increasing level until their weight
-  // exceeds the bound, so l_c gets the lowest level its causes allow; with
-  // equal weights these are bound + 1 terms.
-  Lit pref = pcPref[c];
-  if (pcGone(var(pref))) {
-    pcGoneOwn++;
-    return;
-  }
-  pcChecksPref++;
-  const std::vector<std::pair<Lit, int>>& terms = pcTerms[c];
-  int count = 0;
-  pcSel.clear();
-  for (size_t i = 0; i < terms.size(); i++) {
-    if (pcGone(var(terms[i].first))) {
-      pcGoneTerm++;
-      return;
-    }
-    if (value(terms[i].first) == l_True) {
-      count += terms[i].second;
-      pcSel.push_back(std::make_pair(level(var(terms[i].first)), (int)i));
-    }
-  }
-  if (count <= pcBound[c]) return;
-  std::sort(pcSel.begin(), pcSel.end());
-  pcClause.clear();
-  pcClause.push(pref);
-  int sum = 0;
-  for (size_t k = 0; k < pcSel.size() && sum <= pcBound[c]; k++) {
-    pcClause.push(~terms[pcSel[k].second].first);
-    sum += terms[pcSel[k].second].second;
-  }
-  // The last term taken has the highest level: it becomes the reason's second
-  // watch, and l_c gets its level.
-  std::swap(pcClause[1], pcClause[pcClause.size() - 1]);
-  int lev = level(var(pcClause[1]));
-  CRef cr = pcNewClause(pcClause);
-  if (smpOn && smpMaster[c]) smpEvent(pcClause);  // C15: the sample
-  uncheckedEnqueue(pref, lev, cr);
-  if (!pcKeep) pcFileReason(var(pref));
-  pcForcedPref++;
-}
-
-void Solver::pcPrint() {
-  printf("c acdc-fixed {\"constraints\": %" PRIu64 ", \"skip_hard_or_long\": %" PRIu64
-         ", \"skip_fixed\": %" PRIu64 ", \"skip_negative_bound\": %" PRIu64
-         ", \"skip_never_acts\": %" PRIu64 ", \"checks\": %" PRIu64 ", \"forced\": %" PRIu64
-         ", \"conflicts\": %" PRIu64 ", \"search_conflicts\": %" PRIu64
-         ", \"reasons_freed\": %" PRIu64 ", \"checks_pref\": %" PRIu64
-         ", \"forced_pref\": %" PRIu64 ", \"as_clauses\": %" PRIu64
-         ", \"family_clauses\": %" PRIu64 ", \"lk_constraints\": %" PRIu64
-         ", \"lk_entries\": %zu, \"lk_acts\": %" PRIu64 ", \"lk_forced\": %" PRIu64
-         ", \"lk_conflicts\": %" PRIu64 ", \"lk_leaked\": %" PRIu64 ", \"lk_skipped\": %" PRIu64
-         ", \"lk_calls\": %" PRIu64 ", \"lk_updates\": %" PRIu64 ", \"lk_checks\": %" PRIu64
-         ", \"lk_explained\": %" PRIu64 ", \"lk_binary\": %" PRIu64 ", \"lk_contras\": %" PRIu64
-         ", \"lk_contras_used\": %" PRIu64 ", \"lk_ub_cuts\": %" PRIu64 ", \"lk_ub_cuts_used\": %" PRIu64
-         ", \"lk_check_counts\": %" PRIu64 ", \"lk_check_explanations\": %" PRIu64 ", \"lk_check_fixpoints\": %" PRIu64 ", \"units_init\": %" PRIu64 ", \"units_gone\": %" PRIu64 "}\n",
-         pcConstraints, pcSkipHard, pcSkipFixed, pcSkipNeg, pcSkipNever, pcChecks, pcForced,
-         pcConflicts, conflicts, pcFreed, pcChecksPref, pcForcedPref, pcAsClauses,
-         pcFamilyClauses, lkConstraints, lkEntries.size(), lkActs, lkForced, lkConflicts,
-         lkLeaked, lkSkipped, lkCalls, lkUpdates, lkChecks, lkExplained, lkBinary, lkContras,
-         lkContrasUsed, lkUbCuts, lkUbCutsUsed, lkCheckedCounts, lkCheckedExpl, lkCheckedFix, pcUnitsInit, pcUnitsGone);
-  // C16: what the constraints lose to MaxCDCL's replacements and eliminations, and the rebuilds. An event is
-  // [conflicts, kind, masters, goneOwn, goneTerm, live, liveNew, dropOwn, dropNeg, dropNever, termsOut, renamed].
-  printf("c acdc-rename {\"rename_map\": %d, \"check_gone_own\": %" PRIu64 ", \"check_gone_term\": %" PRIu64
-         ", \"lk_cons_sum\": %" PRIu64 ", \"lk_live_sum\": %" PRIu64 ", \"lk_satisfied_sum\": %" PRIu64
-         ", \"lk_gone_own_sum\": %" PRIu64 ", \"lk_gone_term_sum\": %" PRIu64 ", \"rebuilds\": %" PRIu64
-         ", \"rebuild_terms\": %" PRIu64 ", \"rebuild_seconds\": %.6f, \"units_rebuild\": %" PRIu64
-         ", \"units_true\": %" PRIu64 ", \"units_conflict\": %" PRIu64 ", \"units_missed\": %" PRIu64
-         ", \"events_total\": %zu, \"events\": [",
-         (int)pcRename, pcGoneOwn, pcGoneTerm, lkConsSum, lkLiveSum, lkSatSum, lkOwnGoneSum, lkTermGoneSum,
-         pcRebuilds, pcRebuildTerms, pcRebuildSeconds, pcUnitsRebuild, pcUnitsTrue, pcUnitsConflict,
-         pcUnitsMissed, pcEvents.size());
-  for (size_t i = 0; i < pcEvents.size() && i < 100; i++) {
-    const PcEvent& e = pcEvents[i];
-    printf("%s[%" PRIu64 ", %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d]", i ? ", " : "", e.conflicts, e.kind,
-           e.masters, e.goneOwn, e.goneTerm, e.live, e.liveNew, e.dropOwn, e.dropNeg, e.dropNever, e.termsOut,
-           e.renamed);
-  }
-  printf("]}\n");
-  fflush(stdout);
-  if (useOn) useWrite();  // C15, step 1
-  if (smpOn) smpPrint();  // C15: the sample
-  nodesClose();  // C08, step 1
-  traceClose();  // C13, step 7a
+  if (useOn) useWrite();  // C20: the uses of our clauses
 }

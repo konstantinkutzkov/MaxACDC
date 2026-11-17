@@ -161,8 +161,6 @@ static void interruptedExit() {
     printf("\n");
     printf("c *** INTERRUPTED ***\n");
   }
-  if (solver->c04Count) solver->c04Print();  // MaxACDC
-  if (solver->pcOn) solver->pcPrint();       // MaxACDC
   if (solver->encOn) solver->encPrint();     // MaxACDC (C18)
   fflush(stdout);                            // MaxACDC: _exit() does not flush
   _exit(1);
@@ -239,85 +237,17 @@ int main(int argc, char** argv) {
                              INT64_MAX, Int64Range(0, INT64_MAX));
     Int64Option user_init_lb("MAIN", "init-lb", "The initial lower bound.\n", 0,
                              Int64Range(0, INT64_MAX));
-    BoolOption c04_count("MAXACDC", "acdc-count",
-                         "Count the refuted literals of bound conflicts and the "
-                         "constraints C(p) they would give (C04, step 1); the "
-                         "search is unchanged.",
-                         false);
-    BoolOption c04_fixed("MAXACDC", "acdc-fixed",
-                         "Add the pruning constraints of the fixed orientation: "
-                         "one per variable, oriented by the sign of the gap "
-                         "(C04, step 2, first version).",
-                         false);
-    BoolOption c04_dump("MAXACDC", "acdc-dump",
-                        "With -acdc-fixed, print every variable's constraint, "
-                        "or why it has none, at the start (C04, step 3).",
-                        false);
-    BoolOption c12_keep("MAXACDC", "acdc-keep-reasons",
-                        "With -acdc-fixed, keep the reason and conflict clauses "
-                        "of the constraints as learned clauses of the local "
-                        "tier, as before C12, instead of freeing them.",
-                        false);
-    BoolOption c12_oneway("MAXACDC", "acdc-one-way",
-                          "With -acdc-fixed, check a constraint only once its "
-                          "preferred literal is false, as before C12 step 2: "
-                          "the check never forces the preferred literal.",
-                          false);
-    IntOption c14_clauses("MAXACDC", "acdc-clauses",
-                          "With -acdc-fixed, write the family of every "
-                          "constraint that has at most this many clauses as "
-                          "permanent clauses, and let the check skip it (C14, "
-                          "way (a)). 0: off.",
-                          0, IntRange(0, INT32_MAX));
-    BoolOption c13_lookahead("MAXACDC", "acdc-lookahead",
-                             "With -acdc-fixed, let the first phase of the "
-                             "lookahead use the constraints, with running "
-                             "counts of their true terms (C13).",
-                             false);
-    IntOption c13_check("MAXACDC", "acdc-lookahead-check",
-                        "With -acdc-fixed and -acdc-lookahead, check at run time "
-                        "the conditions of Lemma L: the explanations always, the "
-                        "running counts and the fixpoint every N-th time (C13, "
-                        "step 4). A violation aborts. 0: off.",
-                        0, IntRange(0, INT32_MAX));
-    StringOption c13_trace("MAXACDC", "acdc-trace",
-                           "With -acdc-fixed and -acdc-lookahead, write a trace "
-                           "of the lookahead's contradictions to this file "
-                           "(gzip), for the necessity test (C13, step 7); the "
-                           "search is unchanged.",
-                           "");
-    BoolOption c16_rename("MAXACDC", "acdc-rename-map",
-                          "With -acdc-fixed, keep the constraints that mention a "
-                          "variable that MaxCDCL has replaced by an equivalent "
-                          "literal or eliminated: rebuild them from their masters "
-                          "through MaxCDCL's table instead of skipping them (C16).",
-                          false);
+    // MaxACDC, C21 (17 Nov): the switches of the native constraints were removed (-acdc-fixed with
+    // the switches that needed it, and -acdc-count); their code is at the git tag acdc-fixed-last.
     StringOption c15_use("MAXACDC", "acdc-use",
-                         "With -acdc-encode, or with -acdc-fixed and -acdc-clauses, "
-                         "count the uses of each clause written at the start and "
-                         "write them to this file at the end of the run (C15, step "
-                         "1; C20, step 1); the search is unchanged.",
+                         "With -acdc-encode, count the uses of each clause written "
+                         "at the start and write them to this file at the end of the "
+                         "run (C15, step 1; C20, step 1); the search is unchanged.",
                          "");
-    IntOption c15_sample("MAXACDC", "acdc-sample",
-                         "With -acdc-fixed, keep the clauses that our check creates "
-                         "most often, chosen by a frequent-items summary "
-                         "(SpaceSaving), within this percent of the memory of the "
-                         "whole family as clauses (C15). 0: off.",
-                         0, IntRange(0, 100));
-    IntOption c15_sample_kb("MAXACDC", "acdc-sample-kb",
-                            "With -acdc-sample, the cap on the sample's memory, in "
-                            "KB (C15).",
-                            4096, IntRange(1, INT32_MAX));
-    StringOption c08_nodes("MAXACDC", "acdc-nodes",
-                           "With -acdc-fixed, write the assignment of the original "
-                           "variables at each decision of the search (up to 50,000), "
-                           "for the offline test of sums of constraints (C08, step "
-                           "1); the search is unchanged.",
-                           "");
     BoolOption c18_encode("MAXACDC", "acdc-encode",
                           "Give every variable its constraint of Lemma 2.4' and write it "
                           "at the start as clauses in its smallest exact form (C17, C18; "
-                          "working name). Not with -acdc-fixed.",
+                          "working name).",
                           false);
     DoubleOption c20_budget("MAXACDC", "acdc-budget",
                             "With -acdc-encode, keep the constraints with the smallest estimated "
@@ -369,53 +299,13 @@ int main(int argc, char** argv) {
 
     S.parsing = true;
     S.verbosity = verb;
-    S.c04Count = c04_count;
-    S.pcOn = c04_fixed;
-    S.pcDump = c04_dump;
-    S.pcKeep = c12_keep;
-    S.pcOneWay = c12_oneway;
-    S.pcClausesMax = c14_clauses;
-    S.pcLookahead = c13_lookahead;
-    S.pcRename = c16_rename;  // MaxACDC (C16)
-    if (S.pcRename && !c04_fixed) {
-      printf("c acdc-rename-map needs -acdc-fixed\n");
-      exit(1);
-    }
-    S.lkCheck = c13_check;  // MaxACDC (C13, step 4)
-    if (S.lkCheck > 0 && !(c04_fixed && c13_lookahead)) {
-      printf("c acdc-lookahead-check needs -acdc-fixed and -acdc-lookahead\n");
-      exit(1);
-    }
-    S.pcTracePath = (const char*)c13_trace;  // MaxACDC (C13, step 7a)
-    S.pcTraceOn = !S.pcTracePath.empty();
-    if (S.pcTraceOn && !(c04_fixed && c13_lookahead)) {
-      printf("c acdc-trace needs -acdc-fixed and -acdc-lookahead\n");
-      exit(1);
-    }
     S.useCountPath = (const char*)c15_use;  // MaxACDC (C15, step 1)
     S.useOn = !S.useCountPath.empty();
-    if (S.useOn && !((c04_fixed && c14_clauses > 0) || c18_encode)) {  // C20: also with -acdc-encode
-      printf("c acdc-use needs -acdc-fixed and -acdc-clauses, or -acdc-encode\n");
+    if (S.useOn && !c18_encode) {
+      printf("c acdc-use needs -acdc-encode\n");
       exit(1);
     }
-    S.smpPercent = c15_sample;  // MaxACDC (C15)
-    S.smpCapKB = c15_sample_kb;
-    S.smpOn = S.smpPercent > 0;
-    if (S.smpOn && !c04_fixed) {
-      printf("c acdc-sample needs -acdc-fixed\n");
-      exit(1);
-    }
-    if (S.smpOn && c14_clauses > 0) {
-      printf("c acdc-sample does not go with -acdc-clauses\n");
-      exit(1);
-    }
-    S.hookOn = S.useOn || S.smpOn;
-    S.nodesPath = (const char*)c08_nodes;  // MaxACDC (C08, step 1)
-    S.nodesOn = !S.nodesPath.empty();
-    if (S.nodesOn && !c04_fixed) {
-      printf("c acdc-nodes needs -acdc-fixed\n");
-      exit(1);
-    }
+    S.hookOn = S.useOn;
     S.encOn = c18_encode;  // MaxACDC (C18)
     S.encDump = c18_dump;
     S.encBudget = c20_budget;  // MaxACDC (C20, step 3)
@@ -442,24 +332,12 @@ int main(int argc, char** argv) {
       printf("c acdc-budget, -acdc-max-delay, -acdc-order-delay and -acdc-order-degree need -acdc-encode\n");
       exit(1);
     }
-    if (S.encOn && c04_fixed) {
-      printf("c acdc-encode cannot be combined with -acdc-fixed\n");
-      exit(1);
-    }
     if (S.encDump && !S.encOn) {
       printf("c acdc-encode-dump needs -acdc-encode\n");
       exit(1);
     }
     // MaxACDC (C21): a switch that would have no effect stops the run, so that an omission on the
     // command line cannot pass for an experiment (the review's Q2.4).
-    if (!c04_fixed && (c04_dump || c12_keep || c12_oneway || c14_clauses > 0 || c13_lookahead)) {
-      printf("c acdc-dump, -acdc-keep-reasons, -acdc-one-way, -acdc-clauses and -acdc-lookahead need -acdc-fixed\n");
-      exit(1);
-    }
-    if (c15_sample_kb != 4096 && !S.smpOn) {  // 4096: the option's default
-      printf("c acdc-sample-kb needs -acdc-sample\n");
-      exit(1);
-    }
     if (!S.encDummyModel.empty() && !S.encDummyLong) {
       printf("c acdc-dummy-model needs -acdc-dummy-long\n");
       exit(1);
@@ -612,9 +490,7 @@ int main(int argc, char** argv) {
      // }
     }
 
-    if (S.c04Count) S.c04Print();  // MaxACDC
-    if (S.pcOn) S.pcPrint();       // MaxACDC
-    if (S.encOn) S.encPrint();     // MaxACDC (C18)
+    if (S.encOn) S.encPrint();  // MaxACDC (C18)
     printf(bestsol > 0 ? "\ns OPTIMUM FOUND\n" : "\ns UNSATISFIABLE\n");
 #ifdef FLAG_MAXHS
     if (bestsol == 1) mhs.printSol();

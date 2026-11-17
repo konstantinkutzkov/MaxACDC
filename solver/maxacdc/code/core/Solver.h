@@ -63,7 +63,6 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 #include <csignal>  // MaxACDC (C21): sig_atomic_t
 #include <string>   // MaxACDC
-#include <unordered_map>  // MaxACDC (C15)
 #include <vector>   // MaxACDC
 
 // Don't change the actual numbers.
@@ -653,83 +652,9 @@ class Solver {
   volatile sig_atomic_t stopRequested = 0;
   void (*onStop)() = nullptr;
 
-  // MaxACDC, C04 step 1 (solver/PLAN.md, part 2): at each bound conflict,
-  // the refuted literal p and the constraint C(p) it would give, evaluated
-  // right after the backjump. Counting only: with -acdc-count, the search is
-  // unchanged. C(p) is computed from the original clauses, as in "MaxCDCL's
-  // extended formula" of the design notes.
-  bool c04Count = false;
-  std::vector<std::vector<Lit>> c04Soft, c04Hard;        // original clauses, cleaned at level 0
-  std::vector<std::vector<int>> c04SoftOcc, c04HardOcc;  // literal index -> clauses containing it
-  uint64_t c04BoundConfl = 0, c04Aux = 0, c04Orig = 0, c04Decision = 0, c04BetaSum = 0;
-  uint64_t c04Violated = 0, c04Tight = 0, c04Forced = 0, c04Loose = 0, c04CouldLater = 0;
-  uint64_t c04SlackSum = 0, c04TermsSum = 0;
-  void c04Init();
-  void c04Observe(Lit p, bool decision, int betaSize);
-  void c04Print();
+  // MaxACDC, C21 (17 Nov): the native constraints were removed (-acdc-fixed with the switches
+  // that needed it, and -acdc-count; C04 to C16); their code is at the git tag acdc-fixed-last.
 
-  // MaxACDC, C04 step 2, first version (solver/PLAN.md, part 2): the fixed
-  // orientation. With -acdc-fixed, each eligible variable v gets one preferred
-  // literal l_v and the constraint C(l_v): l_v, or a weighted sum of term
-  // literals at most a bound. When l_v is false, a check forces terms false or
-  // reports a conflict; since C12 step 2, when l_v is open and the true terms
-  // exceed the bound, a check forces l_v. Only the main search's propagation
-  // (lPropagate) checks the constraints, and a check recounts the true terms,
-  // since other routines assign and undo literals on the trail without
-  // cancelUntil.
-  bool pcOn = false;
-  bool pcDump = false;   // -acdc-dump: print the constraints at the start
-  bool pcArmed = false;  // set by lPropagate
-  std::vector<Lit> pcPref;  // variable -> l_v, or lit_Undef without constraint
-  std::vector<int> pcBound;
-  std::vector<std::vector<std::pair<Lit, int>>> pcTerms;  // (term, weight)
-  std::vector<std::vector<Var>> pcOcc;  // literal index -> constraints with that term
-  vec<Lit> pcLits, pcClause;
-  uint64_t pcConstraints = 0, pcSkipHard = 0, pcSkipFixed = 0, pcSkipNeg = 0, pcSkipNever = 0;
-  uint64_t pcChecks = 0, pcForced = 0, pcConflicts = 0;
-  // C12: the reason and conflict clauses of the constraints serve only the
-  // conflict analysis. They are non-learned, never attached to the watch lists
-  // and in none of MaxCDCL's clause lists, and they are freed when the search
-  // no longer needs them. pcReasonVars[L] holds the variables of level L whose
-  // reason the fork wrote; a variable, not a clause reference, because a
-  // garbage collection moves the clauses and updates only the reason recorded
-  // next to each set literal. pcPendingConfl holds the conflict clauses not yet
-  // freed (MaxCDCL may turn one into a reason, see pcFlushConflicts).
-  // -acdc-keep-reasons keeps the behaviour before C12: the clauses are learned
-  // clauses of the local tier, attached and bumped, and MaxCDCL's clause
-  // database management removes them.
-  bool pcKeep = false;
-  std::vector<std::vector<Var>> pcReasonVars;
-  vec<CRef> pcPendingConfl;
-  uint64_t pcFreed = 0;
-  void pcInit();
-  bool pcGone(Var v);
-  CRef pcNewClause(vec<Lit>& ps);
-  // A clause of the fork carries lastPoint 0, a value no clause of MaxCDCL has
-  // (its propagation keeps lastPoint at 2 or more); relocation copies it.
-  bool pcTemp(Clause& c) { return c.lastPoint() == 0; }
-  void pcFileReason(Var v);
-  void pcFreeClause(CRef cr);
-  void pcFreeReasons(int blevel);
-  void pcDropAll();
-  void pcFlushConflicts();
-  CRef pcCheck(Var c);
-  // C12 step 2 (9 Nov): the missing direction. -acdc-one-way keeps the check
-  // of C04's first version, which never forces l_v, for the comparison.
-  bool pcOneWay = false;
-  uint64_t pcChecksPref = 0, pcForcedPref = 0;
-  std::vector<std::pair<int, int>> pcSel;  // (level, term index) of the true terms
-  void pcCheckPref(Var c);
-  CRef pcPropagateLit(Lit p);
-  // C14, way (a): -acdc-clauses=N writes the family of every constraint that
-  // has at most N clauses as permanent clauses, once, in pcInit, and the check
-  // never sees that constraint. The family is the set of minimal sets of terms
-  // whose weight exceeds the bound, each as a clause of l_v and the negations
-  // of its terms. pcWriteFamily returns false, and writes nothing, if the
-  // family has more than cap clauses or a variable of the constraint is gone.
-  int pcClausesMax = 0;
-  uint64_t pcAsClauses = 0, pcFamilyClauses = 0;
-  bool pcWriteFamily(Lit pref, int bound, std::vector<std::pair<Lit, int>> terms, uint64_t cap);
   // MaxACDC, C17/C18 (14 Nov; solver/PLAN.md, C18, step 3): with -acdc-encode
   // (working name), every variable that is not fixed at level 0 and not gone gets
   // its constraint of Lemma 2.4' (escapes for the hard clauses that contain the
@@ -752,6 +677,7 @@ class Solver {
   double encTime = 0;  // CPU seconds spent in encInit
   std::vector<Lit> encPendingUnits;
   void encInit();
+  bool encGone(Var v);  // eliminated or substituted by MaxCDCL: encInit gives it no constraint
   void encPrint();
   void encAddClause(vec<Lit>& ps);
   Lit encNewAux(bool roleTrue, char kind);
@@ -854,85 +780,8 @@ class Solver {
   // over the calls of buildElimHeap (one per round of each elimination).
   uint64_t encElimSkipped = 0;
   bool encIsAux(Var v) const { return encOn && v >= encAuxLo && v < encAuxLo + (Var)encAuxNeg.size(); }
-  // C13 (11 Nov), step 1: -acdc-lookahead lets the lookahead use the constraints
-  // (solver/PLAN.md, C13; Lemma L in notes/practical_design_notes.md). The
-  // lookahead keeps running counts of the true terms of each constraint, in
-  // its first phase only: counted from the assignment at the start of a call
-  // (lkBegin), added to when propagateForLK takes a term off the trail
-  // (lkPropagateLit), and copied back at each reset, which always cuts the
-  // trail back to trailRecord. lkInit builds the data at the end of pcInit.
-  // lkStart[l] .. lkStart[l + 1] delimit, in lkEntries, the entries of the
-  // literal with index l: the constraints in which it is a term, and its weight
-  // there. lkThr[c] is the bound of the constraint of the variable c minus its
-  // largest term weight: it can act only once its count exceeds lkThr[c].
-  // lkCnt and lkBase hold the running counts and their values at the start of
-  // a call.
-  bool pcLookahead = false;
-  struct LkEntry {
-    int c, w;
-  };
-  std::vector<int> lkStart;
-  std::vector<LkEntry> lkEntries;
-  std::vector<int> lkThr, lkCnt, lkBase;
-  uint64_t lkConstraints = 0;
-  void lkInit();
-  // C13, step 2: the lookahead mode. lkActive is set at the end of lkInit. At
-  // the start of the first phase of a lookahead call, lkBegin takes the counts
-  // lkBase from the assignment: the weight of the true terms of each
-  // constraint, or a count far below every threshold for a constraint that
-  // cannot act in this call (its preferred literal is true, or it mentions a
-  // gone variable). While propagateForLK takes literals off the trail,
-  // lkPropagateLit adds the weight of a term to the counts lkCnt of its
-  // constraints, and when a count passes lkThr, lkAct runs the rules K1-K3 of
-  // Lemma L on that constraint, as the check does but with a minimal
-  // explanation (lkCollect, lkChoose) that is a temporary clause. Every reset of
-  // the trail cuts it back to trailRecord, so lkReset copies lkBase back and
-  // frees the temporary clauses; lkEnd does so on every way out of the call.
-  bool lkActive = false, lkInCall = false;
-  std::vector<int> lkCons;                         // the constraints with entries
-  std::vector<std::pair<Var, CRef>> lkReasons;     // the temporary reasons of the call, by variable
-  vec<CRef> lkConfl;                               // the temporary conflict clauses of the call
-  std::vector<std::pair<int, int>> lkSel;          // (trail index, term index) of the true terms
-  std::vector<int> lkChosen;                       // the term indices of an explanation
-  vec<Lit> lkLits;
-  uint64_t lkActs = 0, lkForced = 0, lkConflicts = 0, lkLeaked = 0, lkSkipped = 0;
-  // C13, step 3: the counters of the mode. The funnel: lkUpdates (a count was
-  // updated), lkChecks (a count passed its threshold and the check ran), lkActs
-  // (a rule applied), lkForced and lkConflicts (what it produced), lkExplained
-  // (temporary clauses built; a conflict of two literals has none: lkBinary).
-  // The outcome: lkCalls (calls of the first phase), lkContras (contradictions
-  // it traced back: each a group, a fix or a unit), lkUbCuts (calls that ended
-  // in a UB-cut: the lookahead showed that the upper bound at the node is not
-  // above the incumbent). lkContrasUsed and lkUbCutsUsed are those in which the
-  // trace-back read an explanation of the mode: lkSee sets lkUsed when it does,
-  // lkBinMine marks a conflict of two literals as the mode's, lkCallUsed is
-  // lkUsed of the call.
-  uint64_t lkCalls = 0, lkUpdates = 0, lkChecks = 0, lkExplained = 0, lkBinary = 0;
-  uint64_t lkContras = 0, lkContrasUsed = 0, lkUbCuts = 0, lkUbCutsUsed = 0;
-  bool lkUsed = false, lkBinMine = false, lkCallUsed = false;
-  void lkSee(Clause& c) {
-    if (lkInCall && pcTemp(c)) lkUsed = true;
-  }
-  void lkContradiction();  // accounts one contradiction, before lkReset
-  void lkUbCut();          // accounts one UB-cut
-  // C13, step 7a (11 Nov): the trace of the lookahead's contradictions, for the
-  // necessity test (solver/PLAN.md, C13, step 7; the format is described in
-  // solver/maxacdc/FORK.md and read by tools/analysis/c13_trace.py). The solver
-  // only writes: the functions read its state and change none of it
-  // (core/AcdcTrace.cc).
-  std::string pcTracePath;  // -acdc-trace=<file>; empty: off
-  bool pcTraceOn = false;
-  struct AcdcTraceState;
-  AcdcTraceState* trs = nullptr;
-  void traceStart();  // the header and the database D0, before the search
-  void traceCall();   // the node's assignment, at the start of a call
-  void traceSync();   // the clause database, before a contradiction is traced back
-  // kind: 0 a group, 1 a fix (a clause learned at the first unique implication
-  // point), 2 a unit (at level 0); called before lkContradiction().
-  void traceContradiction(int kind, Lit assumed, const vec<Lit>& group, const vec<Lit>& learned);
-  void traceClose();  // the trailer; the file is closed
-  // C15, step 1 (13 Nov): the uses of the family clauses written at the start
-  // (-acdc-use=<file>, with -acdc-fixed -acdc-clauses=N; solver/PLAN.md, C15).
+  // C15, step 1 (13 Nov): the uses of the clauses written at the start
+  // (-acdc-use=<file>, with -acdc-encode; solver/PLAN.md, C15 and C20).
   // The counters only read: the search is the same with and without them
   // (core/AcdcUse.cc). Each written clause gets a number; its CRef is kept in
   // useClauses and moved by relocAll, and MaxCDCL changes clauses in place, so
@@ -948,22 +797,21 @@ class Solver {
     CRef cr;               // CRef_Undef once removed
     Lit pref;              // l_v
     int bound, nTerms;     // b_v and the number of terms of C(l_v)
-    std::vector<Lit> lits; // the clause as written: l_v and the negated terms
+    std::vector<Lit> lits; // the clause as written
     char removedAt;        // '-' alive, 'r' removed at the root, 's' in the search
     int rootSize;          // its size when the search starts (0: removed at the root)
     uint64_t cnt[USE_KINDS];
     uint64_t callStamp;    // the lookahead call in which it was last seen
   };
   std::vector<UseClause> useClauses;
-  std::vector<int> useIdOf;          // CRef -> number + 1 (0: not a family clause)
+  std::vector<int> useIdOf;          // CRef -> number + 1 (0: not a clause of ours)
   std::vector<int> useCallIds;       // the clauses in the contradictions of the current call
-  std::vector<uint64_t> useLitTrue;  // per literal of F: the conflicts at which it is true
-  uint64_t useCalls = 0, useConflicts = 0, useCuts = 0;
+  uint64_t useCalls = 0, useCuts = 0;
   bool useSearchStarted = false;
   inline int useIdOfCRef(CRef cr) const {
     return (cr != CRef_Undef && (size_t)cr < useIdOf.size()) ? useIdOf[cr] - 1 : -1;
   }
-  inline void useCount(CRef cr, int kind) {  // one use of the clause cr, if it is a family clause
+  inline void useCount(CRef cr, int kind) {  // one use of the clause cr, if it is a clause of ours
     int id = useIdOfCRef(cr);
     if (id < 0) return;
     UseClause& u = useClauses[id];
@@ -973,176 +821,22 @@ class Solver {
       useCallIds.push_back(id);
     }
   }
-  void useAdd(CRef cr, Lit pref, int bound, int nTerms, const vec<Lit>& ps);  // in pcWriteFamily
+  void useAdd(CRef cr, Lit pref, int bound, int nTerms, const vec<Lit>& ps);  // in encAddClause
   void useReloc(ClauseAllocator& to);  // in relocAll
   // initialization() saves the clauses that cancelUntilBeginning rebuilds, in
-  // the order of `clauses`, after each failed try: the position of each family
-  // clause at the save gives its new CRef after the rebuild.
+  // the order of `clauses`, after each failed try: the position of each clause
+  // of ours at the save gives its new CRef after the rebuild.
   std::vector<int> useSavedPos;
   void useSave();     // in initialization, after the save
   void useRestore();  // in cancelUntilBeginning, after the rebuild
   void useSearchStart();               // the root steps are over: mark the clauses they removed
-  void useAtConflict();                // reads the assignment at a conflict of the search
   inline void useCallBegin() { useCalls++; useCallIds.clear(); }
   void useCallEnd();                   // the call ended in a conflict (a UB-cut)
-  void useWrite();                     // at the end of the run, in pcPrint
-  // C15 (13 Nov): a sample of the family as clauses, kept by a frequent-items
-  // summary (-acdc-sample=<k>, -acdc-sample-kb=<KB>; solver/PLAN.md, C15, step
-  // 3; core/AcdcSample.cc). The stream: the clauses our check creates for a
-  // constraint equal to its master, and the uses of stored clauses. SpaceSaving
-  // with the stream-summary structure; a clause is stored once its guaranteed
-  // count reaches 2, as a learnt clause marked CORE in our own list, attached
-  // and removed at decision level 0 only, and put back after a failed try.
-  bool hookOn = false;  // useOn || smpOn: the clause-use hooks of the search and the lookahead
+  void useWrite();                     // at the end of the run, in encPrint
+  bool hookOn = false;  // = useOn: the clause-use hooks of the search and the lookahead
   inline void clauseUse(CRef cr, int kind) {
     if (useOn) useCount(cr, kind);
-    if (smpOn && kind != USE_LK_FORCED) smpUse(cr);
   }
-  int smpPercent = 0, smpCapKB = 4096;
-  bool smpOn = false, smpPending = false;
-  struct SmpEntry {
-    uint64_t hash;
-    uint32_t err;         // SpaceSaving's error: count - err occurrences are certain
-    int bucket, prev, next;
-    int stored;           // index into smpS, or -1
-    uint32_t blockEpoch;  // not admitted again in this try (dropped at level 0)
-  };
-  struct SmpBucket {
-    uint32_t count;
-    int first, prev, next;
-  };
-  struct SmpStored {
-    std::vector<Lit> lits;  // as created by the check (master literals)
-    CRef cr;                // CRef_Undef unless attached
-    int entry;              // -1 once evicted
-    char state;             // 'p' to attach, 'a' attached, 'd' to delete, 'r' removed by MaxCDCL, 'f' free
-    double arenaBytes;      // the attached clause's bytes in the arena (0 if not attached)
-  };
-  std::vector<SmpEntry> smpE;
-  std::vector<SmpBucket> smpB;
-  std::vector<int> smpBFree;
-  int smpMinB = -1;  // the bucket of the least count
-  std::unordered_map<uint64_t, int> smpMap;
-  std::vector<SmpStored> smpS;
-  std::vector<int> smpSFree, smpToAttach, smpToDelete;
-  std::vector<int> smpIdOf;    // CRef -> stored index + 1, for attached clauses
-  std::vector<char> smpMaster; // constraint -> equal to its master (C16)
-  std::vector<Lit> smpTmp;
-  int smpK = 0;
-  uint32_t smpEpoch = 0;
-  double smpBClauses = 0, smpBLits = 0, smpBBytes = 0, smpBudgetBytes = 0, smpBytesNow = 0, smpBytesPeak = 0;
-  uint64_t smpEvents = 0, smpUses = 0, smpAdmitted = 0, smpAttached = 0, smpReplaced = 0, smpEvicted = 0,
-           smpDeleted = 0, smpPutBack = 0, smpRootSat = 0, smpRootShort = 0, smpRootGone = 0, smpReattached = 0, smpRemovedByMaxCDCL = 0,
-           smpDecays = 0, smpStoredNow = 0, smpStoredPeak = 0;
-  void smpInit();           // in pcInit: B's size, the budget, the number of entries
-  void smpRefreshMaster();  // after pcRebuild: which constraints equal their masters
-  void smpEvent(const vec<Lit>& ps);
-  void smpUse(CRef cr);
-  bool smpLevel0();         // attach and delete at decision level 0
-  void smpAfterElim();     // at the end of eliminate() and eliminateEqLits_
-  vec<CRef> smpCRefs;
-  void smpCollect(bool toSubsume);  // our clauses into the occurrence lists, as core learnt clauses
-  void smpDecay();          // at each clean-up of the search: halve the counts
-  void smpReloc(ClauseAllocator& to);
-  void smpRestore();        // after cancelUntilBeginning's rebuild
-  void smpPrint();
-  int smpBucketAfter(int after, uint32_t count);
-  void smpUnlinkEntry(int e);
-  void smpLinkEntry(int e, int b);
-  void smpIncrement(int e);
-  void smpAdmit(int e);
-  void smpEvict(int e);
-  void smpFreeSlot(int s);
-  // C08, step 1 (13 Nov): the assignment at each decision of the search, for
-  // the offline test of sums of constraints (-acdc-nodes=<file>;
-  // core/AcdcNodes.cc). It only writes: the search is unchanged.
-  std::string nodesPath;
-  bool nodesOn = false;
-  FILE* nodesFile = nullptr;
-  uint64_t nodesWritten = 0;
-  void nodesWrite();
-  void nodesClose();
-  // C13, step 4 (11 Nov): the conditions of Lemma L, checked at run time with
-  // -acdc-lookahead-check=N (0: off). The explanations are always checked; the
-  // running counts (against a count made again) and the fixpoint (no rule
-  // applies, except those the premise rule leaves out) every N-th time. A
-  // violation prints a line and aborts. The checks read the state and change
-  // none of it.
-  int lkCheck = 0;
-  uint64_t lkCheckTick = 0, lkCheckTick2 = 0, lkCheckedCounts = 0, lkCheckedExpl = 0, lkCheckedFix = 0;
-  void lkRequire(bool ok, const char* what);
-  bool lkPremiseExists(Var c, Lit pref, bool prefSet);  // c: the number of the constraint (C16)
-  void lkCheckCounts(Lit p);
-  void lkCheckExplanation(Var c, int kind, Lit implied, int need);
-  void lkCheckFixpoint();
-  void lkBegin();
-  void lkEnd();
-  void lkReset();
-  void lkFlush();
-  CRef lkPropagateLit(Lit p, bool further);
-  CRef lkAct(Var c, bool further);
-  void lkCollect(Var c);
-  void lkChoose(Var c, int need);
-  CRef lkAlloc();
-  bool lkInCallPremise(Var c, Lit pref, bool prefSet);
-  void lkEnqueue(Lit lit, CRef cr, bool further);
-  void pcPrint();
-  // C16 (12 Nov), -acdc-rename-map: a constraint that mentions a variable that
-  // MaxCDCL has replaced by an equivalent literal (the table rpr), or has
-  // eliminated by resolution, is no longer skipped as a whole. The constraints
-  // that pcInit builds are kept as masters (pcPref0, pcBound0, pcTerms0: over the
-  // variables of F, never changed), and pcPref, pcBound, pcTerms, pcOcc, pcAct and
-  // the data of the lookahead (lkInit) hold the working copy, which pcRebuild
-  // makes from the masters through the table, at level 0, after every call that
-  // can change the set of live variables (pcEvent, called by eliminateEqLits_,
-  // eliminate and cancelUntilBeginning). The rules and why they are sound are
-  // Lemma L' in notes/practical_design_notes.md. A constraint keeps its number
-  // c, the variable of its master; pcPref[c] is its current preferred literal,
-  // which can be a literal of another variable, so pcAct lists the constraints by
-  // the literal whose truth activates them (the negation of pcPref). Without the
-  // switch none of this runs, and the counters below only count what the old
-  // code does when it meets a gone variable.
-  bool pcRename = false;
-  std::vector<Lit> pcPref0;
-  std::vector<int> pcBound0;
-  std::vector<std::vector<std::pair<Lit, int>>> pcTerms0;
-  std::vector<std::vector<Var>> pcAct;  // literal index p -> constraints whose preferred literal is ~p
-  std::vector<int> pcW, pcTouched;      // the scratch of pcBuildOne
-  // One record per call of pcEvent (both modes). masters, goneOwn, goneTerm and
-  // live count the master constraints as the old code sees them (gone: replaced
-  // or eliminated, a recorded equivalence included): the variable of l_v is
-  // gone, a term is gone, neither. liveNew, dropOwn, dropNeg, dropNever, termsOut
-  // and renamed describe the working copy that pcRebuild made: the constraints
-  // in it, those dropped (the variable of l_v is eliminated, a negative bound,
-  // never acts), the terms left out, and the constraints that differ from their
-  // masters.
-  struct PcEvent {
-    uint64_t conflicts;
-    int kind, masters, goneOwn, goneTerm, live, liveNew, dropOwn, dropNeg, dropNever, termsOut, renamed;
-  };
-  std::vector<PcEvent> pcEvents;
-  uint64_t pcRebuilds = 0, pcRebuildTerms = 0;
-  double pcRebuildSeconds = 0;
-  // What the check and the counters of the lookahead skip because of a gone
-  // variable (both modes; with the switch on they are guards that stay at 0),
-  // and, summed over the calls of the lookahead, the state of its constraints.
-  uint64_t pcGoneOwn = 0, pcGoneTerm = 0;
-  uint64_t lkConsSum = 0, lkLiveSum = 0, lkSatSum = 0, lkOwnGoneSum = 0, lkTermGoneSum = 0;
-  // C16, step 6: a constraint with a negative bound is the unit l_v. pcInit puts these units at
-  // level 0 (units_init). At a rebuild, pcNewUnits are those of the working copy, which pcEvent puts
-  // at level 0 (units_rebuild), finds already true (units_true) or false (units_conflict: a conflict
-  // at level 0), or, after the restore, finds not true (units_missed, which must stay 0). units_gone:
-  // the variables that MaxCDCL's preprocessing eliminated by resolution, which get no unit (pcInit).
-  std::vector<Lit> pcNewUnits;
-  uint64_t pcUnitsInit = 0, pcUnitsRebuild = 0, pcUnitsTrue = 0, pcUnitsConflict = 0, pcUnitsMissed = 0;
-  uint64_t pcUnitsGone = 0;
-  bool pcTranslate(Lit t, Lit& r);
-  int pcBuildOne(Var c, Lit& pref, int& bound, std::vector<std::pair<Lit, int>>& terms, int& leftOut);
-  void pcBuildAct();
-  void pcRebuild(PcEvent& e);
-  // kind: 1 after eliminateEqLits_, 2 after eliminate, 3 after the restore; false: a unit of the
-  // working copy is false at level 0, or its propagation conflicts (C16, step 6)
-  bool pcEvent(int kind);
 
   void addHardClausesForSoftClauses();
   bool auxiVar(Var v);

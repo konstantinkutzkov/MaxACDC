@@ -211,7 +211,7 @@ class ReaderTest(unittest.TestCase):
         self.assertEqual(T.solver_stats("c x\n" + line + "\ns OPTIMUM FOUND\n"), {"lk_calls": 7})
 
 
-@unittest.skipUnless(BINARY.exists(), "the fork is not built")
+@unittest.skip("C21 (17 Nov): -acdc-fixed, -acdc-lookahead and -acdc-trace were removed; their code is at the tag acdc-fixed-last")
 class SolverTraceTest(unittest.TestCase):
     """The fork's own trace of small random Max 2-SAT instances is consistent, and the search does not change."""
 

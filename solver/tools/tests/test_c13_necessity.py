@@ -299,7 +299,7 @@ class ClassesTest(unittest.TestCase):
         self.assertEqual(len(lines), 3)
 
 
-@unittest.skipUnless(BINARY.exists(), "the fork is not built")
+@unittest.skip("C21 (17 Nov): -acdc-fixed, -acdc-lookahead and -acdc-trace were removed; their code is at the tag acdc-fixed-last")
 class SolverTraceTest(unittest.TestCase):
     """On traces of the real solver, every explanation reproduces its contradiction, every unused contradiction is
     refuted by propagation, and the classes agree with a complete procedure (z3 and the small DPLL of the tests)."""

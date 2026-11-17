@@ -386,7 +386,9 @@ class BoolOption : public Option {
   virtual void help(bool verbose = false) {
     fprintf(stderr, "  -%s, -no-%s", name, name);
 
-    for (uint32_t i = 0; i < 32 - strlen(name) * 2; i++) fprintf(stderr, " ");
+    // MaxACDC (C21): signed, since 32 - 2 * strlen(name) underflowed for names of 17 characters or more
+    // and printed spaces forever (`--help` never ended).
+    for (int i = 0; i < 32 - (int)strlen(name) * 2; i++) fprintf(stderr, " ");
 
     fprintf(stderr, " ");
     fprintf(stderr, "(default: %s)\n", value ? "on" : "off");
