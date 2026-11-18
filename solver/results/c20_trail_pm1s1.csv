@@ -1,0 +1,4 @@
+trail,conflicts,broken_share,opening,broken_opening,until_optimum,broken_until,after_optimum,broken_after,mean_broken,final_ub
+pm1s_100.1.s1.trail,155130,0.0527,21029,0.0088,52294,0.1321,81807,0.0132,1.961,136
+pm1s_100.1.s2.trail,139044,0.0399,15833,0.0075,36640,0.0859,86571,0.0264,2.842,136
+pm1s_100.1.s3.trail,148384,0.0508,26439,0.0105,31290,0.1162,90655,0.0399,1.936,136

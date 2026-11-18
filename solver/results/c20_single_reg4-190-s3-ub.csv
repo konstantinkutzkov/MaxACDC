@@ -1,0 +1,4 @@
+group,family,instance,config,seed,limit,status,exit_code,best,lb,instructions,real,user,conflicts,decisions,propagations,rss,binary_sha,commit,o_trace
+c20_single,reg4-190-s3-ub,data/converted/data/generated/c19/gen-maxcut-reg4-190/gen-maxcut-reg4-190_s3.mc.wcnf,rule_ub,1,3600,ok,20,52,52,9073849103820,1289.41,1284.44,1157596,1204775,71882817,90112000,5b04745e47b7,e98afdb,0.22:52
+c20_single,reg4-190-s3-ub,data/converted/data/generated/c19/gen-maxcut-reg4-190/gen-maxcut-reg4-190_s3.mc.wcnf,all_ub,1,3600,ok,20,52,52,12611554216305,1817.67,1810.33,1429455,1487111,84089215,98598912,5b04745e47b7,e98afdb,0.22:52
+c20_single,reg4-190-s3-ub,data/converted/data/generated/c19/gen-maxcut-reg4-190/gen-maxcut-reg4-190_s3.mc.wcnf,maxcdcl_ub,1,3600,timeout,1,52,32,25234556113155,3606.67,3593.07,2534902,2729631,155475917,105250816,5b04745e47b7,e98afdb,0.22:52

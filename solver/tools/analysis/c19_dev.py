@@ -212,11 +212,14 @@ def run_one(binary, path, flags, seed, limit, raw_dir=None):
     row["best"] = int(best[-1]) if best else ""
     row["lb"] = last_lb(stdout)
     row["o_trace"] = " ".join(trace)
-    if row.get("status") == "ok" and proc.returncode != 30:
+    # C20 (17 Nov): with -init-ub=<cost> at the optimum the run only proves that nothing costs less: it exits with 20
+    # and prints no model, so that ending is a success and has no model to check
+    proof = proc.returncode == 20 and any(f.startswith("-init-ub") for f in flags)
+    if row.get("status") == "ok" and proc.returncode != 30 and not proof:
         row["status"] = f"exit{proc.returncode}"
     elif row.get("status") == "no answer" and "INTERRUPTED" in stdout:
         row["status"] = "timeout"
-    if row.get("status") == "ok":  # C21: the printed model must be right, also from a release build
+    if row.get("status") == "ok" and not proof:  # C21: the printed model must be right, also from a release build
         row["model_error"] = check_model(path, stdout)
         if row["model_error"]:
             row["status"] = "badmodel"

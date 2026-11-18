@@ -845,6 +845,11 @@ class Solver {
   inline void clauseUse(CRef cr, int kind) {
     if (useOn) useCount(cr, kind);
   }
+  // C20 (17 Nov): -acdc-conflict-trail=<file> writes one line at every conflict of the search: its
+  // number, its kind, the upper bound, the decision level and the value of each original variable
+  // (core/AcdcUse.cc). It only reads, so the search is the same with and without it.
+  FILE* trailOut = nullptr;
+  void trailWrite(char kind);
 
   void addHardClausesForSoftClauses();
   bool auxiVar(Var v);

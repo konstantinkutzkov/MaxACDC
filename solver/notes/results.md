@@ -1516,3 +1516,177 @@ Per instance on the progress set, combined: `max_cut_60_420_6` 1.01, `max_cut_60
 Per instance on the progress set: `max_cut_60_420_6` 1.04, `max_cut_60_500_6` 1.29, `kbtree` 0.59 (the best of every rule so far), `pm1s_100.9` 0.97, `reg4` 0.69, `sbm` 0.83, `gnp-d16` 0.92, `random_support` 0.85, `threshold128_9` 1.13. On the eight instances without hard clauses the runs are those of budget 1 alone, conflict for conflict (21 runs equal; `pm1s_100.1` stops at the time limit, where the counts depend on the speed). No optimum differs from MaxCDCL's.
 
 **On `MANN_a45`** (the user: "So, we even beat MaxCDCL on MANN_a45?"): a tie, not a win. There the rule keeps the same 990 clauses as the ten-seed runs of "C20: MANN_a45 alone" (the gate leaves out the 45, the budget never binds), and today's binary repeats seed 2 conflict for conflict (690,921). Over the ten seeds it needs 0.91 of MaxCDCL's instructions, from 0.51 to 1.38, lower on 7 of 10 (0.77 to 1.08 at two standard errors; sign test p = 0.34). It needs more conflicts on 9 of 10 seeds (1.15, from 0.62 to 1.79) at a lower cost per conflict on all 10 (0.79, from 0.76 to 0.83): the clauses make each conflict cheaper (the lookahead propagates about a quarter fewer literals per call, 292 to 330 against 395 to 423 on seeds 1 to 3) but do not shorten the search. Within 60 s seed 1 stays unsolved: the one run of the 181 sample that the rule does not solve.
+
+## C20: the current rule on 10 seeds (17 November)
+
+**Run** (the user: "Go with all 10 seeds as planned"). The progress set with seeds 1 to 10, 180 s of CPU, 6 jobs: `tools/analysis/c19_progress.py run --label c20_base --binary maxacdc/code/simp/maxacdc --flags "-acdc-max-delay=5 -acdc-budget=1 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only"` (binary `9b237a438fa5`, the last of C21; commit `e98afdb`). MaxCDCL's seeds 4 to 10 ran once for the set, with the same binary without switches (a frozen copy; `results/c19_progress_maxcdcl.csv`, the solved runs also in the store). Its seeds 1 to 3 are the stored runs of older builds (`fd84c01b82b4`, and `0ace5e3c4127` for seed 1 of four instances). Those builds take about 0.7% more instructions (C21), so the ratios of seeds 1 to 3 lean that much our way. 1,770 s for the 170 runs. `report` and `compare` now give each label's own seeds and two standard errors over the seeds, with the instances fixed (`spread` in `c19_progress.py`).
+
+**The same search as before.** On seeds 1 to 3 the binary repeats the 27 solved runs of `c21d` conflict for conflict, at 0.9993 of its instructions: the removal of `-acdc-delay-log` and of AccuSolver changed nothing.
+
+**Against MaxCDCL** (`report --labels c20_base`). Ratios: geometric means over the seeds both solve, with two standard errors in brackets. "Lower on": the seeds both solve where ours takes fewer instructions. Last column: the same rule on seeds 1 to 3 (16 Nov, label `tight`).
+
+| instance | MaxCDCL solved | ours solved | instructions | lower on | conflicts | per conflict | seeds 1 to 3 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `max_cut_60_420_6` | 10 | 10 | 1.01 (0.96–1.07) | 4 of 10 | 1.00 | 1.01 | 1.04 |
+| `max_cut_60_500_6` | 10 | 10 | 1.12 (0.90–1.40) | 3 of 10 | 1.09 | 1.03 | 1.29 |
+| `kbtree9_7_3_5_90_6` | 10 | 10 | 0.87 (0.59–1.29) | 6 of 10 | 0.86 | 1.01 | 0.59 |
+| `pm1s_100.9` | 10 | 10 | 1.01 (0.96–1.07) | 5 of 10 | 0.95 | 1.07 | 0.97 |
+| `gen-maxcut-reg4-160_s1` | 9 | 10 | 0.69 (0.56–0.85) | 9 of 9 | 0.63 | 1.09 | 0.69 |
+| `gen-maxcut-sbm-140_s1` | 10 | 9 | 0.88 (0.81–0.97) | 9 of 9 | 0.93 | 0.95 | 0.83 |
+| `gen-gnp-d16-90_s2` | 10 | 10 | 1.00 (0.85–1.17) | 6 of 10 | 0.99 | 1.01 | 0.92 |
+| `gen-random_support-80_s3` | 10 | 10 | 0.84 (0.69–1.01) | 8 of 10 | 0.89 | 0.94 | 0.85 |
+| `threshold128_9` | 10 | 10 | 1.13 (one run; below) | 0 of 10 | 1.06 | 1.07 | 1.13 |
+| `pm1s_100.1` | 0 | 0 | best 136, bound 128 on every seed, for both | | | | |
+| all | 89 | 89 | **0.94 (0.89–1.01)**, 88 runs | | 0.93 (0.88–0.98) | 1.02 (1.00–1.04) | 0.90 |
+
+- **The gain is smaller than three seeds showed.** Seeds 1 to 3 give 0.89 (0.81–0.98), seeds 4 to 10 give 0.97 (0.89–1.05). The difference is the noise of the seeds; the older MaxCDCL builds of seeds 1 to 3 explain about 0.007 of it. At three seeds two standard errors are about ±9% on the whole set, at ten about ±6%.
+- **Solved: 89 runs each.** The two runs that only one solver solves are near misses in opposite directions. On `sbm` seed 5 ours finds the optimum (253) but does not prove it in 180 s; MaxCDCL proves it in 110 s. On `reg4` seed 7 ours proves the optimum in 47 s; MaxCDCL has it (46) at 180 s, with lower bound 32. Counted at the limit, the two would take the whole set to about 0.93.
+- **Where the rule wins:** `reg4` (0.69; lower on every seed both solve, and seed 7) and `sbm` (0.88; lower on all 9, but seed 5); probably `random_support` (0.84, lower on 8 of 10).
+- **Where it loses:** `threshold128_9` (1.13) and probably `max_cut_60_500_6` (1.12, lower on 3 of 10; 1.29 at three seeds).
+- **Even:** `max_cut_60_420_6`, `pm1s_100.9` and `gnp-d16` (1.00 to 1.01). `kbtree` is too noisy to tell: 0.42 to 2.77 by seed, so its 0.59 at three seeds was luck.
+- **The cost per conflict** stays at MaxCDCL's or slightly above (1.02); the gain comes from fewer conflicts (0.93).
+- **`threshold128_9` is one run, not ten.** Each solver gives the same conflict count on all ten seeds (MaxCDCL 208,291, ours 219,794), so the seed does not reach this instance's search. Its loss is fixed: no constraint ever fires there (C20, steps 1 and 2), yet the encoding adds 82 auxiliary variables and 2,038 clauses at the start of the search (8,759 against 6,721). MaxCDCL finds 129 equivalent literals among them and rewrites 1,085 clauses with them (none without our clauses), and the run takes 1.06 of the conflicts and 1.23 of MaxCDCL's `s_propagations` (seed 2). A lead for the loss, not tested.
+- **For the rules chosen on three seeds** (C20, steps 3 to 6): their differences on the progress set (0.90 to 0.99) lie within the noise of three seeds. Between rules the 181-instance sample is the better instrument; the progress set at ten seeds places a version against MaxCDCL to about ±6%.
+
+## C20: `pm1s_100.1` to completion (17 November)
+
+**Why** (the user: "This is exactly the kind of hard instance that we should aim to solve ... opening the door to more instances that can be solved fast will really make the difference"). `pm1s_100.1` is the one graph of the ten `pm1s_100` that MaxCDCL does not solve in 180 s (the others: 40 to 161 s, seed 1). In all 20 progress-set runs both solvers stop with best cost 136 and lower bound 128. The Biq Mac library gives the maximum cut 126; with 262 edges of weight +1 our cost is 262 − 126 = 136, so both solvers find the optimum in 180 s and only the proof is missing. The bound 128 says nothing about the proof: MaxCDCL first asks for solutions under caps that double (2, 4, ..., 256) and prints `c LB` when a cap fails; its branch and bound then prints no bound until it ends. In the 180 s runs the current rule finds 136 sooner than MaxCDCL: median 70 s against 107 s, sooner on 8 of 10 seeds. The rule keeps 27 of the 100 constraints there (the budget drops 73).
+
+**Run.** `tools/analysis/c20_single.py run --label pm1s1`, seed 1, 3,600 s of CPU, binary `9b237a438fa5`; the current rule with budgets 1, 2 and 4 (`-acdc-budget`), and every constraint (`-acdc-encode` alone).
+
+| configuration | constraints | CPU s | conflicts | conflicts per s | instructions | 136 found at |
+|---|---:|---:|---:|---:|---:|---:|
+| MaxCDCL | 0 | 207 | 155,130 | 748 | 1.79e12 | 100 s |
+| the current rule (budget 1) | 27 | 214 | 150,531 | 702 | 1.82e12 | 70 s |
+| budget 2 | (not read) | 268 | 174,289 | 650 | 2.29e12 | 94 s |
+| budget 4 | (not read) | 257 | 162,698 | 632 | 2.10e12 | 51 s |
+| every constraint | 100 | 284 | 148,682 | 524 | 2.26e12 | 47 s |
+
+- **Not a hard instance.** MaxCDCL proves the optimum in 207 s, 27 s past the progress set's limit.
+- **The constraints do not shorten the proof.** Conflicts 0.96 to 1.12 of MaxCDCL's, with or without the budget. They find the optimum sooner (47 to 94 s against 100 s), but most of the time goes to the proof after it.
+- **More constraints cost per conflict.** With every constraint each conflict takes 1.43 times MaxCDCL's time (524 against 748 conflicts per second), so the run takes 1.37 times as long. On this instance the budget does not hold back a gain.
+- One seed: conflict counts move by more than these differences between seeds.
+
+## C20: where MaxCDCL's conflicts lie on `pm1s_100.1` (17 November)
+
+**The hypothesis and the test** (the user: "And how are you planning to prove the hypothesis?"; then "Yes, go ahead"). On `pm1s_100.1` most of the work comes after the optimum is found, and there our constraints are redundant: the assignments the search still has to rule out satisfy them anyway. The test records MaxCDCL's own search, without our constraints in the formula, and checks each conflict's partial assignment against our 100 constraints. A conflict in an assignment that breaks a constraint lies in a branch our constraints would have cut.
+
+**Run.** The switch `-acdc-conflict-trail` (`maxacdc/FORK.md`), binary `5b04745e47b7`; MaxCDCL without other switches, seeds 1 to 3, 3,600 s. All three prove the optimum 136 (204, 183 and 195 s; 155,130, 139,044 and 148,384 conflicts); seed 1 repeats the run without the switch conflict for conflict. The check: `tools/analysis/c20_trail.py` (`results/c20_trail_pm1s1.csv`; the trails, 16 to 18 MB each, in `results/raw/c20_trail/`, not committed). Its constraints equal the fork's: the same preferred literal and bound for all 100 variables. The gate passed for the new switch (with `-acdc-encode`, the current rule and the switch alone; both draws, seeds 1 and 2).
+
+**Share of the conflicts whose partial assignment breaks at least one of our constraints:**
+
+| seed | conflicts | opening (caps 2, 4, ..., 128) | until the optimum | after the optimum | all |
+|---|---:|---:|---:|---:|---:|
+| 1 | 155,130 | 0.9% of 21,029 | 13.2% of 52,294 | 1.3% of 81,807 | 5.3% |
+| 2 | 139,044 | 0.7% of 15,833 | 8.6% of 36,640 | 2.6% of 86,571 | 4.0% |
+| 3 | 148,384 | 1.0% of 26,439 | 11.6% of 31,290 | 4.0% of 90,655 | 5.1% |
+
+- **The hypothesis holds on this instance.** After the optimum is found (53 to 62% of the conflicts), MaxCDCL's search almost never enters an assignment that breaks one of our constraints: 1.3 to 4.0% of its conflicts. There the constraints have next to nothing to cut.
+- **Before the optimum they have more to cut** (8.6 to 13.2%), which fits the runs with them: the optimum comes sooner (47 to 94 s against 100 s, seed 1).
+- **Not measured:** an indirect effect through the literals the constraints force, which could bring the lookahead to its bound sooner. The runs with the constraints show none: 0.96 to 1.12 of MaxCDCL's conflicts.
+- Where a conflict's assignment breaks constraints, it breaks about 2 to 3 of them.
+
+## C20: branching first on a group of variables, step 1 on `pm1s_100.1` (17 November)
+
+**The idea** (the user: "If we have a small core of constraints that is satisfiable by a small number of assignments, we can branch early on these constraints and cut branches closer to the root, which should also result in greater savings"; then "Yes, start with step 1"). If the search decides the variables of a group S first, every assignment of S that already breaks one of our constraints is cut at depth |S|. Step 1: are there small groups whose constraints rule out most of their assignments?
+
+**Run.** `tools/analysis/c20_core.py` (`results/c20_core_pm1s1.csv`): groups grown greedily from each of the 100 variables (each step adds the variable that gives the most constraints the group alone can break), and 100 random groups per size; for each group the share of its 2^k assignments that break none of our constraints, exactly up to 20 variables, else from random assignments. The constraints are the fork's (checked against `-acdc-encode-dump`). Propagation is not counted.
+
+| k variables decided first | best group: share left | constraints it can break | levels of the tree saved | random groups: share left (median) |
+|---:|---:|---:|---:|---:|
+| 10 | 70% | 4 | 0.5 | 100% |
+| 15 | 54% | 6 | 0.9 | 100% |
+| 20 | 42% | 11 | 1.2 | 100% |
+| 30 | 14% | 23 | 2.8 | 89% |
+| 40 | 4.1% | 36 | 4.6 | 60% |
+| 50 | 0.39% | 50 | 8.0 | 23% |
+| 100 | < 5e-7 | 100 | > 21 | 0% |
+
+- **No small core on this instance.** Even the best group of 20 variables keeps 42% of its assignments: about one level of the tree saved. The constraints are strong only with most variables set (8 levels at 50, more than 21 at 100).
+- **Why.** Each constraint can cut only once its variable and more than half of its 7 to 10 neighbours are set. In this sparse graph no small group holds most of the neighbours of many of its members.
+- **MaxCDCL closes its branches much earlier.** At its conflicts (`-acdc-conflict-trail`, seeds 1 to 3) only 16 to 24 of the 100 variables are set (median 18; decision level about 11), also after the optimum is found. At that depth our constraints can cut at most about half of the assignments of the best group, and nothing of a random one. This explains both earlier results: MaxCDCL's search rarely meets the constraints (1.3 to 4.0% of its conflicts after the optimum), and adding them does not shorten the proof.
+- So branching first on a group of variables would not help on `pm1s_100.1`.
+
+## C20: `pm1s_100.1` with the optimum known from the start (17 November)
+
+**The question** (the user: "But if the constraints help find the actual optimum faster, then MaxCDCL would work with a tighter lower bound and thus be able to cut more. I don't understand why this is not happening"; then "Wouldn't it be helpful in principle if MaxCDCL knew from early on a tighter lower bound on the optimum?"). How much can finding the optimum sooner save at most? MaxCDCL's switch `-init-ub=136` starts the search with the optimum's cost as its upper bound, so the run after its opening is the proof that nothing costs less.
+
+**Run.** Binary `5b04745e47b7`, seeds 1 to 3, 3,600 s; MaxCDCL and the current rule with `-init-ub=136` (raw output in `results/raw/c20_initub/`, not committed). Without it: MaxCDCL's runs of the conflict trail.
+
+| seed | MaxCDCL | MaxCDCL, optimum known | the current rule, optimum known |
+|---:|---:|---:|---:|
+| 1 | 155,130 conflicts (204 s) | 158,695 (221 s) | 124,698 (179 s) |
+| 2 | 139,044 (183 s) | 115,100 (157 s) | 121,339 (177 s) |
+| 3 | 148,384 (195 s) | 128,764 (172 s) | 122,134 (174 s) |
+
+- **Knowing the optimum from the start saves MaxCDCL little:** 0.90 of its conflicts on average (1.02, 0.83, 0.87), 0.94 of its time. This is the most that finding the optimum sooner can give on this instance. The constraints find it sooner (seed 1: 47 to 94 s against 100 s), so they can take only part of that, less than the differences between seeds.
+- **The search before the optimum is mostly not wasted:** the branches it closes under the upper bounds 137 to 142 stay closed (learnt clauses), and the proof needs them closed anyway. MaxCDCL's conflicts at those bounds and after the optimum trade off: seed 1 spends 44,000 before and 81,807 after, seed 3 23,000 before and 90,655 after.
+- **With the optimum known, the rule needs 0.92 of MaxCDCL's conflicts** (0.79, 1.05, 0.95) and 0.97 of its time: within the noise of three seeds.
+
+## C20: does the share of conflicts in broken assignments predict the gains? (17 November)
+
+**The question** (the user: "So, our goal should be to look for classes of instances where the constraints can really cut the search"; then "Yes, start with step 1"). On `pm1s_100.1` only 1 to 4% of MaxCDCL's conflicts after the optimum lie in an assignment that breaks one of our constraints, and the constraints do not shorten the search. If that share predicts where the rule gains, it can screen classes with one recorded MaxCDCL run per instance and no run of ours.
+
+**Run.** MaxCDCL with `-acdc-conflict-trail` (binary `5b04745e47b7`), seed 1, on the seven Max 2-SAT and Max-Cut instances of the progress set, all solved in 20 to 109 s; `pm1s_100.1` from the earlier trail. `tools/analysis/c20_trail.py --rule "<the current rule>"` gives the share for every variable's constraint and for the constraints the rule keeps (the K lines of a one-second `-acdc-use` run).
+
+| instance | the rule against MaxCDCL (10 seeds) | constraints the rule keeps | share after the optimum: the rule's constraints | every constraint | variables set at a conflict (median) |
+|---|---:|---:|---:|---:|---:|
+| `gen-maxcut-reg4-160_s1` | 0.69 | 106 of 160 | 10.7% | 13.5% | 20 of 160 |
+| `gen-random_support-80_s3` | 0.84 | 9 of 80 | 15.6% | 16.1% | 18 of 80 |
+| `gen-maxcut-sbm-140_s1` | 0.88 | 20 of 140 | 0.1% | 0.3% | 15 of 140 |
+| `gen-gnp-d16-90_s2` | 1.00 | 11 of 90 | 0.8% | 15.4% | 20 of 90 |
+| `pm1s_100.9` | 1.01 | 32 of 100 | 0.4% | 0.8% | 18 of 100 |
+| `max_cut_60_420_6` | 1.01 | 9 of 60 | 0.2% | 0.7% | 16 of 60 |
+| `pm1s_100.1` | about 1 (seed 1 to completion) | 27 of 100 | 0.4% | 1.3% | 18 of 100 |
+| `max_cut_60_500_6` | 1.12 | 8 of 60 | 0.1% | 0.3% | 17 of 60 |
+
+- **The share predicts the gains on 7 of the 8 instances,** once it counts the constraints the rule keeps: 10.7 and 15.6% where the rule gains most (`reg4`, `random_support`), under 1% where it does not gain.
+- **`gnp-d16`: the selection is the limit, not the constraints.** All 90 constraints would cut 15.4% of the conflicts after the optimum; the budget keeps 11 that cut 0.8%. Every constraint at once costs more than it saves there (step 7c: 1.32 of MaxCDCL's instructions, three seeds), so the share of a constraint has to be weighed against its encoding.
+- **`sbm` is the exception:** the rule gains (0.88, lower on all 9 seeds both solve) while its constraints cut almost nothing in MaxCDCL's search. Something else is at work there; open.
+- MaxCDCL closes its branches with 15 to 20 variables set on every instance, whatever their number (60 to 160).
+- So the share is a screen: without it no gain (6 of 7), with it a gain where the constraints kept are the ones that cut.
+
+## C20: larger instances of the classes where MaxACDC gains, an hour each (17 November)
+
+**The question** (the user: "Can we just find larger and structurally similar examples of instances on which we win?", then "Let us start with an hour limit"). On the progress set MaxACDC gains on three generated classes: `reg4` (0.69 of MaxCDCL's instructions, 10 seeds), `random_support` (0.84) and `sbm` (0.88). Do the gains hold on larger instances from the same generators, and does MaxACDC solve instances that MaxCDCL does not?
+
+**Run.** The 14 generated instances of these classes that MaxCDCL does not solve in 3 minutes (`results/c19_maxcdcl.csv`, seed 1). MaxCDCL and MaxACDC (the current settings), solver seed 1, an hour of CPU each (the limit of the MaxSAT Evaluation), 6 runs at a time, binary `5b04745e47b7` (`tools/analysis/c20_frontier.py`; rows in `results/c20_frontier.csv`; MaxCDCL's 8 solved runs also in the store). Names without the prefix `gen-maxcut-` or `gen-`.
+
+| instance | constraints kept | MaxCDCL | MaxACDC | instructions, MaxACDC / MaxCDCL |
+|---|---:|---|---|---:|
+| `reg4-160_s3` | 106 of 160 | 1316 s | 411 s | 0.32 |
+| `reg4-190_s1` | 126 of 190 | not solved, best 56 | not solved, best 56 | |
+| `reg4-190_s2` | 126 of 190 | not solved, best 58 | not solved, best 54 | |
+| `reg4-190_s3` | 126 of 190 | 2581 s | not solved, best 52 (the optimum) | |
+| `sbm-140_s2` | 21 of 140 | 233 s | 132 s | 0.55 |
+| `sbm-180_s1` | 20 of 180 | not solved, best 439 | not solved, best 439 | |
+| `sbm-180_s2` | 22 of 180 | 2518 s | 2696 s | 1.03 |
+| `sbm-180_s3` | 22 of 180 | 3351 s | 3594 s | 1.02 |
+| `sbm-220_s1` to `_s3` | 21, 22, 22 of 220 | no solution | no solution | |
+| `random_support-90_s1` | 10 of 90 | 429 s | 587 s | 1.36 |
+| `random_support-90_s2` | 12 of 90 | 434 s | 406 s | 0.90 |
+| `random_support-90_s3` | 10 of 90 | 1002 s | 1037 s | 0.99 |
+
+- **No instance opens.** MaxCDCL solves 8, MaxACDC 7. MaxACDC solves none that MaxCDCL does not solve, and it loses `reg4-190_s3`: it finds the optimum (52) only at 3100 s, MaxCDCL at 108 s.
+- **The gains stay at the sizes of the progress set:** 0.32 on `reg4-160_s3` (7 minutes against 22) and 0.55 on `sbm-140_s2`. On the larger instances MaxACDC is even or behind: `sbm-180` 1.02 and 1.03, `random_support-90` 0.90 to 1.36. Where both solve: 0.81 over 7 instances, all of it from the two smaller ones.
+- **`sbm-180`: MaxACDC's search has as many conflicts as MaxCDCL's** (0.998 and 0.997 of them), and 96 to 98% of each run comes after the optimum is found. The 20 to 22 constraints change nothing there; each conflict costs 2 to 4% more instructions.
+- **`reg4-190`: MaxACDC keeps 126 of 190 constraints and does not gain.** On `_s2` its best is better (54 against 58), on `_s1` the same.
+- **`sbm-220`: no solution from either in the hour.** MaxCDCL's opening proves that no cut costs under 256, then spends the hour on the cap of 512.
+- One seed per instance, so each ratio is rough.
+
+## C20: `reg4-190_s3`, two more seeds and the optimum given (17 and 18 November)
+
+**Run** (started before the user had agreed; the user: "since you already started it, let it finish"). `tools/analysis/c20_single.py`, binary `5b04745e47b7`, an hour of CPU each: with `-init-ub=52` (the optimum's cost given at the start, seed 1) MaxCDCL, MaxACDC and every constraint (all 190); without it MaxCDCL and MaxACDC with seeds 2 and 3 (`results/c20_single_reg4-190-s3-ub.csv`, `results/c20_single_reg4-190-s3-seeds.csv`; MaxCDCL's solved seed 3 also in the store). Seed 1 without it from the hour runs (`results/c20_frontier.csv`).
+
+| seed | MaxCDCL | MaxACDC (126 constraints) |
+|---|---|---|
+| 1 | 2,581 s; cost 52 found at 108 s | not solved; 52 found at 3,100 s |
+| 2 | not solved; 52 found at 32 s | not solved; 52 found at 3,186 s |
+| 3 | 2,671 s; 52 found at 23 s | 1,887 s; 52 found at 238 s |
+| 1, cost 52 given at the start | not solved (2.53 million conflicts) | 1,284 s (1.16 million conflicts); every constraint 1,810 s |
+
+- **MaxACDC reaches cost 52 later on every seed:** 238 to 3,186 s against 23 to 108 s.
+- **With 52 given at the start MaxACDC finishes in 1,284 s and MaxCDCL does not finish in the hour,** although MaxCDCL's ordinary runs finish in 2,581 and 2,671 s (seeds 1 and 3). One seed with the cost given.
+- **Every constraint takes 1.41 times the time of the 126 kept** (with 52 given).
+- MaxCDCL's phases (`core/Solver.cc`): a new variable's first value is true (`newVar`, polarity false), then the last value (phase saving 2), and in the LRB phases of the search the values of the best model, reset at every restart once there is one (lines 5255 to 5258). On Max-Cut every preferred literal is positive, so after the first solution about half of the decisions take the value that is not preferred first.
+- Read with C26: the constraints may make a given cost harder to reach and lower costs easier to rule out.

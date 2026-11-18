@@ -9,6 +9,9 @@ Run in solver/:
 Each configuration is name=switches (empty switches: MaxCDCL, the fork without switches). The binary is copied once
 per label into results/raw/c20_single_<label>/ with the complete stdout of each run (not committed); every row goes to
 results/c20_single_<label>.csv, with the course of the best cost (o_trace) and the last lower bound (lb).
+C20 (17 Nov): a run with -init-ub=<cost> at the optimum only proves that nothing costs less (exit code 20, no model;
+status ok, see c19_dev.run_one); a solved run of MaxCDCL (empty switches) also goes to the store
+(results/maxcdcl_baseline.csv, source c20_single) unless the store already holds its instance and seed.
 """
 import argparse
 import math
@@ -16,7 +19,7 @@ import shlex
 import shutil
 import sys
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -53,11 +56,16 @@ def do_run(a):
         row = D.run_one(frozen, a.instance, flags, seed, a.limit, sub)
         row.update(group="c20_single", family=a.label, instance=a.instance, config=name, seed=seed, limit=a.limit,
                    binary_sha=bsha, commit=cm)
-        return row
+        return row, flags
 
     with ThreadPoolExecutor(max_workers=a.jobs) as ex:
-        for row in ex.map(task, jobs):
+        for f in as_completed([ex.submit(task, j) for j in jobs]):
+            row, flags = f.result()
             D.append(out_csv, [row], D.FIELDS)
+            if not flags and row["status"] == "ok" and (row["instance"], row["seed"]) not in D.stored_by_path():
+                srow = {k: row.get(k, "") for k in D.mb.FIELDS}
+                srow.update(path=row["instance"], optimum=row["best"], source="c20_single")
+                D.mb.append([srow])
             print(f"  {row['config']:10s} s{row['seed']} {row['status']:8s} {float(row['user'] or 0):7.1f} s, "
                   f"{row['conflicts']} conflicts, best {row['best'] or '-'}, lb {row['lb'] or '-'}, "
                   f"{time.time() - t0:.0f} s in all", flush=True)

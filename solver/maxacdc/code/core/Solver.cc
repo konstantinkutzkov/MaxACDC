@@ -5279,6 +5279,9 @@ lbool Solver::search(int& nof_conflicts) {
     // every soft literal is assigned and the lookahead has nothing to bound.
     if (confl != CRef_Undef || softConflictFlag ||
         (!(encOn && encInComp()) && !lookahead())) {
+      // MaxACDC (C20, 17 Nov): the kind of the conflict for -acdc-conflict-trail: p a clause false
+      // under propagation, s the soft-conflict flag, l the lookahead's bound
+      const char trailKind = confl != CRef_Undef ? 'p' : (softConflictFlag ? 's' : 'l');
       if (confl == CRef_Undef && !softConflictFlag) {
         assert(LHconfl != CRef_Undef);
         confl = LHconfl;
@@ -5290,6 +5293,7 @@ lbool Solver::search(int& nof_conflicts) {
         step_size -= step_size_dec;
       conflicts++;
       if (encOn && encInComp()) encCompConflicts++;  // MaxACDC (C18, step 6)
+      if (trailOut) trailWrite(trailKind);  // MaxACDC (C20, 17 Nov): -acdc-conflict-trail
       nof_conflicts--;
       subconflicts++;
       myConflicts++;

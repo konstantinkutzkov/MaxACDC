@@ -162,6 +162,7 @@ static void interruptedExit() {
     printf("c *** INTERRUPTED ***\n");
   }
   if (solver->encOn) solver->encPrint();     // MaxACDC (C18)
+  if (solver->trailOut) fflush(solver->trailOut);  // MaxACDC (C20): -acdc-conflict-trail
   fflush(stdout);                            // MaxACDC: _exit() does not flush
   _exit(1);
 }
@@ -244,6 +245,12 @@ int main(int argc, char** argv) {
                          "at the start and write them to this file at the end of the "
                          "run (C15, step 1; C20, step 1); the search is unchanged.",
                          "");
+    StringOption c20_trail("MAXACDC", "acdc-conflict-trail",
+                           "Write one line at every conflict of the search to this file: "
+                           "its number, its kind, the upper bound, the decision level and "
+                           "the values of the original variables (C20, 17 Nov); the search "
+                           "is unchanged.",
+                           "");
     BoolOption c18_encode("MAXACDC", "acdc-encode",
                           "Give every variable its constraint of Lemma 2.4' and write it "
                           "at the start as clauses in its smallest exact form (C17, C18; "
@@ -303,6 +310,14 @@ int main(int argc, char** argv) {
       exit(1);
     }
     S.hookOn = S.useOn;
+    if (*(const char*)c20_trail) {  // MaxACDC (C20, 17 Nov): -acdc-conflict-trail
+      S.trailOut = fopen((const char*)c20_trail, "w");
+      if (S.trailOut == NULL) {
+        printf("c acdc-conflict-trail: cannot write %s\n", (const char*)c20_trail);
+        exit(1);
+      }
+      setvbuf(S.trailOut, NULL, _IOFBF, 1 << 20);
+    }
     S.encOn = c18_encode;  // MaxACDC (C18)
     S.encDump = c18_dump;
     S.encBudget = c20_budget;  // MaxACDC (C20, step 3)

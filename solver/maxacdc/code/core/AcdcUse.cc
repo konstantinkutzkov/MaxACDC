@@ -161,3 +161,17 @@ void Solver::useWrite() {
          useClauses.size(), useCalls, useCuts);
   fflush(stdout);
 }
+
+// C20 (17 Nov): -acdc-conflict-trail. One line per conflict of the search: the conflict's number, its
+// kind (p: a clause false under propagation, s: the soft-conflict flag, l: the lookahead's bound), the
+// upper bound and the decision level at that moment, and the value of each original variable (1, 0,
+// or . for unassigned). tools/analysis/c20_trail.py checks the lines against the constraints.
+void Solver::trailWrite(char kind) {
+  static std::string vals;
+  vals.resize(nbOrignalVars);
+  for (Var v = 0; v < nbOrignalVars; v++) {
+    lbool x = value(v);
+    vals[v] = x == l_True ? '1' : (x == l_False ? '0' : '.');
+  }
+  fprintf(trailOut, "%" PRIu64 " %c %" PRId64 " %d %s\n", conflicts, kind, UB, decisionLevel(), vals.c_str());
+}

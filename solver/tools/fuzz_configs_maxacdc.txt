@@ -9,3 +9,4 @@
 -acdc-encode -acdc-max-delay=5 -acdc-budget=1 -acdc-order-delay   # C20 step 4: the delay gate, then the budget, filled by delay
 -acdc-encode -acdc-max-delay=5 -acdc-budget=1 -acdc-order-delay -acdc-order-degree=-1   # C20 step 5: ties by the degree in short hard clauses, lowest first
 -acdc-encode -acdc-max-delay=5 -acdc-budget=1 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only   # C20: the current rule (with hard clauses delay <= 5, budget 1, lowest degree first; without them budget 1 by size)
+-acdc-conflict-trail=/dev/null   # C20 (17 Nov): the conflict trail, without our constraints (the search must not change)
