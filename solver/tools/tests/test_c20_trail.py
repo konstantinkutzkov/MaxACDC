@@ -48,12 +48,17 @@ class TrailTest(unittest.TestCase):
 
 class PhasesTest(unittest.TestCase):
     def test_opening_search_and_after_the_optimum(self):
-        # caps 2, 4, 128 (the opening), the first solution's 255, better ones, then the final 136
-        ubs = np.array([2, 4, 128, 128, 126, 255, 250, 136, 136, 136])
+        # caps 2, 4, 128 that fail, the cap 256 that succeeds (the opening, C24), its first solution 255, a better
+        # one, then the final 136
+        ubs = np.array([2, 4, 128, 256, 256, 255, 250, 136, 136, 136])
         opening, until, after = T.phases(ubs)
         self.assertEqual(np.nonzero(opening)[0].tolist(), [0, 1, 2, 3, 4])
         self.assertEqual(np.nonzero(until)[0].tolist(), [5, 6])
         self.assertEqual(np.nonzero(after)[0].tolist(), [7, 8, 9])
+
+    def test_no_solution_is_all_opening(self):
+        opening, until, after = T.phases(np.array([2, 4, 8, 8]))
+        self.assertEqual((int(opening.sum()), int(until.sum()), int(after.sum())), (4, 0, 0))
 
 
 if __name__ == "__main__":

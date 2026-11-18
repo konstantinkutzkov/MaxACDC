@@ -1,0 +1,51 @@
+group,instance,why,status_3min,best_3min,lb_3min
+gen-maxcut-sbm-220,data/converted/data/generated/c19/gen-maxcut-sbm-220/gen-maxcut-sbm-220_s2.mc.wcnf,hour run: not solved,,,
+gen-maxcut-sbm-220,data/converted/data/generated/c19/gen-maxcut-sbm-220/gen-maxcut-sbm-220_s3.mc.wcnf,hour run: not solved,,,
+gen-maxcut-sbm-220,data/converted/data/generated/c19/gen-maxcut-sbm-220/gen-maxcut-sbm-220_s1.mc.wcnf,hour run: not solved,,,
+gen-maxcut-reg4-190,data/converted/data/generated/c19/gen-maxcut-reg4-190/gen-maxcut-reg4-190_s3.mc.wcnf,hour run: solved in 2581 s,,,
+gen-maxcut-reg4-190,data/converted/data/generated/c19/gen-maxcut-reg4-190/gen-maxcut-reg4-190_s2.mc.wcnf,hour run: not solved,,,
+gen-maxcut-reg4-190,data/converted/data/generated/c19/gen-maxcut-reg4-190/gen-maxcut-reg4-190_s1.mc.wcnf,hour run: not solved,,,
+gen-maxcut-sbm-180,data/converted/data/generated/c19/gen-maxcut-sbm-180/gen-maxcut-sbm-180_s2.mc.wcnf,hour run: solved in 2518 s,,,
+gen-maxcut-sbm-180,data/converted/data/generated/c19/gen-maxcut-sbm-180/gen-maxcut-sbm-180_s1.mc.wcnf,hour run: not solved,,,
+gen-maxcut-sbm-140,data/converted/data/generated/c19/gen-maxcut-sbm-140/gen-maxcut-sbm-140_s2.mc.wcnf,hour run: solved in 233 s,,,
+gen-maxcut-sbm-180,data/converted/data/generated/c19/gen-maxcut-sbm-180/gen-maxcut-sbm-180_s3.mc.wcnf,hour run: solved in 3351 s,,,
+gen-random_support-90,data/generated/c19/gen-random_support-90/gen-random_support-90_s1.wcnf,hour run: solved in 429 s,,,
+gen-random_support-90,data/generated/c19/gen-random_support-90/gen-random_support-90_s2.wcnf,hour run: solved in 434 s,,,
+gen-maxcut-reg4-160,data/converted/data/generated/c19/gen-maxcut-reg4-160/gen-maxcut-reg4-160_s3.mc.wcnf,hour run: solved in 1316 s,,,
+gen-random_support-90,data/generated/c19/gen-random_support-90/gen-random_support-90_s3.wcnf,hour run: solved in 1002 s,,,
+biqmac-pm1s,data/converted/data/biqmac/all/mac/rudy/pm1s_100.1.wcnf,hour run: solved in 207 s,,,
+frb,data/mse/frb/maxsat_instances/master_set/unweighted/frb/frb40-19-3.partial.wcnf,a lead of the C20 report,timeout,,
+logic-synthesis,data/mse/logic-synthesis/maxsat_instances/master_set/unweighted/logic-synthesis/normalized-alu4.b.opb.msat.wcnf,a lead of the C20 report,timeout,50,36
+logic-synthesis,data/mse/logic-synthesis/maxsat_instances/master_set/unweighted/logic-synthesis/normalized-e64.b.opb.msat.wcnf,a lead of the C20 report,timeout,47,32
+maxcut/HanLin,data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass5_1.pm3.wcnf,a lead of the C20 report,timeout,79,64
+maxcut/HanLin,data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass5_3.pm3.wcnf,a lead of the C20 report,timeout,79,64
+maxcut/HanLin,data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass5_6.pm3.wcnf,a lead of the C20 report,timeout,81,64
+biqmac-g05,data/converted/data/biqmac/all/mac/rudy/g05_60.3.wcnf,"not solved in 180 s, gap 26%",timeout,347,256
+biqmac-g05,data/converted/data/biqmac/all/mac/rudy/g05_60.0.wcnf,"not solved in 180 s, gap 27%",timeout,349,256
+biqmac-g05,data/converted/data/biqmac/all/mac/rudy/g05_60.7.wcnf,"not solved in 180 s, gap 27%",timeout,350,256
+gen-gnp-d16-120,data/generated/c19/gen-gnp-d16-120/gen-gnp-d16-120_s1.wcnf,"not solved in 180 s, gap 42%",timeout,111,64
+gen-gnp-d16-120,data/generated/c19/gen-gnp-d16-120/gen-gnp-d16-120_s2.wcnf,"not solved in 180 s, gap 45%",timeout,117,64
+gen-gnp-d16-150,data/generated/c19/gen-gnp-d16-150/gen-gnp-d16-150_s3.wcnf,"not solved in 180 s, gap 11%",timeout,144,128
+gen-gnp-d16-150,data/generated/c19/gen-gnp-d16-150/gen-gnp-d16-150_s1.wcnf,"not solved in 180 s, gap 15%",timeout,150,128
+gen-maxcut-reg3-280,data/converted/data/generated/c19/gen-maxcut-reg3-280/gen-maxcut-reg3-280_s1.mc.wcnf,"not solved in 180 s, gap 9%",timeout,35,32
+gen-maxcut-reg3-280,data/converted/data/generated/c19/gen-maxcut-reg3-280/gen-maxcut-reg3-280_s2.mc.wcnf,"not solved in 180 s, gap 11%",timeout,36,32
+gen-maxcut-reg3-280,data/converted/data/generated/c19/gen-maxcut-reg3-280/gen-maxcut-reg3-280_s3.mc.wcnf,"not solved in 180 s, gap 11%",timeout,36,32
+gen-maxcut-reg3-340,data/converted/data/generated/c19/gen-maxcut-reg3-340/gen-maxcut-reg3-340_s2.mc.wcnf,"not solved in 180 s, gap 26%",timeout,43,32
+gen-maxcut-reg3-340,data/converted/data/generated/c19/gen-maxcut-reg3-340/gen-maxcut-reg3-340_s3.mc.wcnf,"not solved in 180 s, gap 26%",timeout,43,32
+gen-maxcut-reg3-340,data/converted/data/generated/c19/gen-maxcut-reg3-340/gen-maxcut-reg3-340_s1.mc.wcnf,"not solved in 180 s, gap 29%",timeout,45,32
+logic-synthesis,data/mse/logic-synthesis/maxsat_instances/master_set/unweighted/logic-synthesis/normalized-ex5.pi.opb.msat.wcnf,"not solved in 180 s, gap 9%",timeout,66,60
+logic-synthesis,data/mse/logic-synthesis/maxsat_instances/master_set/unweighted/logic-synthesis/normalized-rot.b.opb.msat.wcnf,"not solved in 180 s, gap 14%",timeout,116,100
+logic-synthesis,data/mse/logic-synthesis/maxsat_instances/master_set/unweighted/logic-synthesis/normalized-max1024.pi.opb.msat.wcnf,"not solved in 180 s, gap 20%",timeout,261,208
+maxclique,data/mse/maxclique/maxsat_instances/master_set/unweighted/maxclique/structured/p_hat700-2.clq.wcnf,"not solved in 180 s, gap 2%",timeout,656,642
+maxclique,data/mse/maxclique/maxsat_instances/master_set/unweighted/maxclique/structured/p_hat500-3.clq.wcnf,"not solved in 180 s, gap 7%",timeout,452,422
+maxclique,data/mse/maxclique/maxsat_instances/master_set/unweighted/maxclique/structured/brock400_3.clq.wcnf,"not solved in 180 s, gap 8%",timeout,369,341
+maxcut/bipartite,data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-38.wcnf,"not solved in 180 s, gap 20%",timeout,160,128
+maxcut/bipartite,data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-44.wcnf,"not solved in 180 s, gap 20%",timeout,160,128
+maxcut/bipartite,data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.7-1.wcnf,"not solved in 180 s, gap 20%",timeout,161,128
+maxcut/dimacs_mod,data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/p_hat700-3.clq.wcnf,"not solved in 180 s, gap 4%",timeout,267,256
+maxcut/dimacs_mod,data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/p_hat300-3.clq.wcnf,"not solved in 180 s, gap 5%",timeout,269,256
+maxcut/dimacs_mod,data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/dimacs_mod/p_hat500-3.clq.wcnf,"not solved in 180 s, gap 10%",timeout,285,256
+maxcut/random,data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/max_cut_60_560_1.asc.wcnf,"not solved in 180 s, gap 38%",timeout,205,128
+maxcut/random,data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/max_cut_60_600_8.asc.wcnf,"not solved in 180 s, gap 42%",timeout,221,128
+maxcut/random,data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/random/max_cut_60_600_1.asc.wcnf,"not solved in 180 s, gap 43%",timeout,224,128
+maxcut/toolBarTeam,data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/toolBarTeam/t7pm3-9999.spn.wcnf,"not solved in 180 s, gap 43%",timeout,223,128

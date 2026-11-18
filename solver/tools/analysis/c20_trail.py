@@ -17,8 +17,9 @@ constraints have little to cut where the search spends its time. The conflicts a
 MaxCDCL's opening (it asks for solutions under caps that double, 2, 4, 8, ..., until one succeeds), the search
 until it holds its final upper bound (the optimum), and the search after that. The recorded upper bound is MaxCDCL's
 internal count (UB = falseLits.size()), offset from the printed cost: during the opening it is the cap, after it
-the cost of the best solution, highest at the first one; so the opening ends at the first conflict with the highest
-upper bound, and the last part starts where the upper bound takes its last value.
+the cost of the best solution. The highest value is the cap that succeeds; the opening, its search included, ends at
+its first solution, the first conflict after it with a lower upper bound (C24, 18 Nov; the C20 report: until then the
+opening ended where that cap's search began). The last part starts where the upper bound takes its last value.
 
 With --rule "<switches of the fork>" it also gives the share for the constraints that rule keeps (the K lines of
 -acdc-use, from a one-second run of the fork), next to the share for every variable's constraint.
@@ -124,10 +125,12 @@ def broken(vals, cons):
 
 
 def phases(ubs):
-    """The opening (until the first conflict with the highest upper bound), the search until the final upper bound,
-    and after it."""
+    """The opening (the caps, the one that succeeds included, until its first solution), the search until the final
+    upper bound, and after it."""
     m = len(ubs)
-    start = int(np.argmax(ubs))
+    top = int(np.argmax(ubs))
+    lower = np.nonzero(ubs[top:] < ubs[top])[0]
+    start = top + int(lower[0]) if len(lower) else m  # no solution: the whole run is the opening
     differ = np.nonzero(ubs != ubs[-1])[0]
     last = int(differ[-1]) + 1 if len(differ) else 0
     last = max(last, start)

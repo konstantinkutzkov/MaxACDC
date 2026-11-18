@@ -70,14 +70,20 @@ def panel_instances():
 
 
 def header_counts(path):
-    """Variables, hard and soft clauses of a WCNF file (2022 format: 'h' lines are hard)."""
+    """Variables, hard and soft clauses of a WCNF file, in either format: the 2022 one ('h' lines are hard) or the
+    older one (a top weight in the 'p wcnf' line; a clause of that weight or more is hard). C24 (18 Nov; the C20
+    report): until then only 'h' lines counted as hard, and comment lines such as 'c{' counted as soft clauses."""
     nv = hard = soft = 0
+    top = None
     with open(path) as f:
         for line in f:
             t = line.split()
-            if not t or t[0] in ("c", "p"):
+            if not t or t[0].startswith("c"):
                 continue
-            if t[0] == "h":
+            if t[0] == "p":
+                top = int(t[4]) if len(t) > 4 else None
+                continue
+            if t[0] == "h" or (top is not None and int(t[0]) >= top):
                 hard += 1
             else:
                 soft += 1

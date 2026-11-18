@@ -1575,11 +1575,11 @@ Per instance on the progress set: `max_cut_60_420_6` 1.04, `max_cut_60_500_6` 1.
 
 **Share of the conflicts whose partial assignment breaks at least one of our constraints:**
 
-| seed | conflicts | opening (caps 2, 4, ..., 128) | until the optimum | after the optimum | all |
+| seed | conflicts | opening (the caps to 256, until the first solution; recounted 18 Nov, C24) | until the optimum | after the optimum | all |
 |---|---:|---:|---:|---:|---:|
-| 1 | 155,130 | 0.9% of 21,029 | 13.2% of 52,294 | 1.3% of 81,807 | 5.3% |
-| 2 | 139,044 | 0.7% of 15,833 | 8.6% of 36,640 | 2.6% of 86,571 | 4.0% |
-| 3 | 148,384 | 1.0% of 26,439 | 11.6% of 31,290 | 4.0% of 90,655 | 5.1% |
+| 1 | 155,130 | 0.9% of 21,034 | 13.2% of 52,289 | 1.3% of 81,807 | 5.3% |
+| 2 | 139,044 | 0.8% of 15,834 | 8.6% of 36,639 | 2.6% of 86,571 | 4.0% |
+| 3 | 148,384 | 1.1% of 26,440 | 11.6% of 31,289 | 4.0% of 90,655 | 5.1% |
 
 - **The hypothesis holds on this instance.** After the optimum is found (53 to 62% of the conflicts), MaxCDCL's search almost never enters an assignment that breaks one of our constraints: 1.3 to 4.0% of its conflicts. There the constraints have next to nothing to cut.
 - **Before the optimum they have more to cut** (8.6 to 13.2%), which fits the runs with them: the optimum comes sooner (47 to 94 s against 100 s, seed 1).
@@ -1690,3 +1690,64 @@ Per instance on the progress set: `max_cut_60_420_6` 1.04, `max_cut_60_500_6` 1.
 - **Every constraint takes 1.41 times the time of the 126 kept** (with 52 given).
 - MaxCDCL's phases (`core/Solver.cc`): a new variable's first value is true (`newVar`, polarity false), then the last value (phase saving 2), and in the LRB phases of the search the values of the best model, reset at every restart once there is one (lines 5255 to 5258). On Max-Cut every preferred literal is positive, so after the first solution about half of the decisions take the value that is not preferred first.
 - Read with C26: the constraints may make a given cost harder to reach and lower costs easier to rule out.
+
+## C26, step 1: where each run spends its conflicts, from the logs (18 November)
+
+**The question** (C26; the user: "we need to explain first if the optimum bound would really help in combination with constraints"; then "Yes, start with C26 step 1"). The hypothesis: the constraints remove solutions as well as branches, so they could make a given cost harder to reach and lower costs easier to rule out. And phase 1 for free: how soon MaxCDCL's own search reaches its final cost.
+
+**Method, no runs.** `tools/analysis/c26_logs.py` reads the logs on disk (`results/c26_logs.csv`, 105 pairs). A solved run splits by its bound lines (`c UB=<k> succs` and `fails`) into the opening's failed caps, the conflicts to reach the solution of the final cost, and the conflicts after it, below the final cost. Ratios: geometric means, one conflict added to each part. MaxCDCL's seed-1 logs from two builds split the same (three instances checked).
+
+| instance | runs | reach, MaxACDC / MaxCDCL | below | MaxACDC's reach larger and below smaller |
+|---|---:|---:|---:|---:|
+| `max_cut_60_420_6` | 10 seeds, 3 min | 0.99 | 0.58 | 7 of 10 |
+| `max_cut_60_500_6` | 10 | 1.21 | 1.02 | 4 of 10 |
+| `kbtree9_7_3_5_90_6` | 9 | 0.85 | 1.00 (none after it) | 0 of 9 |
+| `pm1s_100.9` | 10 | 0.73 | 1.02 | 3 of 10 |
+| `gen-maxcut-reg4-160_s1` | 9 | 0.56 | 0.66 | 1 of 9 |
+| `gen-maxcut-sbm-140_s1` | 9 | 1.48 | 0.69 | 5 of 9 |
+| `gen-gnp-d16-90_s2` | 10 | 0.62 | 1.84 | 3 of 10 |
+| `gen-random_support-80_s3` | 10 | 0.93 | 0.83 | 5 of 10 |
+| `threshold128_9` | 9 | 1.06 (the whole run) | | 0 of 9 |
+| the hour runs both solve (seed 1; `reg4-190_s3` seed 3; `pm1s_100.1`) | 9 | 0.92 | 0.78 | 4 of 9 (the opposite 4) |
+| control: `maxcut-reg3_s5` (3-regular, every constraint, C18 step 7c) | 10 | 1.03 | 1.10 | 2 of 10 |
+
+- **The hypothesis does not hold in general.** Over the 86 pairs of the 3-minute set MaxACDC needs fewer conflicts on both parts: 0.89 to reach the final cost, 0.91 after it; its reach is larger and its below smaller in 28 pairs, the opposite in 23.
+- **It holds on a few instances:** `sbm-140` (`_s1` over 9 seeds: 1.48 and 0.69; `_s2`, seed 1: 3.21 and 0.30), `reg4-190_s3` (seed 3: 5.88 and 0.54; on seeds 1 and 2 MaxACDC reached 52 only after 3,100 s and did not finish), `random_support-90_s2` (1.25, 0.48), `max_cut_60_420_6` in part. The opposite on `gnp-d16-90_s2` (0.62, 1.84), `random_support-90_s1` (0.94, 1.93) and `pm1s_100.1` (0.44, 1.22); both smaller on `reg4-160` (`_s1` 0.56 and 0.66, `_s3` 0.17 and 0.57).
+- **The control behaves:** on the 3-regular graph, where the constraints remove no optimal cut, both parts stay at MaxCDCL's (1.03, 1.10).
+- **Phase 1 for free.** In MaxCDCL's 172 solved runs with a time course (its 3-minute runs, the progress set's seeds 2 to 10, the hour runs, `reg4-190_s3`, `pm1s_100.1`), the last better solution comes at a median 44% of the run (quartiles 21% and 74%; runs of at least 1 s). Of the runs longer than T, these already hold their final cost at T: 17% at 10 s, 52% at 30 s, 79% at 60 s (66 of 84), 88% at 120 s (28 of 32), 7 of 8 at 300 s.
+- **For C26:** MaxACDC is not in general worse at reaching good solutions; the case for two phases rests on the part after the final cost, which MaxACDC does in fewer conflicts on average (0.91 and 0.78), measured after each solver's own course, so phase 2's start differs. MaxCDCL's own search holds the optimum at 2 minutes on most of its runs that need longer.
+
+## C24, step 1: two fixes in our scripts, and the panel's candidates (18 November)
+
+**The fixes** (both found by the C20 report, §4; no runs):
+- **`tools/analysis/c18_grid.py`, `header_counts`,** counted as hard only the lines of the 2022 format (`h`), and comment lines such as `c{` as soft clauses. Every file in the older format (a top weight in the `p wcnf` line) showed no hard clauses: all 788 instances of the MaxSAT Evaluation in the C18 tables. It now reads the top weight, and the columns `hard` and `soft` of `results/c18_grid.csv` and `c18_step6`, `7`, `7a`, `7b` and `7c` are recounted (no other column changed; `normalized-e64.b`: 1,022 hard and 607 soft, before 0 and 1,632). No conclusion rested on the split: the C18 report's ratio of the encoding to the formula used the sum (now without the comment lines), and C20's pilot reread the top weight itself (`c20_sample.py`).
+- **`tools/analysis/c20_trail.py`, `phases`,** ended MaxCDCL's opening where the search under the cap that succeeds began; the opening now ends at that cap's first solution. The shares after the optimum do not change. On `pm1s_100.1` 1 to 5 conflicts move from the part before the optimum to the opening (the table of "where MaxCDCL's conflicts lie" and `results/c20_trail_pm1s1.csv` recounted; the percentages stay); the progress set's screen gave only the shares after the optimum.
+
+**The candidates** (`tools/analysis/c24_panel.py`, by a fixed rule; `results/c24_candidates.csv`): 42.
+- **15 with MaxCDCL's hour known:** in the panel's window (5 minutes to an hour) `reg4-160_s3` (1,316 s), `reg4-190_s3` (2,581 s), `sbm-180_s2` and `_s3` (2,518 and 3,351 s), `random_support-90_s1` to `_s3` (429, 434 and 1,002 s); not solved in an hour `reg4-190_s1` and `_s2`, `sbm-180_s1`, `sbm-220_s1` to `_s3`; below 5 minutes `sbm-140_s2` (233 s) and `pm1s_100.1` (207 s).
+- **27 to run for an hour:** the C20 report's leads (`frb40-19-3`, `logic-synthesis` `alu4.b` and `e64.b`, HanLin's `spinglass5_1`, `_3` and `_6`), and, per group, up to two of the instances MaxCDCL holds a solution for but does not solve in 3 minutes, the smallest gap between its best cost and its lower bound first: `g05_60.0` and `.3`; `gnp-d16-120_s1` and `_s2`, `gnp-d16-150_s1` and `_s3`; `reg3-280_s1` and `_s2`, `reg3-340_s2` and `_s3` (odd degree: the constraints remove no optimal cut there); `logic-synthesis` `ex5.pi` and `rot.b`; `maxclique` `p_hat700-2` and `p_hat500-3`; the `maxcut` subfamilies `bipartite` (two of the 100 graphs), `dimacs_mod` (`p_hat700-3`, `p_hat300-3`), `random` (`max_cut_60_560_1`, `max_cut_60_600_8`) and `toolBarTeam` (`t7pm3-9999`).
+- **Left out:** `ramsey` and `biqmac-pm1d`, where MaxCDCL holds no solution at 3 minutes on any instance.
+- **Step 2, on the user's go:** MaxCDCL for an hour on the 27: at most 27 CPU-hours, about 4.5 hours with 6 jobs.
+
+## C25, step 1: how often each constraint would cut MaxCDCL's recorded search, against its size (18 November)
+
+**The question** (C25; the user: "First, it questions our bounds on the constraints that can be added (I agree here)"; then "Yes, go on with C25 step 1"). Does the budget's order by size keep the constraints that would cut most, and which properties known before the search go with that?
+
+**Method, no runs.** `tools/analysis/c25_usefulness.py` (per constraint and trail: `results/c25_usefulness.csv`) on the conflict trails of C20: MaxCDCL's own search on the seven Max 2-SAT and Max-Cut instances of the progress set and on `pm1s_100.1` (seeds 1 to 3). Per constraint, the conflicts whose assignment breaks it; its size as the budget counts it (clauses plus auxiliary variables of its smallest exact form, the solver's `encChooseForm` mirrored with `tools/analysis/c18_sizes.py`). The current settings are mirrored too (no hard clauses: by size, then variable, first fit within the soft clauses); the mirror keeps the solver's own number of constraints with the solver's own size on all seven instances. Against it: the same budget filled by what the constraints break (greedy, the most newly covered conflicts per unit of size, chosen on the same trail: an upper bound for any rule known before the search), and every constraint.
+
+| instance (seed 1) | kept | share of the conflicts after the optimum broken by: the kept / the same budget chosen by use / every constraint | whole run |
+|---|---:|---:|---:|
+| `max_cut_60_420_6` | 9 of 60 | 0.2% / 0.4% / 0.7% of 7,496 | 1.5% / 2.8% / 3.9% |
+| `max_cut_60_500_6` | 8 of 60 | 0.1% / 0.3% / 0.3% of 4,956 | 0.9% / 1.5% / 2.5% |
+| `pm1s_100.9` | 32 of 100 | 0.4% / 0.5% / 0.8% of 12,252 | 24.4% / 24.7% / 25.1% |
+| `gen-maxcut-reg4-160_s1` | 106 of 160 | 10.7% / 12.2% / 13.5% of 114,126 | 18.4% / 19.8% / 21.2% |
+| `gen-maxcut-sbm-140_s1` | 20 of 140 | 0.1% / 0.2% / 0.3% of 15,846 | 0.0% / 0.1% / 0.2% |
+| `gen-gnp-d16-90_s2` | 11 of 90 | 0.8% / 12.7% (5 constraints) / 15.4% of 1,104 | 7.7% / 11.1% / 15.4% |
+| `gen-random_support-80_s3` | 9 of 80 | 15.6% / 16.0% / 16.1% of 1,350 | 9.9% / 15.4% / 21.4% |
+| `pm1s_100.1`, seeds 1 to 3 | 27 of 100 | 0.4 to 2.1% / 0.8 to 3.1% / 1.3 to 4.0% | 2.0 to 3.4% / 3.0 to 4.0% / 4.0 to 5.3% |
+
+- **On most instances the selection is not the limit: little of MaxCDCL's search meets any constraint.** After the optimum every constraint together is broken at under 4% of the conflicts on five of the eight instances (`max_cut_60_*`, `pm1s_100.*`, `sbm-140`). Where the constraints meet more, the budget already keeps most of it: `reg4-160` 10.7% of 13.5%, `random_support-80` 15.6% of 16.1%.
+- **`gnp-d16` is the exception:** the budget keeps 11 small constraints that cut 0.8%; 5 chosen by use would cut 12.7% within the same size; every constraint 15.4%. After the optimum is only 1.9% of that run (1,104 of 58,260 conflicts); over the whole run 7.7% against 11.1%. The constraints the budget drops there include one broken at 95 conflicts after the optimum.
+- **A choice made on recorded conflicts does not carry over to another seed:** on `pm1s_100.1` the greedy choice of seeds 1 and 2 (22 constraints) cuts 1.2% after the optimum on seed 3, the current settings 2.1%.
+- **What is known before the search predicts little:** across the constraints of an instance, how often a constraint is broken after the optimum goes weakly with smaller constraints (Spearman's rank correlation with the delay −0.07 to −0.37, with the size and the number of terms about the same; `sbm-140` +0.08; on `reg4-160` all constraints are alike). The order by size already follows that: the kept constraints are broken more often than the dropped ones on six of the eight instances (`random_support-80`: 23.7 against 0.2 conflicts on average), not on `gnp-d16` (0.8 against 3.1) and `pm1s_100.1` seed 1.
+- This counts only conflicts whose assignment already breaks a constraint; what a constraint forces earlier is not counted (step 2's measure would).
