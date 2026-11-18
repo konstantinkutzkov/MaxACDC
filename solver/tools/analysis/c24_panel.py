@@ -25,8 +25,9 @@ for an hour on every candidate without an hour run, seed 1, the report's leads f
 moves with the seed, the --seeds-in-window on the instances whose hour run MaxCDCL solves in 5 minutes to an hour. A
 pair (instance, seed) that MaxCDCL has already solved (the store) or run for an hour is not run again. Rows go to
 results/<label>.csv (label c24_maxcdcl), the complete outputs to results/raw/<label>/out/ (not committed); a solved run
-also goes to the store (results/maxcdcl_baseline.csv, source c24_panel). --first N runs only the first N (a trial under
-another label).
+also goes to the store (results/maxcdcl_baseline.csv, source c24_panel). --first N runs only the next N: one at a time,
+with the user's word before each (the user, 18 Nov: "One at a time means that you stop and ask me when to continue
+after each single run"), or a trial under another label.
 """
 import argparse
 import csv
@@ -150,8 +151,7 @@ def do_run(a):
     todo = run_list(cands, hour, a.seeds_in_window, done)
     if a.first:
         todo = todo[:a.first]
-    D.check_label(raw, dict(binary=bsha, limit=a.limit, per_group=a.per_group, seeds_in_window=a.seeds_in_window,
-                            first=a.first))
+    D.check_label(raw, dict(binary=bsha, limit=a.limit, per_group=a.per_group, seeds_in_window=a.seeds_in_window))
     print(f"{len(todo)} runs of MaxCDCL ({bsha}), {a.limit} s of CPU each, {a.jobs} at a time", flush=True)
     P.wait_for_load(a.max_load)
     cm, t0 = D.commit(), time.time()
@@ -191,7 +191,7 @@ def main(argv):
     p.add_argument("--per-group", type=int, default=3)
     p.add_argument("--seeds-in-window", type=int, nargs="*", default=[2, 3])
     p.add_argument("--limit", type=int, default=3600)
-    p.add_argument("--first", type=int, help="only the first N runs (a trial)")
+    p.add_argument("--first", type=int, help="only the next N runs (one at a time, or a trial)")
     p.add_argument("--jobs", type=int, default=6)
     p.add_argument("--max-load", type=float, default=4.0)
     a = ap.parse_args(argv[1:] if len(argv) > 1 else ["list"])

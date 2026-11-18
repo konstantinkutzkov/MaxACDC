@@ -1751,3 +1751,28 @@ Per instance on the progress set: `max_cut_60_420_6` 1.04, `max_cut_60_500_6` 1.
 - **A choice made on recorded conflicts does not carry over to another seed:** on `pm1s_100.1` the greedy choice of seeds 1 and 2 (22 constraints) cuts 1.2% after the optimum on seed 3, the current settings 2.1%.
 - **What is known before the search predicts little:** across the constraints of an instance, how often a constraint is broken after the optimum goes weakly with smaller constraints (Spearman's rank correlation with the delay −0.07 to −0.37, with the size and the number of terms about the same; `sbm-140` +0.08; on `reg4-160` all constraints are alike). The order by size already follows that: the kept constraints are broken more often than the dropped ones on six of the eight instances (`random_support-80`: 23.7 against 0.2 conflicts on average), not on `gnp-d16` (0.8 against 3.1) and `pm1s_100.1` seed 1.
 - This counts only conflicts whose assignment already breaks a constraint; what a constraint forces earlier is not counted (step 2's measure would).
+
+## C24, step 2: MaxCDCL's hour runs on the candidates (18 November)
+
+**Run** (the user: "Yes, commit and start the runs. In fact, you can count with something like 7-8 hours, so you can even extend the set of candidates"). `tools/analysis/c24_panel.py run`, binary `5b04745e47b7`, an hour of CPU each: the 35 candidates without an hour run that up to three per group give (the C20 report's leads first), seed 1; then seeds 2 and 3 on the six instances MaxCDCL solves in 5 minutes to an hour. 47 runs in `results/c24_maxcdcl.csv` (MaxCDCL's solved runs also in the store). Six jobs at first; at about 05:56 a restart of macOS's window server closed the app that ran them (34 done, the 6 running lost); the last 13 ran one at a time from 10:48, each on the user's word ("One at a time means that you stop and ask me when to continue after each single run"), the last ones back to back.
+
+**MaxCDCL's hour, seed 1, on the 50 instances with an hour run** (with the 14 of C20 and `pm1s_100.1`):
+- **In the window, 5 minutes to an hour (22):** `g05_60.3` (2,132 s); `gnp-d16-120_s1` and `_s2` (349, 1,348); `reg3-280_s1`, `_s2`, `_s3` (3,472, 1,494, 343); `reg4-160_s3` (1,316); `reg4-190_s3` (2,581); `sbm-180_s2` and `_s3` (2,518, 3,351); `random_support-90_s1` to `_s3` (429, 434, 1,002); `maxclique` `p_hat700-2` (726); `spinglass5_6` (552); `maxcut` `bipartite` `maxcut-140-630-0.7-1`, `-0.8-38`, `-0.8-44` (1,325, 1,094, 567); `dimacs_mod` `p_hat300-3`, `p_hat500-3`, `p_hat700-3` (591, 1,226, 429); `max_cut_60_600_1` (381).
+- **Below 5 minutes (7):** `pm1s_100.1` (207), `frb40-19-3` (208; the C20 report's lead had it unsolved at 180 s), `sbm-140_s2` (233), `spinglass5_1` and `_3` (199, 196), `max_cut_60_560_1` (224), `max_cut_60_600_8` (185).
+- **Not solved in the hour (21):** `g05_60.0` and `.7`; `gnp-d16-150_s1` and `_s3`; `reg3-340_s1` to `_s3`; `reg4-190_s1` and `_s2`; `sbm-180_s1`; `sbm-220_s1` to `_s3`; all five `logic-synthesis` (`alu4.b`, `e64.b`, `ex5.pi`, `max1024.pi`, `rot.b`); `maxclique` `brock400_3` and `p_hat500-3`; `t7pm3-9999` (best 215 at 45 minutes; no exact solver of the 2017 MaxSAT Evaluation solved it in an hour; its smaller siblings' optima, 17, 38, 78 and 136 at 27 to 216 variables, suggest about 215). On the unsolved instances the best cost hardly moves after 3 minutes.
+- **The last better solution comes early:** in 15 of the 20 runs of the 34 first ones that solve, within 2 minutes.
+
+**How much the hour moves with the seed** (seeds 1, 2, 3; in brackets ms of CPU per billion instructions):
+
+| instance | seed 1 | seed 2 | seed 3 |
+|---|---:|---:|---:|
+| `reg4-160_s3` | 1,316 s (135) | 2,645 s (137) | not solved (142) |
+| `reg4-190_s3` | 2,581 s (138) | not solved (142) | 2,671 s (139) |
+| `sbm-180_s2` | 2,518 s (88) | 2,696 s (89) | 2,560 s (88) |
+| `sbm-180_s3` | 3,351 s (94) | 3,460 s (93) | not solved (104) |
+| `random_support-90_s1` | 429 s (114) | 568 s (115) | 590 s (112) |
+| `random_support-90_s2` | 434 s (113) | 459 s (113) | 380 s (109) |
+| `random_support-90_s3` | 1,002 s (108) | 1,363 s (132) | 1,135 s (117) |
+
+- **The seed matters on some instances and not on others:** `sbm-180_s2` and `random_support-90_s2` move by under 10%, `reg4-160_s3` from 22 minutes to beyond the hour.
+- **Heavy work beside a run slows it per instruction, light work does not:** 104 against 93 to 94 ms per billion instructions on `sbm-180_s3` seed 3, which then ran out of the hour (it had found the optimum, 414, at 133 s; seed 1 finished at 331,246 conflicts, seed 3 had 332,121 when stopped), 132 and 117 against 108 on `random_support-90_s3`, 142 against 135 to 137 on `reg4-160_s3` seed 3 (only its last minutes); none with the user's light work (`sbm-180_s2`, `random_support-90_s1` and `_s2`). The instruction counts do not depend on the load; whether a run near the limit finishes does.
