@@ -1776,3 +1776,53 @@ Per instance on the progress set: `max_cut_60_420_6` 1.04, `max_cut_60_500_6` 1.
 
 - **The seed matters on some instances and not on others:** `sbm-180_s2` and `random_support-90_s2` move by under 10%, `reg4-160_s3` from 22 minutes to beyond the hour.
 - **Heavy work beside a run slows it per instruction, light work does not:** 104 against 93 to 94 ms per billion instructions on `sbm-180_s3` seed 3, which then ran out of the hour (it had found the optimum, 414, at 133 s; seed 1 finished at 331,246 conflicts, seed 3 had 332,121 when stopped), 132 and 117 against 108 on `random_support-90_s3`, 142 against 135 to 137 on `reg4-160_s3` seed 3 (only its last minutes); none with the user's light work (`sbm-180_s2`, `random_support-90_s1` and `_s2`). The instruction counts do not depend on the load; whether a run near the limit finishes does.
+
+## C26 step 3 and C25 step 3: budgets 1, 2 and 4 and two phases, on C24's five instances (19 November)
+
+**Run** (the user: "Let us remove variants 2 and 3, and test MaxACDC with budgets 2 and 4 (so, we will have budgets 1, 2 and 4 + two phases with MaxCDCL for two minutes)"). `tools/analysis/c26_phases.py`, binary `5b04745e47b7`, an hour of CPU per run, at most 6 at a time, 01:18 to 05:03: 69 runs (MaxCDCL's default 8, where a pair had none; budget 1 14; budget 2 20; budget 4 8; two phases 19) in `results/c26_phases.csv`, MaxCDCL's solved runs also in the store; the runs on disk reused (MaxCDCL and budget 1 from C20 and C24; `reg4-190_s3` seed 1 with 52 given from C20). Two phases: MaxCDCL's default for 120 s, then MaxACDC with budget 1 and `-init-ub` at the cost MaxCDCL holds at 120 s (read from its run with the same seed), 3,480 s at most; both phases counted. Budget 4 keeps budget 2's constraints on the three `reg4` graphs, so there it counts budget 2's runs. Constraints kept by budgets 1, 2 and 4: 126, 190, 190 of 190 on `reg4-190`; 106, 160, 160 of 160 on `reg4-160_s3`; 12, 20, 33 of 90 on `random_support-90_s2`; 14, 23, 37 of 120 on `gnp-d16-120_s1`.
+
+| instance | seed | MaxCDCL | budget 1 | budget 2 | budget 4 | two phases (phase 1's cost) |
+|---|---:|---:|---:|---:|---:|---:|
+| `reg4-190_s2` | 1 | –, 58 | –, 54 | –, 54 | = budget 2 | –, 54 (58) |
+| | 2 | –, 56 | –, 54 | –, 54 | = budget 2 | –, 54 (58) |
+| | 3 | –, 54 | –, 54 | –, 54 | = budget 2 | –, 54 (58) |
+| | 4 | –, 54 | –, 54 | –, 54 | = budget 2 | –, 54 (54) |
+| `reg4-190_s3` | 1 | 2,581 | –, 52 | 1,685 | = budget 2 | 1,404 (52) |
+| | 2 | –, 52 | –, 52 | 1,019 | = budget 2 | 1,977 (52) |
+| | 3 | 2,671 | 1,887 | 1,027 | = budget 2 | 1,995 (52) |
+| | 4 | 2,755 | 1,033 | 1,461 | = budget 2 | 1,323 (52) |
+| `reg4-160_s3` | 1 | 1,316 | 411 | 224 | = budget 2 | 549 (48) |
+| | 2 | 2,645 | 391 | 587 | = budget 2 | 462 (48) |
+| | 3 | –, 46 | 329 | 271 | = budget 2 | 496 (48) |
+| | 4 | 1,006 | 268 | 198 | = budget 2 | 489 (46) |
+| `random_support-90_s2` | 1 | 434 | 406 | 337 | 347 | 573 (420) |
+| | 2 | 459 | 329 | 355 | 301 | 491 (422) |
+| | 3 | 380 | 452 | 333 | 260 | 447 (416) |
+| | 4 | 404 | 365 | 326 | 290 | 415 (416) |
+| `gnp-d16-120_s1` | 1 | 349 | 355 | 339 | 413 | 475 (111) |
+| | 2 | 334 | 257 | 353 | 415 | 489 (111) |
+| | 3 | 335 | 327 | 351 | 405 | 468 (111) |
+| | 4 | 332 | 349 | 378 | 366 | 373 (111) |
+
+Seconds of CPU; "–, 54": not solved in the hour, best cost 54. The optima: 52, 46, 415 and 111; on `reg4-190_s2` unknown.
+
+C24's win rule (the pairs solved, then the geometric mean of the time ratios where both solve, two standard errors):
+
+| configuration | against | solved, of 20 | time ratio | verdict |
+|---|---|---:|---:|---|
+| budget 1 | MaxCDCL | 14, 14 | 0.62 (0.52–0.73) | budget 1 faster |
+| budget 2 | MaxCDCL | 16, 14 | 0.58 (0.54–0.63) | budget 2 solves more |
+| budget 4 | MaxCDCL | 16, 14 | 0.58 (0.54–0.63) | budget 4 solves more |
+| two phases | MaxCDCL | 16, 14 | 0.79 (0.68–0.92) | two phases solve more |
+| budget 2 | budget 1 | 16, 14 | 0.93 (0.76–1.12) | budget 2 solves more |
+| budget 4 | budget 2 | 16, 16 | 1.00 (0.96–1.04) | no difference shown |
+| two phases | budget 1 | 16, 14 | 1.33 (1.20–1.48) | two phases solve more |
+| two phases | budget 2 | 16, 16 | 1.41 (1.17–1.70) | budget 2 faster |
+
+- **Budget 2 is the best setting on the five.** It solves 16 of the 20 pairs, budget 1 and MaxCDCL 14 each. Budget 1 does not solve `reg4-190_s3` seeds 1 and 2, MaxCDCL `reg4-190_s3` seed 2 and `reg4-160_s3` seed 3, and nothing solves `reg4-190_s2`. Where both solve, budget 2 takes 0.58 of MaxCDCL's time: 0.17 to 0.22 on `reg4-160_s3`, 0.38 to 0.65 on `reg4-190_s3`, 0.77 to 0.88 on `random_support-90_s2`, 0.97 to 1.14 on `gnp-d16-120_s1`. Against budget 1 the times show no difference (0.93).
+- **Budget 4 adds nothing:** 0.78 to 1.03 of budget 2's time on `random_support-90_s2`, 0.97 to 1.22 on `gnp-d16-120_s1`. On a 4-regular graph budget 2 keeps every constraint at any size (6 clauses each, 4 soft clauses per vertex), so a random choice among equal constraints (C25's variant 12) matters there only at budget 1.
+- **The main question: here the constraints do not keep MaxACDC from strong solutions.** The time at which a run first holds the cost both reach (the worse of the two final costs), MaxACDC over MaxCDCL: budget 2 0.27 (0.10 to 0.73), later on 5 of the 20 pairs; budget 4 the same (0.27, 5 of 20); budget 1 0.58 (0.19 to 1.76), later on 10 of 20. Budget 1 is very late on `reg4-190_s3` seeds 1 and 2 (52 at 3,100 and 3,186 s, MaxCDCL at 108 and 32 s), the two pairs it does not solve; budget 2 holds 52 there at 23 and 127 s. Budget 2's latest is `reg4-190_s3` seed 3: 52 at 547 s against 23 s, solved at 1,027 s. On `reg4-190_s2` every MaxACDC setting reaches 54 on all four seeds, MaxCDCL on two (58, 56, 54, 54).
+- **Most of the time goes into the proof, after the optimum is held.** Budget 2 holds the optimum at 2 to 547 s on the 16 pairs it solves and finishes at 198 to 1,685 s; on 12 of the 16 more than 80% of its time comes after it holds the optimum (median 93%). MaxCDCL holds the optimum at 8 to 108 s on `reg4-190_s3` and `gnp-d16-120_s1` and, where it finishes, finishes at 332 to 2,755 s.
+- **Two phases with the cost alone do not pay against budget 2.** Phase 1 holds the optimum on 9 of the 16 solved pairs (`reg4-190_s3` and `gnp-d16-120_s1`, all seeds; `reg4-160_s3` seed 4), and 54 on `reg4-190_s2` seed 4. Given the optimum, phase 2 takes about as long as budget 1 alone where budget 1 alone holds it early: 1.08 times on the 7 such pairs (`gnp-d16-120_s1` 253 to 369 s against 257 to 355 s; `reg4-160_s3` seed 4, 369 against 268 s; `reg4-190_s3` seeds 3 and 4, 1,875 and 1,203 against 1,887 and 1,033 s). It pays only where budget 1 alone holds the optimum late (`reg4-190_s3` seeds 1 and 2: 1,284 and 1,857 s against not solved), which budget 2 does not. With both phases counted, the two phases take 1.33 times budget 1's time and 1.41 times budget 2's where both solve.
+- **`reg4-190_s2`:** whether 54 is the optimum is unknown (on a 4-regular graph the cost is even, so the optimum is 54 or at most 52). With 54 given (seed 4) phase 2 does not finish in 3,480 s either.
+- **For the plan:** by C24's rule budget 2 wins against budget 1 and MaxCDCL on the five, and budget 4 shows no difference from it. On these five, MaxACDC at budget 2 reaches strong solutions early and spends its time on the proof: the tickets for early solutions (C28, C29, C30, C32) act where these instances show no loss, C27 (a soft clause known to be satisfied earlier, for MaxCDCL's lower bound) acts on the proof.
