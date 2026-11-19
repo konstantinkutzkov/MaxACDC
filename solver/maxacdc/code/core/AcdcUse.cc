@@ -136,9 +136,11 @@ void Solver::useWrite() {
           encFormulaHard, encFormulaSoft, (int)encAuxLo + 1, encAuxNeg.size(), conflicts);
   fprintf(f, "# K index pref bound terms weight form escapes (form: -1 one clause, 0 plain, 1 sequential, "
              "2 totalizer; bound and weight after dividing by the gcd of the weights)\n");
+  fprintf(f, "# N: the same for a non-strict constraint of -acdc-nonstrict (C33); pref is its literal, -l_v\n");
   for (size_t k = 0; k < encCons.size(); k++) {
     const EncCon& e = encCons[k];
-    fprintf(f, "K %zu %d %d %d %d %d %d\n", k, useDimacs(e.pref), e.bound, e.nTerms, e.weight, e.form, e.nEsc);
+    fprintf(f, "%c %zu %d %d %d %d %d %d\n", e.ns ? 'N' : 'K', k, useDimacs(e.pref), e.bound, e.nTerms, e.weight,
+            e.form, e.nEsc);
   }
   for (size_t i = 0; i < useClauses.size(); i++) {
     const UseClause& u = useClauses[i];

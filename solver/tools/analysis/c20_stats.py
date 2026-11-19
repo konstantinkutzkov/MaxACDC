@@ -56,9 +56,9 @@ def parse(use_file):
         elif t[0] == "#" and len(t) > 2 and t[1] == "formula":
             head.update(hard=int(t[3]), soft=int(t[5]), aux_first=int(t[7]), aux_total=int(t[9]))
             aux_first = int(t[7])
-        elif t[0] == "K":
+        elif t[0] in ("K", "N"):  # C33: N, a non-strict constraint of -acdc-nonstrict (pref is its literal, -l_v)
             k = dict(index=int(t[1]), pref=int(t[2]), bound=int(t[3]), terms=int(t[4]), weight=int(t[5]),
-                     form=int(t[6]), escapes=int(t[7]), clauses=0, literals=0, auxset=set())
+                     form=int(t[6]), escapes=int(t[7]), clauses=0, literals=0, auxset=set(), ns=t[0] == "N")
             k.update({kind: 0 for kind in KINDS})
             cons[k["index"]] = k
             by_pref[k["pref"]] = k

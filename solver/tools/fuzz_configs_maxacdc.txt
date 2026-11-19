@@ -11,3 +11,6 @@
 -acdc-encode -acdc-max-delay=5 -acdc-budget=1 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only   # C20: the current rule (with hard clauses delay <= 5, budget 1, lowest degree first; without them budget 1 by size)
 -acdc-conflict-trail=/dev/null   # C20 (17 Nov): the conflict trail, without our constraints (the search must not change)
 -acdc-encode -acdc-max-delay=5 -acdc-budget=2 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only   # C25 (19 Nov): MaxACDC's reference, the current settings with budget 2 (the user: "OK, let us fix for the time being budget 2")
+-acdc-encode -acdc-nonstrict   # C33 (19 Nov): every constraint of Lemma 2.4' and every non-strict constraint of the non-preferred literal
+-acdc-encode -acdc-max-delay=5 -acdc-budget=2 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only -acdc-nonstrict -acdc-nonstrict-budget=2   # C33: variant 13, the reference with the non-strict constraints at a budget of 2 of their own; MaxACDC's default since the evening of 19 Nov (the user: "Yes, we have our new default")
+-acdc-encode -acdc-budget=0.0001 -acdc-nonstrict   # C33: the non-strict constraints nearly alone (no constraint of Lemma 2.4' fits that budget)

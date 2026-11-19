@@ -683,7 +683,7 @@ class Solver {
   // encWriteDummies writes the inert clauses of -acdc-dummy-long.
   struct EncC;
   void encSelect(std::vector<EncC>& cs, const std::vector<std::vector<Lit>>& H, size_t nSoft, int n,
-                 std::vector<int>& dummyLens);
+                 std::vector<int>& dummyLens, double budget, bool ns);
   void encWriteDummies(const std::vector<std::vector<Lit>>& H, const std::vector<std::vector<Lit>>& S, int n,
                        const std::vector<int>& dummyLens);
   bool encGone(Var v);  // eliminated or substituted by MaxCDCL: encInit gives it no constraint
@@ -717,6 +717,7 @@ class Solver {
     int bound, nTerms, weight;  // the bound and the weights after dividing by their gcd
     int form;                   // -1 one clause, 0 plain, 1 sequential counter, 2 totalizer
     int nEsc;
+    bool ns;  // C33: the non-strict constraint of the non-preferred literal (an N line in the use file)
   };
   std::vector<EncCon> encCons;
   int encCurOwner = -1;
@@ -760,6 +761,18 @@ class Solver {
   // formula, so MaxCDCL's start keeps them (a clause containing a hard clause is removed as implied), and
   // the optimum stays the same, since that solution satisfies them.
   std::string encDummyModel;
+  // C33 (19 Nov; the user: "yes, start the design", then "Yes please"): -acdc-nonstrict gives every variable,
+  // besides Lemma 2.4''s strict constraint of its preferred literal l_v, the non-strict constraint of -l_v: on
+  // the branch l_v = 1, setting v to -l_v must not satisfy strictly more soft clauses, unless it falsifies a
+  // hard clause. The same construction with the bound one higher; exact together with any subset of the
+  // strict ones (the optimum of Lemma 3.1 is optimal, so no feasible flip of it gains; notes/c33_design.md).
+  // -acdc-nonstrict-budget=<k> selects them by the same gate and order within k times the formula's clauses,
+  // apart from -acdc-budget; 0 keeps all. Counters: built (the last round), void, units (the fixed kind, set
+  // at level 0 between rounds), kept, dropped by the budget, the budget used, dropped by the gate.
+  bool encNs = false;
+  double encNsBudget = 0;
+  uint64_t encNsBuilt = 0, encNsVoid = 0, encNsUnits = 0, encNsKept = 0, encNsDropped = 0, encNsUsed = 0;
+  uint64_t encNsGateDropped = 0;
   // C18, step 6: the last phase of decisions. The auxiliary variables are encAuxLo,
   // encAuxLo + 1, ..., created contiguously by encInit; encAuxNeg[i] is 1 when the role
   // value of encAuxLo + i is false. The variables before encCompCursor are assigned

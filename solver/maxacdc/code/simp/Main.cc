@@ -287,6 +287,16 @@ int main(int argc, char** argv) {
                         "With -acdc-encode, print the level-0 literals, the constraints "
                         "and every clause written (C18).",
                         false);
+    BoolOption c33_nonstrict("MAXACDC", "acdc-nonstrict",
+                             "With -acdc-encode, also give every variable the non-strict constraint of its "
+                             "non-preferred literal: with the preferred literal true, setting the other must not "
+                             "satisfy strictly more soft clauses (C33; working name).",
+                             false);
+    DoubleOption c33_nonstrict_budget("MAXACDC", "acdc-nonstrict-budget",
+                                      "With -acdc-nonstrict, keep the non-strict constraints with the smallest "
+                                      "estimated encodings until they reach <k> times the formula's clauses, "
+                                      "apart from -acdc-budget; 0 keeps all (C33).",
+                                      0, DoubleRange(0, true, 1e9, true));
 
 #ifdef FLAG_USE_SCIP
     IntOption scip_cpu_lim("MAIN", "scip-cpu-lim",
@@ -327,6 +337,8 @@ int main(int argc, char** argv) {
     S.encDummyLong = c20_dummy_long;  // MaxACDC (C20, a control)
     S.encDummyModel = (const char*)c20_dummy_model;
     S.encGateHardOnly = c20_gate_hard_only;  // MaxACDC (C20, step 6)
+    S.encNs = c33_nonstrict;  // MaxACDC (C33)
+    S.encNsBudget = c33_nonstrict_budget;
     if (S.encGateHardOnly && S.encMaxDelay < 0) {
       printf("c acdc-gate-hard-only needs -acdc-max-delay\n");
       exit(1);
@@ -343,14 +355,22 @@ int main(int argc, char** argv) {
       printf("c acdc-encode-dump needs -acdc-encode\n");
       exit(1);
     }
+    if (S.encNs && !S.encOn) {  // MaxACDC (C33)
+      printf("c acdc-nonstrict needs -acdc-encode\n");
+      exit(1);
+    }
+    if (S.encNsBudget > 0 && !S.encNs) {
+      printf("c acdc-nonstrict-budget needs -acdc-nonstrict\n");
+      exit(1);
+    }
     // MaxACDC (C21): a switch that would have no effect stops the run, so that an omission on the
     // command line cannot pass for an experiment (the review's Q2.4).
     if (!S.encDummyModel.empty() && !S.encDummyLong) {
       printf("c acdc-dummy-model needs -acdc-dummy-long\n");
       exit(1);
     }
-    if ((S.encOrderDelay || S.encOrderDegree != 0) && !(S.encBudget > 0)) {
-      printf("c acdc-order-delay and -acdc-order-degree need -acdc-budget\n");
+    if ((S.encOrderDelay || S.encOrderDegree != 0) && !(S.encBudget > 0 || S.encNsBudget > 0)) {
+      printf("c acdc-order-delay and -acdc-order-degree need -acdc-budget or -acdc-nonstrict-budget\n");
       exit(1);
     }
     if (drup || strlen(drup_file)) {

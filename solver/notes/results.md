@@ -1826,3 +1826,87 @@ C24's win rule (the pairs solved, then the geometric mean of the time ratios whe
 - **Two phases with the cost alone do not pay against budget 2.** Phase 1 holds the optimum on 9 of the 16 solved pairs (`reg4-190_s3` and `gnp-d16-120_s1`, all seeds; `reg4-160_s3` seed 4), and 54 on `reg4-190_s2` seed 4. Given the optimum, phase 2 takes about as long as budget 1 alone where budget 1 alone holds it early: 1.08 times on the 7 such pairs (`gnp-d16-120_s1` 253 to 369 s against 257 to 355 s; `reg4-160_s3` seed 4, 369 against 268 s; `reg4-190_s3` seeds 3 and 4, 1,875 and 1,203 against 1,887 and 1,033 s). It pays only where budget 1 alone holds the optimum late (`reg4-190_s3` seeds 1 and 2: 1,284 and 1,857 s against not solved), which budget 2 does not. With both phases counted, the two phases take 1.33 times budget 1's time and 1.41 times budget 2's where both solve.
 - **`reg4-190_s2`:** whether 54 is the optimum is unknown (on a 4-regular graph the cost is even, so the optimum is 54 or at most 52). With 54 given (seed 4) phase 2 does not finish in 3,480 s either.
 - **For the plan:** by C24's rule budget 2 wins against budget 1 and MaxCDCL on the five, and budget 4 shows no difference from it. On these five, MaxACDC at budget 2 reaches strong solutions early and spends its time on the proof: the tickets for early solutions (C28, C29, C30, C32) act where these instances show no loss, C27 (a soft clause known to be satisfied earlier, for MaxCDCL's lower bound) acts on the proof. **Later the same day:** C27 was closed without code: where the rewrite would set the soft clause's literal, the constraint's clause already makes that soft clause hard, so MaxCDCL's lower bound gains nothing (`PLAN.md`, C27).
+
+## C33, step 1: the non-strict constraint on the preferred value, screened on MaxACDC's own search (19 November)
+
+**The question** (C33; the user: "yes, start the design", then "OK, run the diagnostic"; `notes/c33_design.md`, section 6). The non-strict constraint on the preferred value (C′: on the branch ℓ_v = 1, setting v to ¬ℓ_v must not satisfy strictly more soft clauses; on 4-regular graphs v = 1 → at most two neighbours at 1) would cut 1.1 to 1.6% of MaxCDCL's recorded conflicts after the final upper bound on `reg4-160_s1`. Is it more in MaxACDC's own search, where Lemma 2.4′'s constraints set many vertices to 1?
+
+**Run.** The reference (the current settings with budget 2) with `-acdc-conflict-trail`, binary `5b04745e47b7` (the batch's), seed 1, CPU limit 180 s, two runs at a time; `results/raw/c33_trail/` (on disk only). `reg4-160_s1`: optimum 46 proved in 47.6 s, 3.84 × 10^11 instructions, 106,005 conflicts (the same search as the progress set's budget-2 run, seed 1). `reg4-190_s3`: 52 (its optimum) found, stopped at 180 s, 1.44 × 10^12 instructions, 271,190 conflicts. The screen: `tools/analysis/c33_nonstrict.py --instance ... --trail ...`; a conflict whose partial assignment breaks a C′ lies in a branch that C′ would have cut.
+
+| search | conflicts, after the final UB | C′ broken: whole run, after | C′ and no kept C: whole run, after |
+|---|---|---|---|
+| MaxACDC (the reference), `reg4-160_s1` | 106,005, 81,403 | 8.4%, 6.2% | 8.1%, 5.9% |
+| MaxACDC (the reference), `reg4-190_s3`, 180 s | 271,190, 221,010 | 7.6%, 6.7% | 7.4%, 6.5% |
+| MaxCDCL (C20's trail), `reg4-160_s1` | 134,089, 114,126 | 2.1%, 1.6% | 1.2%, 1.1% |
+
+- **In MaxACDC's own search the C′'s would cut 6 to 7% of the conflicts after the final upper bound**, 4 to 6 times what MaxCDCL's search showed. That is about half of what Lemma 2.4′'s constraints cut in MaxCDCL's search on `reg4-160_s1` (13.5%).
+- **The share predicts the gain only loosely.** On `reg4-160_s1` those 13.5% went with 0.91 of MaxCDCL's instructions at seed 1 (3.86 against 4.26 × 10^11, the progress set); on `reg4-160_s3` and `reg4-190_s3` the reference needs 0.13 and 0.46 of MaxCDCL's (the batch's medians, 1.9 against 14.5 and 9.0 against 19.5 × 10^12).
+- The kept C's are broken at 1.0 to 1.2% of MaxACDC's conflicts: the conflicts at which one of their clauses is the false one.
+- **For the plan:** between the two cases set before the run (park at about 1 to 2%; code at a share of the order of the 13.5%). Proposed: the code (steps 2 to 5 of the coding tickets); the user decides.
+
+## C33, step 4: the short check of variant 13 (19 November)
+
+**The question** (C33; the user: "Yes"). Does the non-strict constraint work in MaxACDC's search as designed? Are its clauses used, what does it cost per conflict, and what does it do on two graphs?
+
+**Run.** Variant 13: the reference (the current settings with budget 2) with `-acdc-nonstrict -acdc-nonstrict-budget=2` and `-acdc-use`. Binary `d909a7561ef6`, seed 1, CPU limit 180 s, two runs at a time; `results/raw/c33_check/` (on disk only). The reference's runs on disk:
+- `reg4-160_s1`: the progress set's budget-2 run, seed 1, binary `b2126c813380`. Its search is the current binary's.
+- `reg4-190_s3`: the batch of 19 Nov (seed 1, the hour run, `5b04745e47b7`) and C33 step 1's diagnostic run (180 s).
+
+| | reference | variant 13 |
+|---|---|---|
+| `reg4-160_s1`: optimum 46 proved, instructions | 3.86 × 10^11 (49.1 s) | 3.46 × 10^11 (43.5 s) |
+| conflicts, decisions | 106,005, 112,746 | 88,142, 93,061 |
+| instructions per conflict | 3.64 × 10^6 | 3.92 × 10^6 |
+| `reg4-190_s3`, 180 s: best cost | 52 (first at 22.7 s) | 54 |
+| conflicts in 180 s | 271,190 | 232,746 |
+| instructions per conflict | 5.31 × 10^6 | 5.98 × 10^6 |
+
+The use counters of variant 13, by kind of constraint:
+
+| | Lemma 2.4′'s clauses | the non-strict ones |
+|---|---|---|
+| `reg4-160_s1`: clauses | 960 | 640 |
+| literals forced in the search (`ms_forced`) | 344,870 | 114,510 |
+| uses in conflict analysis (`ms`) | 300,849 | 96,830 |
+| literals forced in the lookahead (`lk_forced`) | 14.3 million | 3.30 million |
+| in the contradictions of lookahead calls that cut (`lk_cut`) | 1.68 million | 0.26 million |
+| `reg4-190_s3`: `ms_forced`, `ms`, `lk_forced`, `lk_cut` | 947,882; 838,418; 52.0 million; 5.73 million | 306,860; 262,673; 12.0 million; 0.95 million |
+
+- **Every non-strict constraint is used on both graphs.** Their clauses force about a third as many literals in the search as Lemma 2.4′'s, and about a quarter as many in the lookahead.
+- **`reg4-160_s1`:** 0.83 of the reference's conflicts and 0.90 of its instructions; each conflict costs 8% more.
+- **`reg4-190_s3`:** each conflict costs 12% more, and the run did not reach 52 within 180 s. One seed says little here: across seeds 1 to 4 the reference first reached 52 at 22.7, 126.6, 547.3 and 2.7 s (the batch of 19 Nov).
+- **For the plan:** the code does what the design says. Whether variant 13 beats the reference is for step 5's runs.
+
+## C33, step 5: variant 13 on C24's five instances (19 November)
+
+**The question** (C33; the user: "Let us then also run the two instances with a second option where we will accept more constraints", then "Yes"). Does variant 13 beat the reference by C24's rule? Variant 13 is the reference (the current settings with budget 2) with the non-strict constraints at a budget of 2 of their own.
+
+**Run.** `tools/analysis/c33_runs.py`, binary `d909a7561ef6`, seeds 1 to 4, one hour of CPU each, 6 at a time, 19 Nov from 18:54 for 68 minutes; `results/c33_runs.csv`, the outputs in `results/raw/c33_runs/` (on disk only).
+- `ns_b2`, variant 13: on all five instances.
+- `ns_b4`: both kinds at a budget of 4 each, on `random_support-90_s2` and `gnp-d16-120_s1`. On the `reg4` graphs budget 2 already keeps every constraint of both kinds.
+
+The references are the batch of 19 Nov (`results/c26_phases.csv`, `5b04745e47b7`): budget 2 for `ns_b2` and budget 4 for `ns_b4`. Without the new switch the new binary repeats that binary's search.
+
+CPU seconds per seed 1 to 4 (* the hour reached), and when each run first holds the cost both reach:
+
+| instance | variant 13 | reference (budget 2) | the cost both reach, first held at (variant 13 / reference) |
+|---|---|---|---|
+| `reg4-190_s2` | 1,929, 2,999, 1,943, 1,869 | 3,596*, 3,596*, 3,596*, 3,596* | 54: 145 / 66, 70 / 18, 462 / 219, 7 / 108 s |
+| `reg4-190_s3` | 1,581, 2,498, 1,592, 666 | 1,685, 1,019, 1,027, 1,461 | 52: 884 / 23, 2,086 / 127, 1,001 / 547, 55 / 3 s |
+| `reg4-160_s3` | 331, 273, 200, 240 | 224, 587, 271, 198 | 46: 1 / 77, 2 / 392, 16 / 3, 1 / 4 s |
+| `random_support-90_s2` | 333, 235, 367, 351 | 337, 355, 333, 326 | 415: 96 / 17, 132 / 52, 73 / 9, 61 / 311 s |
+| `gnp-d16-120_s1` | 369, 358, 409, 381 | 339, 353, 351, 378 | 111: 62 / 28, 24 / 2, 87 / 7, 21 / 52 s |
+
+| comparison (C24's rule) | solved | geometric mean of the time ratios where both solve (± two standard errors) | verdict |
+|---|---|---|---|
+| variant 13 against the reference | 20 / 16 of 20 | 1.00 (0.79 to 1.26); `reg4` 1.00 and the others 1.00 over 8 pairs each | variant 13 solves more |
+| budget 4 for each kind against budget 4 (two instances) | 8 / 8 of 8 | 1.11 (1.05 to 1.18) | the reference at budget 4 faster |
+
+- **`reg4-190_s2` is solved for the first time: optimum 54, proved on all four seeds in 1,869 to 2,999 s.**
+  - Within the hour of the batch of 19 Nov, no configuration had proved it: MaxCDCL (best 54 or 56), budgets 1 and 2, and the two phases all reached the limit.
+  - 54 agrees with every best cost found on it, and with parity: on a 4-regular graph every cost is even.
+  - The proof rests on the exactness of the two kinds of constraint together (`notes/c33_design.md`, section 2) and on the gate. An independent check of 54 by another exact solver would strengthen the claim.
+- **Variant 13 wins by C24's rule** (20 against 16 solved). Where both solve, the times are the same: 1.00 on the `reg4` graphs and on the other two classes.
+- **On `reg4-190_s3` variant 13 first holds 52 later on all four seeds** (55 to 2,086 s against 2.7 to 547 s), and still finishes in about the same time (four ratios 0.46 to 2.45).
+- **At budget 4 for each kind** on the two non-regular instances, the new constraints cost 11% (1.05 to 1.18) and gain nothing. At budget 2 there they are even (1.00).
+- **For the plan:** C33's condition is met: variant 13 beats the reference by C24's rule. Making it MaxACDC's reference is the user's decision.

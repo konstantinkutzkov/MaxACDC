@@ -5575,6 +5575,15 @@ lbool Solver::search(int& nof_conflicts) {
           return l_False;
         }
         cancelUntil(0);
+        // MaxACDC (C33, 19 Nov): MaxCDCL's own defect. It hardens the soft literals at UB == 1 only at the
+        // top of the loop in solve_() ("if (UB == 1) hardenFromQuasiSoftConflict()"), and lPropagate
+        // hardens only while UB > 1. When the complementary soft literals that eliminateEqLits_ removes
+        // (rmSoft) have lowered infeasibleUB to 0, a solution of internal cost 1 found here left the search
+        // at UB == 1 with soft literals open, and the next lookahead failed its assertion that every soft
+        // literal is assigned when lb == 1 (tests/regressions_maxacdc/exit-acdc_encode_acdc_nonstrict-s1-
+        // i589.wcnf). Harden here as solve_() does. Where the search did not stop on that assertion, nothing
+        // changes: either no soft literal is open here, or the propagation below ends the search anyway.
+        if (UB == 1 && falseLits.size() == 0 && costByLA == 0) hardenFromQuasiSoftConflict();
         if (lPropagate() != CRef_Undef || softConflictFlag || costByLA >= UB) {
 #ifdef analyzeRunRimes
           searchTime += cpuTime() - debutSearchTime;
