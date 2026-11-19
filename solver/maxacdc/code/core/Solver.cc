@@ -2092,22 +2092,27 @@ bool Solver::simpleStrengthenClause(CRef cr, Lit l) {
 }
 
 bool Solver::subsumeClauses(CRef cr, int& subsumed, int& deleted_literals) {
-  Clause& c = ca[cr];
-  assert(c.size() > 1 ||
-         value(c[0]) == l_True);  // Unit-clauses should have been propagated
-                                  // before this point.
+  // MaxACDC (C22, 20 Nov): MaxCDCL's defect, the lost hard clause. The clause reference c was taken once and kept
+  // across simpleStrengthenClause, whose propagate() can add a clause (Sinz's reasoning, createNattachClause); the
+  // clause store then grows by realloc and moves, c pointed into freed memory (AddressSanitizer:
+  // heap-use-after-free), and the next subsume(c, d) read garbage, so a clause could be found subsumed and removed.
+  // c and the candidate are now taken afresh in every iteration.
+  const Clause& c0 = ca[cr];
+  assert(c0.size() > 1 ||
+         value(c0[0]) == l_True);  // Unit-clauses should have been propagated
+                                   // before this point.
   // Find best variable to scan:
-  Var best = var(c[0]);
-  for (int i = 1; i < c.size(); i++)
-    if (occurIn[var(c[i])].size() < occurIn[best].size()) best = var(c[i]);
+  Var best = var(c0[0]);
+  for (int i = 1; i < c0.size(); i++)
+    if (occurIn[var(c0[i])].size() < occurIn[best].size()) best = var(c0[i]);
 
   // Search all candidates:
   vec<CRef>& _cs = occurIn.lookup(best);
-  CRef* cs = (CRef*)_cs;
   for (int j = 0; j < _cs.size(); j++) {
     assert(!removed(cr));
-    CRef dr = cs[j];
+    CRef dr = _cs[j];
     if (dr != cr && !removed(dr) && !acdcSkipSbsm(dr)) {  // MaxACDC (C18, step 7)
+      Clause& c = ca[cr];
       Clause& d = ca[dr];
       Lit l = subsume(c, d);  // c.subsumes(d);
       if (l == lit_Undef) {
@@ -2564,10 +2569,13 @@ Var Solver::newVar(bool sign, bool dvar) {
 
   n_occ.push(0);
   n_occ.push(0);
+  // MaxACDC (C22, 20 Nov): MaxCDCL's defect. elim_heap orders by curr_activity, and its insert compares
+  // curr_activity[v] with its parent's; v's entry was pushed only after the insert, so the comparison read past
+  // the end of the vector (AddressSanitizer: heap-buffer-overflow) and the order depended on that memory.
+  curr_activity.push(0);
   elim_heap.insert(v);
   touched.push(0);
 
-  curr_activity.push(0);
 
   litLock.push(0);
   unlockVar.push(var_Undef);
@@ -8035,10 +8043,13 @@ Var Solver::newAuxiVar(bool sign) {
 
   n_occ.push(0);
   n_occ.push(0);
+  // MaxACDC (C22, 20 Nov): MaxCDCL's defect. elim_heap orders by curr_activity, and its insert compares
+  // curr_activity[v] with its parent's; v's entry was pushed only after the insert, so the comparison read past
+  // the end of the vector (AddressSanitizer: heap-buffer-overflow) and the order depended on that memory.
+  curr_activity.push(0);
   elim_heap.insert(v);
   touched.push(0);
 
-  curr_activity.push(0);
 
   litLock.push(0);
   unlockVar.push(var_Undef);
