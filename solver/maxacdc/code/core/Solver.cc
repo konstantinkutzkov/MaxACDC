@@ -2851,7 +2851,7 @@ Lit Solver::pickBranchLit() {
       if (order_heap.empty()) {
         // MaxACDC (C18, step 6): then our open auxiliary variables, each
         // with the value of its role; lit_Undef only when none is left.
-        if (encOn) {
+        if (encOn && !encDormant()) {  // C39, step 1: dormant auxiliary variables stay open
           Lit a = encCompNext();
           if (a != lit_Undef) return a;
         }

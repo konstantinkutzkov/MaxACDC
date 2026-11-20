@@ -102,6 +102,7 @@ There are two designs (decided 6 Nov). The default is the fixed orientation; the
 | C36 | The paper, part 2: classes where the constraints matter, with the theory | open (19 Nov; the user, on one ticket for the paper: "I would rather for 4 tickets. We have time, there is no deadline for a journal submission and we can work slowly now that we have some publishable experimental results"): the theorem (with both kinds every variable is a function of its neighbours, so at most 2^(n − α) models; `notes/paper.md`, section 1), step 1 written 19 Nov with a brute-force check (`tools/analysis/c36_models.py`); the role of the degree; synthetic families to analyse the behaviour | C33 | yes |
 | C37 | The paper, part 3: classes where the constraints don't help, with little harm | open (19 Nov; the user, on one ticket for the paper: "I would rather for 4 tickets. We have time, there is no deadline for a journal submission and we can work slowly now that we have some publishable experimental results"): the unweighted families of the evaluation on disk, MaxACDC against MaxCDCL; the budget as the bound on the harm; with C35 the plan's held-out evaluation; before its runs, two adjustments for formulas with hard clauses (19 Nov, the user: "yes"): a void test by unit propagation for both kinds, and the selection settings for the new kind | C33, C24, C22 | yes |
 | C38 | The paper, part 4: applications outside the benchmark sets | open (19 Nov; the user, on one ticket for the paper: "I would rather for 4 tickets. We have time, there is no deadline for a journal submission and we can work slowly now that we have some publishable experimental results"), a bonus: random 3- and 4-regular graphs of QAOA's test beds; the frustration index of signed networks; ±J spin glasses on lattices and annealer graphs | C33 | yes |
+| C39 | A trial run that decides whether to add the constraints | open (20 Nov; the user: "evaluating the solver behavior for a short time and then deciding the best course of action"; then "Yes, and the sample does not need to be really small. We can afford some small overhead for a few minutes."): design written (`notes/c39_design.md`); step 1 (the dormant constraints) done 20 Nov, identical to MaxCDCL, gate passed; steps 2 to 5 next | C33, C37 | yes |
 
 Handover (15 Nov): `HANDOVER.md` at the repository root states the objective, the state, the next steps and how we work, for the agent that continues the project.
 
@@ -1129,6 +1130,15 @@ MaxCDCL's numbers (the user, 12 Nov: "we must run MaxCDCL only once and record t
        - `t7pm3`: best cost 211 against 219.
        - 23 instances are hard for MaxCDCL in 5 minutes. The easy ones (the user: "these easy instances are not so interesting") count only as a summary from here on.
     2. **Hour runs, seeds 1 to 4,** on the instances the screen shows as hard, by C24's rule. Sized after stage 1.
+       **Started 20 Nov, 01:39** (the user: "Yes, start the run for the 23 hard instances that should take up to 8 hours with 6 cores"; `tools/analysis/c35_hour.py`): seed 1, both solvers, one hour each.
+       - **Paused overnight.** The laptop went into idle sleep from 04:42 until about 09:00, which paused the runs (the limit is CPU time, so the results stay valid).
+       - **Stopped at 09:21** with 19 of 46 runs done (the user: "You can keep the laptop awake but not run now"). The runs then in progress are lost.
+       - **To resume:** `python3 -I tools/analysis/c35_hour.py run`, which skips the 19 recorded runs, so 27 remain.
+       - The 19th run (MaxCDCL on `bipartite 0.8-18`) spanned the sleep, so its times of improved solutions include the sleep. The 18 before it ended before 04:42.
+    - **The diagnostic of 20 Nov** (the user: "we first need to understand why the constraints are not working for these problems"; `tools/analysis/c35_diag.py`, `notes/results.md`) on `bipartite 0.7-1` and `pm1s_100.1`:
+      - The constraints are used, but they cut little of the search: 0.95 of MaxCDCL's conflicts on `pm1s` (10 instances), 1.00 and 0.68 on the two `bipartite` instances both solve in an hour. Each conflict costs 13 to 19% more. On HanLin's spin glasses (6-regular) they halve the search (0.46).
+      - The budget is not the limit: the dropped constraints would cut only 1.7 to 3.2% of the conflicts. The new kind is not the cause.
+      - Why (C20's mechanism, 17 Nov): the search closes its branches with about 20 variables set, and a constraint acts only once its vertex and more than half of its neighbours are set, 5 or 6 neighbours at degree 9 to 10. The degree is a guide, not the rule (`gnp-d16`, C20).
     3. **About 10 hours** on the few that neither solver finishes in an hour, first `t7pm3-9999`.
     4. **An independent check of every new optimum** with BiqCrunch, an exact Max-Cut solver of another kind (`tools/biqcrunch.py`). The 54 of `reg4-190_s2` comes first.
 - **Done when** a set of known instances with clear gains is established, or the evidence shows that there is none beyond our generated graphs.
@@ -1162,6 +1172,43 @@ MaxCDCL's numbers (the user, 12 Nov: "we must run MaxCDCL only once and record t
      - **Then** a choice of settings, to be agreed.
   4. MaxACDC's runs, and MaxCDCL's where missing, on the user's go.
   5. Instances solved and the spread of the time ratios. Where harm shows, its cause (the encoding's size, MaxCDCL's preprocessing).
+- **An early estimate of whether the constraints will cut** (20 Nov; the user: "An early sampling estimator can thus be used"). It bounds the harm where the constraints don't help, beside the budget.
+  - **On C20's trails** (`tools/analysis/c35_early.py`, `notes/results.md`), MaxCDCL's first conflicts mislead, because the share depends on how tight the upper bound is.
+  - The share in MaxCDCL's opening, under caps below the optimum, gives the same verdict as the share after the optimum on 7 of 8 instances, with a thin margin.
+  - **Continuing the run instead of restarting** (20 Nov; the user: "Would this work such that we don't have to start MaxACDC from scratch?").
+    - It is sound: Lemma 3.1's optimal assignment satisfies every constraint at any time, and MaxCDCL's learnt clauses stay valid.
+    - The constraints are added at a new solution. After its first solution MaxCDCL never restores its start state.
+    - Constraints over variables MaxCDCL has eliminated or merged are left out.
+    - The auxiliary variables are created mid-run, in the code of C22's memory error, so the change needs the gate.
+    - A conflict at level 0 when the constraints are added proves the upper bound optimal.
+    - Restarting costs time: C26's two phases (120 s of MaxCDCL, then MaxACDC from scratch) took 1.33 times as long as MaxACDC with the same budget.
+  - **The check** (the user: "There is no need to overengineer things here").
+    - At each conflict, a scan of the kept constraints: 300 to 4,000 reads against MaxCDCL's 0.8 to 23 million instructions per conflict.
+    - Counted only in the opening's failed caps and under the last upper bound. Under a loose upper bound the share misleads.
+  - **The trial, step 1** (20 Nov; the user: "let us start with just a minute and see how good predictor a minute is, and use this as a baseline. Then we will increase the trial time").
+    - `tools/analysis/c35_trial.py`: MaxCDCL with `-acdc-conflict-trail` for 60 s on 50 instances whose outcomes are known (C24's five, C35's 45). About 9 minutes at 6 at a time, on the user's go.
+    - Outcomes fixed before the trial: gain when MaxACDC takes at most 0.9 of MaxCDCL's time or solves alone; loss at 1.1 or when only MaxCDCL solves; even between; open when neither solves. 15 gains, 9 losses, 7 even, 19 open (17 of them `bipartite`).
+    - **Done 20 Nov** (`notes/results.md`).
+      - The two stretches together separate gains from losses with chance 0.87, and a threshold near 5% makes 4 errors on 24. It misses `random_support-90_s2` and `bipartite 0.7-6` and calls `spinglass5_7` a gain.
+      - Each stretch alone predicts little. The result is mostly a split by class (HanLin and `reg4` high, `pm1s` low).
+      - One minute is too short for `bipartite`: its upper bound is still loose at 60 s.
+      - Next, per the user's plan: a longer trial.
+  - **The trial, step 2: two minutes** (20 Nov; the user: "Let us first go for 2-minute run and see if the results clearly improve"; `--limit 120`). **Done the same day** (`notes/results.md`).
+    - No clear improvement: chance 0.87 to 0.90 over all instances.
+    - Where MaxCDCL has not finished in the trial, 2 errors against 5 on 15 instances, with a fitted threshold of 7.5%.
+    - Verdicts change with time, most on `bipartite`. The share under the last upper bound is reliable only once that bound is the optimum, and on `bipartite` MaxCDCL's best is still 1 to 7 above the hour's at 2 minutes.
+  - **A check inside the solver** (20 Nov; the user's points: compute the constraints before the run, check the conflicts in the solver instead of recording them, and watch for propagation cascades; then "What about lookaheads then? Would they be evaluated on sample or similar?").
+    - The constraints are computed at the start (the encoder takes 2 ms on `bipartite 0.7-1`) and kept dormant, in their own watch lists.
+    - In the main search, counters per constraint record forcing and violations. MaxCDCL makes 1.1 to 1.7 decisions and propagates 40 to 70 literals per conflict, so this costs under 1%.
+    - On a sample of the lookahead calls that fail to close their node (29 to 38% of the calls), the lookahead is rerun with the dormant constraints, and the check records whether the node would close. This costs about 4% for one in ten. The rerun must leave no trace in MaxCDCL's state.
+    - After the trial the clauses are attached or dropped.
+    - A warning from the screen's totals: MaxACDC's lookahead closes its node no more often per call where the constraints gain (`notes/results.md`).
+    - **Became C39** (20 Nov; the user: "Yes"): the design is in `notes/c39_design.md`.
+  - **The density of the original formula's optima does not predict** (the user: "Density of the solution space of the original formula before any constraints are added"; `tools/analysis/c35_density.py`, from stored models). `sbm-140_s1` gains with one optimum; `pm1s_100.9` has 9 spread-out optima and gains nothing. The constraints keep every optimum whose variables are all forced.
+- **Why the constraints don't help where they don't** (20 Nov; the user: "It appears constraints become redundant when there are other active kinds of pruning... unit propagations from hard clauses, or pruning due to lower and upper bounds reasoning"). They save work only on branches that the bound and propagation leave open until a constraint can act.
+  - On Max-Cut the other pruning is the bound: 92 to 99.8% of MaxCDCL's conflicts are bound conflicts. It gets stronger as the upper bound tightens.
+  - With hard clauses, unit propagation competes too. The void test (step 2) catches the constraints the hard clauses always waive. The conflict share measures the rest.
+  - Written into part 3 of `notes/paper.md`.
 - **C22** comes first, or alongside: MaxCDCL's lost hard clause shows up when hard clauses are added, and the new kind adds more.
 - With C35, this is the plan's held-out evaluation (the order of work, item 3).
 - **The hard instances for this ticket** (C35's dataset plan, 20 Nov), after its steps 2 and 3:
@@ -1178,6 +1225,23 @@ MaxCDCL's numbers (the user, 12 Nov: "we must run MaxCDCL only once and record t
   - Weighted applications would need a weighted MaxACDC.
 - **Steps.** Pick one or two applications, build their instances, then runs on the user's go.
 - **Done when** one application shows a gain, or the candidates are shown not to.
+
+**C39 A trial run that decides whether to add the constraints.**
+- **Objective.** MaxACDC starts as MaxCDCL, measures during a trial of about a minute how much its constraints would cut, and then adds them to the same run or goes on without them. This bounds the harm where they don't help (C37) and keeps the gains where they do (C35).
+- **Design** (`notes/c39_design.md`; the user, 20 Nov: "Yes, and the sample does not need to be really small. We can afford some small overhead for a few minutes").
+  - The constraints are built at the start and kept dormant, in watch lists of their own.
+  - At every conflict, a scan records the violated constraints and the levels they would have saved.
+  - On a sample (one in four) of the lookahead calls that do not close their node, a probe on its own level asks whether the dormant clauses would close the node. A clause may already be false, unit propagation may conflict (cascades included), or the lookahead's bound may reach the upper bound. The probes leave no trace.
+  - At the end of the trial a threshold decides. The clauses are attached at the first restart with a solution, or freed.
+- **Steps.**
+  1. The dormant constraints, with the identity check: with `-acdc-trial-observe` the search is MaxCDCL's, conflict for conflict.
+     - **Done 20 Nov** (binary `c7d79428a794`; `maxacdc/FORK.md`). The search is MaxCDCL's on eight instances, three with hard clauses: the same optimum, conflicts, decisions and propagations. The gate passed with the dormant mode as a configuration.
+     - The first version differed on four instances. The encoder's escape tests reorder MaxCDCL's watch lists, and new auxiliary variables shift MaxCDCL's own. In the dormant mode the escapes are not tested and the auxiliary variables are only numbered. Step 4 creates them when it attaches the clauses, and step 3 will need them for the probes.
+  2. The conflict check.
+  3. The probes, with the identity check again.
+  4. Attaching, with the gate.
+  5. On the user's go: the calibration in observe mode on C35's 50 trial instances; then the rule; then the end-to-end runs against MaxCDCL and MaxACDC by C24's rule.
+- **Done when** the policy is measured end to end. Either it keeps MaxACDC's gains and loses at most a small cost where MaxCDCL is better, or it is shown not to.
 
 ## Part 1: AccuSolver, the DPLL prototype (2–5 Nov)
 

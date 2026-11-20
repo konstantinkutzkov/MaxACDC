@@ -297,6 +297,12 @@ int main(int argc, char** argv) {
                                       "estimated encodings until they reach <k> times the formula's clauses, "
                                       "apart from -acdc-budget; 0 keeps all (C33).",
                                       0, DoubleRange(0, true, 1e9, true));
+    DoubleOption c39_trial("MAXACDC", "acdc-trial",
+                           "With -acdc-encode, a trial of <seconds> of CPU in which the constraints are built "
+                           "but dormant, so that MaxCDCL's search runs as without them; 0: off (C39; working name).",
+                           0, DoubleRange(0, true, 1e9, true));
+    BoolOption c39_observe("MAXACDC", "acdc-trial-observe",
+                           "With -acdc-trial, never attach the dormant constraints (C39).", false);
 
 #ifdef FLAG_USE_SCIP
     IntOption scip_cpu_lim("MAIN", "scip-cpu-lim",
@@ -339,6 +345,8 @@ int main(int argc, char** argv) {
     S.encGateHardOnly = c20_gate_hard_only;  // MaxACDC (C20, step 6)
     S.encNs = c33_nonstrict;  // MaxACDC (C33)
     S.encNsBudget = c33_nonstrict_budget;
+    S.encTrial = c39_trial;  // MaxACDC (C39)
+    S.encTrialObserve = c39_observe;
     if (S.encGateHardOnly && S.encMaxDelay < 0) {
       printf("c acdc-gate-hard-only needs -acdc-max-delay\n");
       exit(1);
@@ -361,6 +369,22 @@ int main(int argc, char** argv) {
     }
     if (S.encNsBudget > 0 && !S.encNs) {
       printf("c acdc-nonstrict-budget needs -acdc-nonstrict\n");
+      exit(1);
+    }
+    if (S.encTrial > 0 && !S.encOn) {  // MaxACDC (C39)
+      printf("c acdc-trial needs -acdc-encode\n");
+      exit(1);
+    }
+    if (S.encTrialObserve && !(S.encTrial > 0)) {
+      printf("c acdc-trial-observe needs -acdc-trial\n");
+      exit(1);
+    }
+    if (S.encTrial > 0 && !S.encTrialObserve) {  // C39, steps 1 to 3: nothing is attached yet
+      printf("c acdc-trial attaches nothing yet (C39, step 4): add -acdc-trial-observe\n");
+      exit(1);
+    }
+    if (S.encTrial > 0 && S.useOn) {  // the counters of -acdc-use need the clauses given to MaxCDCL
+      printf("c acdc-trial and -acdc-use cannot go together\n");
       exit(1);
     }
     // MaxACDC (C21): a switch that would have no effect stops the run, so that an omission on the

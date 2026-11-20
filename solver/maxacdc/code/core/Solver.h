@@ -771,6 +771,17 @@ class Solver {
   // at level 0 between rounds), kept, dropped by the budget, the budget used, dropped by the gate.
   bool encNs = false;
   double encNsBudget = 0;
+  // MaxACDC, C39 (20 Nov; notes/c39_design.md): -acdc-trial=<seconds> with -acdc-trial-observe. Step 1:
+  // encInit computes and writes the constraints as usual but keeps them dormant. No round sets a literal
+  // at level 0 (the round's units are kept, and the constraints are those of the first round), and
+  // encAddClause stores the clauses here instead of giving them to MaxCDCL. The auxiliary variables
+  // are numbered from encAuxLo but not made solver variables, the escapes are not tested by propagation,
+  // and the last phase of decisions is off. So MaxCDCL's search runs as without the constraints.
+  double encTrial = 0;           // the trial's CPU seconds; 0: off
+  bool encTrialObserve = false;  // never attach the dormant constraints (C39, steps 1 to 3)
+  bool encDormant() const { return encTrial > 0; }
+  std::vector<std::vector<Lit>> encDormClauses;  // the dormant clauses of two or more literals
+  std::vector<Lit> encDormUnits;  // the dormant units: the first round's fixed literals, the encodings' units
   uint64_t encNsBuilt = 0, encNsVoid = 0, encNsUnits = 0, encNsKept = 0, encNsDropped = 0, encNsUsed = 0;
   uint64_t encNsGateDropped = 0;
   // C18, step 6: the last phase of decisions. The auxiliary variables are encAuxLo,
@@ -800,7 +811,9 @@ class Solver {
   // variables are candidates as before. encElimSkipped counts the candidate slots skipped, summed
   // over the calls of buildElimHeap (one per round of each elimination).
   uint64_t encElimSkipped = 0;
-  bool encIsAux(Var v) const { return encOn && v >= encAuxLo && v < encAuxLo + (Var)encAuxNeg.size(); }
+  bool encIsAux(Var v) const {  // C39: none in the dormant mode, where these numbers are not solver variables
+    return encOn && !encDormant() && v >= encAuxLo && v < encAuxLo + (Var)encAuxNeg.size();
+  }
   // C15, step 1 (13 Nov): the uses of the clauses written at the start
   // (-acdc-use=<file>, with -acdc-encode; solver/PLAN.md, C15 and C20).
   // The counters only read: the search is the same with and without them

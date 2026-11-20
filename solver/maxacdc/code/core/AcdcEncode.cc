@@ -232,7 +232,11 @@ void Solver::encFlush() {
   for (int k = 0; k < A; k++) {
     if (encVirtGone[k]) continue;
     const bool roleTrue = encVirtRole[k];
-    const Var v = newVar(!roleTrue, false);
+    // C39, step 1: in the dormant mode the auxiliary variables are numbered from encAuxLo but not made
+    // solver variables, since new variables shift MaxCDCL's own (the soft literals come next) and its
+    // search changes (seen in its substitution of equivalent literals). The dormant clauses hold the
+    // original variables, below encAuxLo, and these numbers, which attaching (step 4) maps to new variables.
+    const Var v = encDormant() ? encAuxLo + (Var)encAuxNeg.size() : newVar(!roleTrue, false);
     assert(v == encAuxLo + (Var)encAuxNeg.size());
     encAuxNeg.push_back(roleTrue ? 0 : 1);
     encAux++;
@@ -320,6 +324,16 @@ void Solver::encAddClause(vec<Lit>& ps) {
     printf("c acdc-enc clause");
     for (int i = 0; i < ps.size(); i++) printf(" %d", (var(ps[i]) + 1) * (sign(ps[i]) ? -1 : 1));
     printf(" 0\n");
+  }
+  if (encDormant()) {  // C39, step 1: kept dormant, not given to MaxCDCL
+    if (ps.size() == 1) {
+      encUnitClauses++;
+      encDormUnits.push_back(ps[0]);
+      return;
+    }
+    encDormClauses.emplace_back(ps.size());
+    for (int i = 0; i < ps.size(); i++) encDormClauses.back()[i] = ps[i];
+    return;
   }
   if (ps.size() == 1) {
     encUnitClauses++;
@@ -502,6 +516,11 @@ void Solver::encInit() {
   // false"? MaxCDCL's propagation at level 0 with its undo, as its elimination probes clauses
   // (crossResolvents): no soft literal exists yet and the soft clauses are not watched.
   auto refuted = [&](const std::vector<Lit>& h, Lit notPref) -> bool {
+    // C39, step 1: not in the dormant mode. The test propagates at level 0, and although it undoes the
+    // assignments, the propagation reorders MaxCDCL's watch lists, so its search would no longer be
+    // MaxCDCL's. An escape that this test would refute stays in the constraint: it can never hold, so
+    // the constraint is the same, only longer.
+    if (encDormant()) return false;
     trailRecord = trail.size();
     falseLitsRecord = falseLits.size();
     bool confl = false;
@@ -639,7 +658,7 @@ void Solver::encInit() {
           size_t j = 0;
           for (size_t q = 0; q < c.esc.size(); q++) {
             const int i = c.esc[q];
-            encEscTests++;
+            if (!encDormant()) encEscTests++;  // C39: no test in the dormant mode (refuted)
             if (!refuted(H[i], ~c.pref)) {
               c.esc[j++] = i;
               continue;
@@ -702,6 +721,11 @@ void Solver::encInit() {
         }
         (nonstrict ? ns : cs).push_back(c);
       }
+    }
+    if (encDormant()) {  // C39, step 1: no literal is set at level 0; the round's units stay dormant
+      encEscDead = deadRound;
+      encDormUnits.insert(encDormUnits.end(), fix.begin(), fix.end());
+      break;
     }
     if (fix.empty()) {  // the last round: its constraints are written
       encEscDead = deadRound;
@@ -1023,6 +1047,7 @@ void Solver::encInit() {
   // soft literals exist, and is cleared.
   units.insert(units.end(), encPendingUnits.begin(), encPendingUnits.end());
   std::vector<Lit>().swap(encPendingUnits);  // C21 (the review's Q4.9): consumed, not read again
+  assert(!encDormant() || units.empty());  // C39: dormant units go to encDormUnits, nothing is set here
   bool enq = false;
   for (Lit u : units) {
     if (value(u) == l_True) continue;
@@ -1232,6 +1257,7 @@ void Solver::encPrint() {
          ", \"nonstrict\": %d, \"ns_budget\": %.3f, \"ns_built\": %" PRIu64 ", \"ns_void\": %" PRIu64
          ", \"ns_units\": %" PRIu64 ", \"ns_kept\": %" PRIu64 ", \"ns_dropped\": %" PRIu64 ", \"ns_used\": %" PRIu64
          ", \"ns_gate_dropped\": %" PRIu64
+         ", \"trial\": %.1f, \"dormant_clauses\": %zu, \"dormant_units\": %zu"
          ", \"time\": %.3f}\n",
          encUnits, encPref, encCounting, encVoidCount, encVoidAlo, encSkipFixed, encSkipGone, encFormPlain,
          encFormSeq, encFormGte, encClauses, encLits, encAux, encEscAux, encTermAux, encEscPair, encEscChain,
@@ -1239,7 +1265,8 @@ void Solver::encPrint() {
          encInlineEsc, encInlineChain, encInlineTerm, encInlineCounter, encRounds, encEscTests, encEscDead,
          encEscUnits, encBudget, encBudgetKept, encBudgetDropped, encBudgetUsed, encMaxDelay, (int)encOrderDelay, encGateDropped,
          encOrderDegree, encDelayBound, encDummies, (int)encNs, encNsBudget, encNsBuilt, encNsVoid, encNsUnits,
-         encNsKept, encNsDropped, encNsUsed, encNsGateDropped, encTime);
+         encNsKept, encNsDropped, encNsUsed, encNsGateDropped, encTrial, encDormClauses.size(), encDormUnits.size(),
+         encTime);
   fflush(stdout);
   if (useOn) useWrite();  // C20: the uses of our clauses
 }
