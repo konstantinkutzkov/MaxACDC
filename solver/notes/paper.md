@@ -126,6 +126,15 @@ their best value. The bound is a worst case.
    `maxone`, `ramsey`, `routing`, `wqueens`, and the rest of `maxcut`): MaxACDC against MaxCDCL, instances solved and
    the spread of the time ratios. The budget is the mechanism that bounds the harm. This part and part 1 are also the
    plan's held-out evaluation (the order of work, item 3).
+
+   **Why they don't help there** (20 Nov; the user: "It appears constraints become redundant when there are other active
+   kinds of pruning... unit propagations from hard clauses, or pruning due to lower and upper bounds reasoning"). The
+   constraints add a third kind of pruning, dominance by a single flip. They save work only on the branches that the
+   other two leave open until a constraint can act. On Max-Cut the other pruning is the bound: these formulas have no
+   hard clauses, and 92 to 99.8% of MaxCDCL's conflicts are bound conflicts (C20's trails). The bound gets stronger as
+   the upper bound tightens. On `pm1s_100.9`, 67% of MaxCDCL's conflicts under the upper bound 138 lie in branches that
+   a constraint cuts, and 0.4% under the optimum 131 (C35, `notes/results.md`). The evidence is the share of MaxCDCL's
+   conflicts in branches that a constraint cuts: low where the constraints don't help.
 4. **Applications outside the benchmark sets** (a bonus; C38).
    - Exact Max-Cut of random 3- and 4-regular graphs, the test bed of QAOA and of other quantum and heuristic methods.
    - The frustration index of signed networks (the fewest edges whose removal leaves the network balanced): unweighted

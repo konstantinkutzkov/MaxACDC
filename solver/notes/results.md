@@ -1929,3 +1929,181 @@ CPU seconds per seed 1 to 4 (* the hour reached), and when each run first holds 
 - **`bipartite` is hard for both:** none of the 20 is solved in 5 minutes, with similar best costs (160 to 171). Only hour runs can compare them.
 - **`t6pm3-8888` printed no solution in 5 minutes** with either solver, while `t7pm3-9999` did (219 and 211). MaxCDCL first asks for solutions under a doubling cap, and on `t6pm3` no cap had yet succeeded.
 - **For stage 2:** 23 instances are hard for MaxCDCL in 5 minutes: `t6pm3`, `t7pm3`, the 20 `bipartite` and `spinglass5_6`.
+
+## C35: why the constraints do not help on `bipartite` and `pm1s` (20 November)
+
+**The question** (the user: "we first need to understand why the constraints are not working for these problems"; then "you can run the diagnostic"). Are the constraints used on these instances? Does the budget keep too few of them? Is the new kind part of the loss?
+
+**Run.** `tools/analysis/c35_diag.py`: `bipartite` `maxcut-140-630-0.7-1` and Biq Mac `pm1s_100.1`, seed 1, 300 s each, all six runs at once, binary `40a3860d429f`; `results/c35_diag.csv`, use files and the default's trails in `results/raw/c35_diag/` (on disk only). Three configurations:
+- Lemma 2.4′'s constraints alone at budget 2;
+- the default: both kinds at budget 2 each;
+- every constraint of both kinds.
+
+The same instances' runs of MaxCDCL and of the default from C35's screen and hour runs are compared too. The default's search is the same in the screen and here: 164,083 conflicts on `pm1s_100.1`.
+
+| instance | configuration | result | conflicts | instructions per conflict |
+|---|---|---|---:|---:|
+| `bipartite 0.7-1` | MaxCDCL (hour run) | solved, 1,338 s | 866,434 | 12.7 million |
+| | the default (hour run) | solved, 1,647 s | 863,233 | 15.1 million |
+| | Lemma 2.4′ alone (5 min) | not solved, best 160 | 158,244 | 15.8 million |
+| | the default (5 min) | not solved, best 160 | 131,942 | 18.6 million |
+| | every constraint (5 min) | not solved, best 160 | 109,513 | 21.4 million |
+| `pm1s_100.1` | MaxCDCL (screen) | solved, 203 s | 155,130 | 11.5 million |
+| | Lemma 2.4′ alone | solved, 276 s | 174,289 | 13.4 million |
+| | the default | solved, 269 s | 164,083 | 13.3 million |
+| | every constraint | not solved in 5 min | 118,221 | 19.1 million |
+
+- **The constraints are used.** Every kept constraint forces literals. In the default on `bipartite`, Lemma 2.4′'s clauses force 85,151 literals in the search and the new ones 43,803; in the lookahead 20.6 and 8.7 million.
+- **They make the search only a little smaller.** On `pm1s`, MaxACDC needs 0.95 of MaxCDCL's conflicts (geometric mean over the 10 instances of C35's screen, 0.81 to 1.29); on `pm1s_100.1` 1.06 (164,083 against 155,130; 174,289 with Lemma 2.4′ alone). On `bipartite`, the two instances both solve in the hour runs give 1.00 (`0.7-1`: 863,233 against 866,434) and 0.68 (`0.7-6`). Each conflict costs 13 to 19% more. So MaxACDC is slower on `pm1s` (1.16 of MaxCDCL's time, geometric mean) and on `bipartite 0.7-1` (1.23), faster on `0.7-6` (0.82).
+- **On HanLin's spin glasses (6-regular) the same constraints halve the search:** 0.46 of MaxCDCL's conflicts (geometric mean over the 9 instances both solve in the screen, 0.25 to 0.90), at 1.28 times the cost per conflict, so 0.62 of the time.
+- **The budget is not the limit.** In the default's own search, the constraints the budget drops would cut only 3.2% of the conflicts on `bipartite` (1.6% after the final upper bound), and 1.7% on `pm1s_100.1`. With every constraint, each conflict costs 35 to 43% more, and `pm1s_100.1` is no longer solved in 5 minutes.
+- **The new kind is not the cause.** On `pm1s_100.1`, the default needs fewer conflicts than Lemma 2.4′ alone (164,083 against 174,289) at the same cost per conflict. The loss against MaxCDCL is already there with Lemma 2.4′'s constraints.
+- **Why: the search closes its branches before the constraints can act.** This is the mechanism C20 found on `pm1s_100.1` (17 November). A constraint can cut a branch only once its vertex and more than half of its neighbours are set, the neighbours on the vertex's own side: 2 or 3 neighbours at degree 4, 5 or 6 at degree 9 to 10. The search closes its branches with about 20 variables set, whatever the class. The median at a conflict: `pm1s_100.1` 18 of 100 (MaxCDCL and the default alike), `bipartite 0.7-1` 24 of 140 (the default), `reg4-160_s1` 20 of 160 (MaxCDCL). With so few variables set, a vertex of degree 10 seldom has enough of its neighbours set. In MaxCDCL's own search after the optimum (C20), some constraint is broken at 1.3% of the conflicts on `pm1s_100.1`, with all 100 constraints, and at 13.5% on `reg4-160_s1`.
+- **The degree is a guide, not the rule.** On `gnp-d16-90_s2` (degree 16), all 90 constraints are broken at 15.4% of MaxCDCL's conflicts after the optimum (C20), and there the budget is the limit. What predicts a gain is that share (C20: 7 of 8 instances), which one MaxCDCL run with `-acdc-conflict-trail` measures.
+- **Not measured:** the share in MaxCDCL's own search on `bipartite`. The default's trail gives it only for the dropped constraints (3.2%).
+
+## C35: does an early share of MaxCDCL's conflicts predict the gain? (20 November)
+
+**The idea** (the user: "So, solution density is the best predictor if constraints will work. Many forced variables means a smaller solution set. An early sampling estimator can thus be used").
+
+**Method, no runs.** `tools/analysis/c35_early.py` on C20's conflict trails: MaxCDCL's own search, without our constraints, on the seven Max 2-SAT and Max-Cut instances of the progress set and on `pm1s_100.1` (seeds 1 to 3). The constraints are those C20's settings keep (Lemma 2.4′ at budget 1), and every constraint. The gain is C20's: MaxACDC's instructions divided by MaxCDCL's for those settings, 10 seeds.
+
+**Share of MaxCDCL's conflicts whose partial assignment breaks a kept constraint:**
+
+| instance | gain | first 1,000 conflicts | first 20,000 | the opening | after the optimum |
+|---|---:|---:|---:|---:|---:|
+| `reg4-160_s1` | 0.69 | 5.0% | 62.4% | 5.2% | 10.7% |
+| `random_support-80_s3` | 0.84 | 9.3% | 9.5% | 1.2% | 15.6% |
+| `sbm-140_s1` | 0.88 | 0.0% | 0.1% | 0.0% | 0.1% |
+| `gnp-d16-90_s2` | 1.00 | 33.6% | 12.6% | 0.2% | 0.8% |
+| `pm1s_100.9` | 1.01 | 0.3% | 29.6% | 0.3% | 0.4% |
+| `max_cut_60_420_6` | 1.01 | 0.1% | 1.6% | 0.2% | 0.2% |
+| `pm1s_100.1`, seeds 1 to 3 | about 1 | 0.1 to 0.2% | 0.4 to 7.3% | 0.4 to 0.6% | 0.4 to 2.1% |
+| `max_cut_60_500_6` | 1.12 | 12.3% | 1.4% | 0.2% | 0.1% |
+
+- **The first conflicts mislead.** The highest shares in the first 1,000 conflicts are on `gnp-d16` (33.6%) and `max_cut_60_500_6` (12.3%), where the constraints do not gain. In the first 20,000, `pm1s_100.9` reaches 29.6%, and there they do not gain either.
+- **The share depends on how tight the upper bound is.** Under a loose upper bound the search closes its branches later, and the constraints are broken often. Under the final one they are broken seldom. On `pm1s_100.9`: 67.3% of the conflicts under 138 (23 variables set, median), 0.4% under the optimum 131 (15 set). On `pm1s_100.1`, seed 1: 7.4% under 147 (31 set), 0.4% under 136 (17 set). Where the constraints gain, the share stays high under the final upper bound: 10.7% on `reg4`, 15.6% on `random_support`.
+- **The opening gives the same verdict as the share after the optimum on 7 of the 8 instances.** MaxCDCL's opening searches under caps below the optimum until its first solution, so its bound is tight. Its share is 5.2% on `reg4` and 1.2% on `random_support`, and 0.2 to 0.6% on the instances without a gain. Both measures miss `sbm` (0.0% and 0.1%, gain 0.88). The margin is thin (1.2% against 0.6%). The opening is short: MaxCDCL's first solution in C35's screen comes at 1 to 2 s on HanLin's spin glasses, 6 to 9 s on `bipartite` and 6 to 32 s on `pm1s`.
+- **The density over complete assignments does not predict.** On `pm1s_100.1` fewer than 5 in 10 million complete assignments satisfy all the constraints (C20), and the constraints still do not gain. What counts is the density at the depth where the search closes its branches under the final upper bound.
+- **The number of literals the constraints force does not predict either.** On `bipartite` they force literals in every run (the diagnostic above) without making the search smaller. A forced literal counts only if it closes a branch before the bound does, and the share of conflicts that break a constraint measures exactly that.
+- Eight instances with one seed each (three for `pm1s_100.1`): a lead, not a rule.
+
+## C35: does the density of the original formula's solutions predict the gain? (20 November)
+
+**The question** (the user: "I am not sure you understood my point. Density of the solution space of the original formula before any constraints are added"). Before our constraints are added: does a formula with many optimal assignments gain more from the constraints than one whose variables are mostly forced?
+
+**Method, no runs.** `tools/analysis/c35_density.py` reads the models MaxCDCL prints in stored runs; only solved runs print one. It covers C35's screen and hour runs (seed 1) and the progress set (seeds 2 to 10). In a model of cost c, a variable is *free* when its flip keeps the cost at c, and *forced* when the flip raises it. If no two free variables in a set share a clause, flipping any combination of them keeps the cost. A set of k such variables therefore shows at least 2^k assignments of cost c.
+
+- **In every class most variables are forced in MaxCDCL's optimal models.**
+  - Classes where the constraints gain: `reg4-160_s1` 151 of 160 forced (gain 0.69); HanLin's spin glasses 116 to 124 of 125 (conflicts 0.25 to 0.90); `sbm-140_s1` 140 of 140 (gain 0.88).
+  - Classes where they don't: `pm1s` 97 to 100 of 100 (conflicts 0.81 to 1.29); `bipartite` 136 to 139 of 140; `gnp-d16-90_s2` 85 of 90 (gain 1.00); `max_cut_60_*` 59 to 60 of 60.
+  - Within HanLin, `spinglass5_5` has one free variable and the second largest gain (0.38).
+- **How many different optima MaxCDCL's seeds find** (8 to 9 optimal models each; for Max-Cut, a model and its complement count as one):
+
+| instance | gain | different optima | variables apart: median, largest |
+|---|---:|---:|---:|
+| `sbm-140_s1` | 0.88 | 1 of 9 | 0, 0 |
+| `max_cut_60_500_6` | 1.12 | 1 of 9 | 0, 0 |
+| `max_cut_60_420_6` | 1.01 | 3 of 9 | 1, 2 |
+| `random_support-80_s3` | 0.84 | 8 of 9 | 3, 6 |
+| `gnp-d16-90_s2` | 1.00 | 9 of 9 | 4, 9 |
+| `reg4-160_s1` | 0.69 | 8 of 8 | 11, 17 |
+| `pm1s_100.9` | 1.01 | 9 of 9 | 10, 15 |
+
+- **The density of the optima does not separate where the constraints gain.** `sbm-140_s1` gains, and all 9 seeds find the same optimum. `pm1s_100.9` gains nothing, yet it has 9 different optima, 10 to 15 variables apart, as spread out as those of `reg4-160_s1`.
+- **Why it cannot: the constraints keep every optimum whose variables are all forced.**
+  - Lemma 2.4′'s constraint excludes v at its non-preferred value only if v's flip loses nothing.
+  - The non-strict one excludes v at its preferred value only if v's flip gains, and at an optimum no flip gains.
+  - So an optimum is cut only where a free variable has its non-preferred value.
+  - The constraints shrink the search by excluding assignments that are not locally optimal. The share of MaxCDCL's conflicts that lie in such assignments measures this (C20).
+- **Limits.** 8 to 9 seeds, and MaxCDCL's optima are not a uniform sample. The free variables give only a lower bound on the number of optima.
+
+## C35/C37: one minute of MaxCDCL as a predictor of the gain, the baseline (20 November)
+
+**The question** (the user: "let us start with just a minute and see how good predictor a minute is, and use this as a baseline. Then we will increase the trial time"; then "Yes").
+
+**Run.** `tools/analysis/c35_trial.py`: MaxCDCL (the fork without switches) with `-acdc-conflict-trail`, seed 1, 60 s of CPU, binary `40a3860d429f`, 6 at a time (12:19 to 12:27). It covers the 50 instances whose outcomes are known: C24's five and C35's 45. Results are in `results/c35_trial.csv`; the trails (445 MB) are in `results/raw/c35_trial/`, on disk only.
+
+**Outcomes, fixed before the trial,** from the longest runs at hand: MaxACDC's default against MaxCDCL.
+- A gain means MaxACDC takes at most 0.9 of MaxCDCL's time, or only MaxACDC solves.
+- A loss means at least 1.1 of the time, or only MaxCDCL solves.
+- Even lies between; open means neither solves.
+- The count: 15 gains, 9 losses, 7 even, 19 open.
+
+**The share** counts MaxCDCL's conflicts whose partial assignment breaks a constraint the default keeps. It is measured in the opening's failed caps, under the minute's last upper bound, and in both together.
+
+| class | outcomes | failed caps | last upper bound (its conflicts) | both |
+|---|---|---:|---:|---:|
+| `reg4-190_s2`, `_s3`, `reg4-160_s3` | 3 gains | 2.3–4.8% | 24.2–33.0% (105,000–133,000) | 23.7–32.5% |
+| `random_support-90_s2` | gain | 0.0% | 1.9% (6,125) | 1.9% |
+| `gnp-d16-120_s1` | even | 0.2% | 13.0% (35,208) | 12.8% |
+| HanLin's spin glasses | 8 gains, `_4` even, `_7` loss | 0.3–2.2% | 5.0–19.2% (10,000–79,000) | 4.4–14.7% (`_7`: 11.0%) |
+| `t5pm3`, `t4pm3`, `t3pm3` | 2 gains, even | 0.6–6.5% | 11.5–42.4% | 5.4–25.0% |
+| `t6pm3`, `t7pm3` | open | 1.1–1.4% | – and 61.4% (251) | 1.4%, 2.1% |
+| `pm1s` | 6 losses, 4 even | 0.2–2.7% | 1.0–17.9% (594–13,675) | losses 0.7–4.7%, even 1.4–8.9% |
+| `bipartite` `0.7-1`, `0.8-16`, `0.7-6` | 2 losses, gain | 0.4–0.6% | 31.7–35.4% (229–823) | 4.1%, 3.3%, 1.5% |
+| the other 17 `bipartite` | open | 0.1–0.6% | 0.7–60.0% (159–18,587) | 0.6–27.6% |
+
+**How well a threshold separates the gains** (the rule "gain when the share is at least t"; the chance is that a random gain has the higher share, with ties counted half):
+
+| share | gains against | chance | fewest errors | at thresholds |
+|---|---|---:|---:|---|
+| failed caps | losses and even (15, 16) | 0.61 | 11 | 0.6% |
+| failed caps | losses (15, 9) | 0.72 | 7 | 0.6% |
+| last upper bound | losses and even | 0.59 | 12 | 5.0–18.1% |
+| last upper bound | losses | 0.62 | 7 | 5.0–6.9% |
+| both | losses and even | 0.74 | 9 | 4.4–5.4% |
+| both | losses | 0.87 | 4 | 4.4–5.4% |
+
+- **Together, the two stretches separate gains from losses fairly well.** The chance is 0.87, and a threshold of about 5% makes 4 errors on 24 instances. It misses two gains: `random_support-90_s2` (1.9%; MaxACDC takes 0.77 of the time) and `bipartite 0.7-6` (1.5%; 0.82). It calls one loss a gain: `spinglass5_7` (11.0%; 1.37). At 4.4% it catches `spinglass5_8` (4.4%) but calls `pm1s_100.2` a gain (4.7%). Most of the extra errors against "losses and even" are even instances called gains, where either choice costs at most 10%.
+- **Each stretch alone predicts little in a minute** (chance 0.59 to 0.72).
+  - The failed caps break a constraint seldom everywhere (mostly 0.2 to 2%).
+  - The last upper bound carries the signal where its stretch is long: `reg4` 24 to 33%, HanLin 5 to 19%.
+- **It is mostly a split by class.** HanLin and `reg4` share high and `pm1s` low. Within HanLin the loss `_7` (11.0%) shares more than most of its gains.
+- **One minute is too short for `bipartite`.**
+  - At 60 s MaxCDCL is still improving: its best costs are 160 to 178, against 160 to 171 at 5 minutes.
+  - So the last upper bound's stretch is short (159 to 18,587 conflicts) and still loose, with shares up to 60%. This is the regime that misleads.
+  - On the 17 open `bipartite` instances the shares (0.6 to 27.6%) would call about half of them gains.
+- **Limits.**
+  - The threshold is fitted on the same 24 instances.
+  - The outcomes come from one seed each, and on `pm1s` the seed moves conflict counts by more than the differences.
+  - Where the last upper bound is already the optimum, the share matches the saved conflicts on `pm1s_100.5` and `_6` (16.7 and 17.9%, against 0.84 and 0.81 of the conflicts). It underestimates them on HanLin and `reg4`, where a constraint closes larger subtrees: HanLin's 5 to 19% against 0.25 to 0.90 of the conflicts.
+
+## C35/C37: two minutes of MaxCDCL against one (20 November)
+
+**The question** (the user: "Let us first go for 2-minute run and see if the results clearly improve").
+
+**Run.** As the baseline, with 120 s of CPU per run: `tools/analysis/c35_trial.py --limit 120 run`, 12:31 to 12:46. Results are in `results/c35_trial120.csv`; the trails (719 MB) are in `results/raw/c35_trial120/`, on disk only. `compare` puts both lengths side by side. The share is the combined one: the opening's failed caps and the last upper bound together.
+
+| trial | instances | gains against losses: chance, fewest errors (threshold) | against losses and even |
+|---|---|---|---|
+| 60 s | all (15 gains, 9 losses, 7 even) | 0.87, 4 (4.4–5.4%) | 0.74, 9 |
+| 120 s | all | 0.90, 3 (2.4–5.4%) | 0.77, 7 (6.5%) |
+| 60 s | not solved by MaxCDCL in the trial (11, 7, 5) | 0.87, 3 (5.9%) | 0.80, 5 (11.1%) |
+| 120 s | not solved in the trial (8, 4, 3) | 0.88, 1 (7.5%) | 0.86, 2 (7.5%) |
+
+- **No clear improvement.**
+  - Over all instances the separation barely moves (0.87 to 0.90).
+  - Where a decision is still needed, because MaxCDCL has not finished in the trial, two minutes make fewer errors (2 against 5). That is 15 instances with a threshold fitted on them.
+  - At 120 s and 7.5%, all 8 gains are right. The errors are `bipartite 0.7-1`, a loss at 10.3%, and `gnp-d16-120_s1`, even at 10.1%.
+- **Verdicts change between one and two minutes.**
+  - `random_support-90_s2` 1.9% to 34.8%; `spinglass5_7` 11.0% to 1.2% (solved, so its last stretch comes after the optimum); `spinglass5_9` 5.9% to 2.4%.
+  - On `bipartite`: `0.7-1` 4.1% to 10.3%, `0.7-6` 1.5% to 7.5%, `0.8-21` 17.8% to 62.2%, `0.8-46` 27.6% to 6.6%.
+- **Why: the share under the last upper bound is reliable only once that bound is the optimum.**
+  - Above it, even by one, MaxCDCL still has a better solution to find, and the constraints look useful.
+  - On `bipartite` MaxCDCL's best at 120 s is still above the hour's best on 6 of the 8 instances with an hour run (by 1 to 7). `0.7-1` holds 161 for 33,509 conflicts against the optimum 160, shares 10.3%, and is a loss.
+  - Where MaxCDCL holds the optimum early (`reg4`, the spin glasses, `pm1s`), the minute's verdict mostly stands at two minutes.
+- **The opening's failed caps cannot replace it.** They refute caps that lie anywhere from just below the optimum (128 against 136 on `pm1s_100.1`) to far below it (32 against 52 on `reg4-190_s3`). Under a cap far below the optimum the search closes its branches early, so the share is low everywhere (mostly 0.2 to 2%).
+
+## C37: does MaxACDC's lookahead close its nodes more often? (20 November)
+
+**The question** (the user: "What about lookaheads then? Would they be evaluated on sample or similar?"). The constraints force most of their literals inside MaxCDCL's lookahead: 20.6 million there against 85,151 in the search on `bipartite 0.7-1`. Do they make the lookahead close its node more often?
+
+**Method, no runs.** The `c nbLK ..., nbSuccLK ...` line of each solver's output in C35's 5-minute screen (seed 1): lookahead calls, the share that closes its node, and propagations per call.
+
+- **Per call, the constraints do not make the lookahead succeed more often where they gain.** MaxACDC's lookahead closes its node 1.9 to 9.7 points less often than MaxCDCL's on HanLin's spin glasses (median −5.6). On `toolBarTeam` it is 4.1 to 11.7 points less. On `bipartite` it is about the same (−2.6 to +1.9), and on `pm1s` too (−3.3 to +4.1).
+- **Each lookahead call does more work with the constraints:** 3,934 against 4,471 propagations per call on `spinglass5_1` (+14%), 13,670 against 17,800 on `bipartite 0.7-1` (+30%). This is where the cost per conflict comes from.
+- **These are totals over different nodes.** With the constraints, the main search closes or steers branches before the lookahead is called, which may leave the lookahead the harder nodes. So the totals cannot say whether the constraints help the lookahead on the same node.
+- **The size of a sampled check, from the one-minute trial's outputs.**
+  - MaxCDCL calls the lookahead 54,439 times in the minute on `bipartite 0.7-1`, 156,741 on `spinglass5_1`, 69,256 on `pm1s_100.1` and 169,580 on `reg4-190_s3`. 62 to 71% of the calls close their node.
+  - The lookahead does 73 to 419 times as many propagations as the main search: 569 to 980 million against 2.3 to 7.7 million.
