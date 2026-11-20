@@ -1113,6 +1113,24 @@ MaxCDCL's numbers (the user, 12 Nov: "we must run MaxCDCL only once and record t
   1. Without runs: which of them MaxCDCL's stored runs cover, and how hard each is.
   2. A screen of both solvers at a short limit, then hour runs on the candidates (on the user's go).
   3. An independent check of each new optimum, first 54 on `reg4-190_s2`: MaxCDCL's default with a much longer limit, or another exact solver.
+- **The dataset plan (20 Nov; the user, 20 Nov: "Well, we need to make a plan on which datasets to run experiments. We should focus on difficult datasets, this is where the approach can make a difference"; on the plan: "yes").**
+  - **Difficult** means that MaxCDCL needs more than about 5 minutes, or does not finish within the hour. The theory (C36) says where to look: the constraints are cheap and act early on sparse graphs, so the hard sparse instances are where gains are expected. On dense graphs the constraints mostly cost (C37).
+  - **Tier 1, hard and sparse:** this ticket, with our generated classes in C36. The degrees are graph degrees; the MaxCDCL times are its stored runs.
+    - `maxcut/bipartite` (100): 140 vertices, 630 edges, degree about 9. All 100 stopped at 60 or 180 s; the 3 longer runs stored took 18 to 22 minutes.
+    - The spin glasses `toolBarTeam` `t3pm3` to `t7pm3`: 6-regular 3D tori of 27 to 343 vertices. The larger ones are unsolved, and `t7pm3-9999` is the ultimate objective's instance.
+    - `HanLin` `spinglass5_*` (10): 125 vertices, 6-regular, 9 to 552 s. Its `spinglass4_*` (64 vertices) take under a second and are left out.
+    - Biq Mac `pm1s_100.*` (10): degree about 8, ±1 weights; mostly easy, but `pm1s_100.1` needs most of an hour.
+  - **Not on disk, a download on the user's yes, if Tier 1 shows gains:** the evaluation's `random-highgirth` (150 instances, 50 to 300 variables, no hard clauses) and `random-max2sat` (210).
+  - **Stages, each on the user's go.**
+    1. **A 5-minute screen,** MaxCDCL against MaxACDC, seed 1, on 45 instances: every fifth of `bipartite` (20), the 5 `toolBarTeam` tori, the 10 `HanLin` `spinglass5_*` and the 10 `pm1s_100.*`. At most 7.5 CPU-hours, 6 at a time (`tools/analysis/c35_screen.py`). **Done 20 Nov, 00:32 to 01:21** (the user: "yes", then "Sorry, run it again" after the session ended; `notes/results.md`):
+       - On the ten 6-regular `HanLin` tori, MaxACDC solves 10 and MaxCDCL 9, with 0.62 of MaxCDCL's time where both solve.
+       - On `pm1s_100` (irregular), MaxACDC is 16% slower.
+       - None of the 20 `bipartite` is solved in 5 minutes by either solver.
+       - `t7pm3`: best cost 211 against 219.
+       - 23 instances are hard for MaxCDCL in 5 minutes. The easy ones (the user: "these easy instances are not so interesting") count only as a summary from here on.
+    2. **Hour runs, seeds 1 to 4,** on the instances the screen shows as hard, by C24's rule. Sized after stage 1.
+    3. **About 10 hours** on the few that neither solver finishes in an hour, first `t7pm3-9999`.
+    4. **An independent check of every new optimum** with BiqCrunch, an exact Max-Cut solver of another kind (`tools/biqcrunch.py`). The 54 of `reg4-190_s2` comes first.
 - **Done when** a set of known instances with clear gains is established, or the evidence shows that there is none beyond our generated graphs.
 
 **C36 The paper, part 2: classes where the constraints matter, with the theory.**
@@ -1146,6 +1164,10 @@ MaxCDCL's numbers (the user, 12 Nov: "we must run MaxCDCL only once and record t
   5. Instances solved and the spread of the time ratios. Where harm shows, its cause (the encoding's size, MaxCDCL's preprocessing).
 - **C22** comes first, or alongside: MaxCDCL's lost hard clause shows up when hard clauses are added, and the new kind adds more.
 - With C35, this is the plan's held-out evaluation (the order of work, item 3).
+- **The hard instances for this ticket** (C35's dataset plan, 20 Nov), after its steps 2 and 3:
+  - **Tier 2, hard and dense:** Biq Mac `g05` (degree about 40) and `pm1d` (nearly complete), where almost all of MaxCDCL's stored runs reach their limit; the evaluation's `dimacs_mod` (62 small dense graphs) and `random` (`max_cut_60_*`, degree 15 to 20).
+  - **Tier 3, hard with hard clauses:** `maxclique`, `logic-synthesis` and `ramsey`, each with many timeouts in MaxCDCL's stored runs.
+  - The same screen as C35's stage 1, then hour runs where MaxCDCL needs more than 5 minutes.
 - **Done when** the harm is measured on every family, and explained where it is not small.
 
 **C38 The paper, part 4: applications outside the benchmark sets (a bonus).**

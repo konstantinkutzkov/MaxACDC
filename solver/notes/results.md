@@ -1910,3 +1910,22 @@ CPU seconds per seed 1 to 4 (* the hour reached), and when each run first holds 
 - **On `reg4-190_s3` variant 13 first holds 52 later on all four seeds** (55 to 2,086 s against 2.7 to 547 s), and still finishes in about the same time (four ratios 0.46 to 2.45).
 - **At budget 4 for each kind** on the two non-regular instances, the new constraints cost 11% (1.05 to 1.18) and gain nothing. At budget 2 there they are even (1.00).
 - **For the plan:** C33's condition is met: variant 13 beats the reference by C24's rule. Making it MaxACDC's reference is the user's decision.
+
+## C35, stage 1: the 5-minute screen of Tier 1 (20 November)
+
+**The question** (C35, the dataset plan; the user: "We should focus on difficult datasets, this is where the approach can make a difference", then "yes"). Which known sparse Max-Cut instances are hard for MaxCDCL, and how does MaxACDC do on them in 5 minutes?
+
+**Run.** `tools/analysis/c35_screen.py`: 45 instances, MaxCDCL (the fork without switches) and MaxACDC (its default: both kinds at a budget of 2 each), seed 1, 300 s of CPU, 6 at a time. Binary `40a3860d429f`. 20 Nov, 00:32 to 01:21; `results/c35_screen.csv`, the outputs in `results/raw/c35_screen/` (on disk only). A first start at 00:29 ended with the session before any run finished.
+
+| family | instances | solved: MaxCDCL / MaxACDC | MaxACDC's time against MaxCDCL's, where both solve | where neither solves: MaxACDC's best cost better / worse |
+|---|---:|---|---|---|
+| `HanLin` `spinglass5_*` (125 vertices, 6-regular) | 10 | 9 / 10 | 0.62 (9 instances) | — |
+| `toolBarTeam` `t3pm3` to `t7pm3` (27 to 343 vertices, 6-regular) | 5 | 3 / 3 | 0.71 (`t5pm3`: 88 against 63 s) | 1 / 0 (`t7pm3`: 211 against 219) |
+| `bipartite` (140 vertices, 630 edges) | 20 | 0 / 0 | — | 4 / 7 (9 equal) |
+| Biq Mac `pm1s_100.*` (degree about 8, ±1 weights) | 10 | 10 / 10 | 1.16 (10 instances) | — |
+
+- **The 6-regular spin glasses are a class where the constraints help.** On the ten `HanLin` tori MaxACDC solves all, among them `spinglass5_6` in 178 s, which MaxCDCL does not solve in 300 s. It takes 0.62 of MaxCDCL's time on the other nine: faster on 7, equal on 1, slower on 1 (97 against 133 s).
+- **`pm1s_100` is a class where they do not help:** 16% slower, both solving all ten in 39 to 257 s. These graphs are irregular (degree 1 to 14).
+- **`bipartite` is hard for both:** none of the 20 is solved in 5 minutes, with similar best costs (160 to 171). Only hour runs can compare them.
+- **`t6pm3-8888` printed no solution in 5 minutes** with either solver, while `t7pm3-9999` did (219 and 211). MaxCDCL first asks for solutions under a doubling cap, and on `t6pm3` no cap had yet succeeded.
+- **For stage 2:** 23 instances are hard for MaxCDCL in 5 minutes: `t6pm3`, `t7pm3`, the 20 `bipartite` and `spinglass5_6`.
