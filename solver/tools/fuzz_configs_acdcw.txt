@@ -1,0 +1,11 @@
+# Configurations of tools/acdcw_solve.py for tools/fuzz.py (C07, step 2): options of the weighted encoder
+# tools/acdcw.py, one configuration per line; "-" is its default, MaxACDC's default with weights. Run from solver/:
+#   python3 -I tools/fuzz.py --solver "python3 -I tools/acdcw_solve.py --solver 'external/wmaxcdcl-2026/src/WMaxCDCL2026/bin/wmaxcdcl -verb=0'" \
+#       --configs tools/fuzz_configs_acdcw.txt --exit-codes 20,30 --save-dir tests/regressions_acdcw
+--none                                                                  # the formula alone: WMaxCDCL itself, the reference
+-                                                                       # MaxACDC's default with weights (both kinds, the delay gate with hard clauses, budget 2 each)
+--budget 0 --nonstrict-budget 0 --max-delay -1                          # every constraint of both kinds, no selection
+--no-nonstrict --budget 0 --max-delay -1                                # every strict constraint, no non-strict one
+--budget 0 --nonstrict-budget 0 --max-delay -1 --max-terms 2            # every constraint cut to its two heaviest terms (weaker, exact)
+--budget 0 --nonstrict-budget 0 --max-delay -1 --max-sets 1             # every constraint cut until it has at most one minimal set
+--delay-like-maxacdc --budget 0.2 --nonstrict-budget 0.2 --max-delay 2  # a tight selection with MaxACDC's delay formula
