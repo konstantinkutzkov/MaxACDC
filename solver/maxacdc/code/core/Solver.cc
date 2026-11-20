@@ -2767,6 +2767,7 @@ bool Solver::satisfied(const Clause& c) const {
 // beyond).
 //
 void Solver::cancelUntil(int blevel) {
+  if (encOn && encDormant() && !trialOpenRecs.empty()) trialBacktrack(blevel);  // MaxACDC (C39, step 3b)
   add_tmp.clear();
   if (decisionLevel() > blevel) {
     for (int c = trail.size() - 1; c >= trail_lim[blevel]; c--) {
@@ -5283,10 +5284,13 @@ lbool Solver::search(int& nof_conflicts) {
     //    printf("c break\n");
 
     CRef confl = lPropagate();
+    // MaxACDC (C39, step 3): a lookahead probe in copies of the process, just before the lookahead
+    if (encOn && encDormant() && confl == CRef_Undef && !softConflictFlag) trialProbeStart();
     // MaxACDC (C18, step 6): no lookahead in the last phase of decisions, where
     // every soft literal is assigned and the lookahead has nothing to bound.
     if (confl != CRef_Undef || softConflictFlag ||
         (!(encOn && encInComp()) && !lookahead())) {
+      if (encOn && encDormant()) trialProbeEnd(false);  // MaxACDC (C39, step 3): MaxCDCL closed the node
       // MaxACDC (C20, 17 Nov): the kind of the conflict for -acdc-conflict-trail: p a clause false
       // under propagation, s the soft-conflict flag, l the lookahead's bound
       const char trailKind = confl != CRef_Undef ? 'p' : (softConflictFlag ? 's' : 'l');
@@ -5302,6 +5306,7 @@ lbool Solver::search(int& nof_conflicts) {
       conflicts++;
       if (encOn && encInComp()) encCompConflicts++;  // MaxACDC (C18, step 6)
       if (trailOut) trailWrite(trailKind);  // MaxACDC (C20, 17 Nov): -acdc-conflict-trail
+      if (encOn && encDormant()) trialConflict();  // MaxACDC (C39, step 2): the conflict check
       nof_conflicts--;
       subconflicts++;
       myConflicts++;
@@ -5422,6 +5427,7 @@ lbool Solver::search(int& nof_conflicts) {
       if (VSIDS) varDecayActivity();
       claDecayActivity();
     } else {
+      if (encOn && encDormant()) trialProbeEnd(true);  // MaxACDC (C39, step 3): the node stays open
       if (qhead < trail.size()) continue;
       // NO CONFLICT
       bool restart = false;
@@ -6874,6 +6880,7 @@ void Solver::removeLearntClauses() {
 }
 
 void Solver::cancelUntilBeginning(int begnning) {
+  if (encOn && encDormant() && !trialOpenRecs.empty()) trialBacktrack(0);  // MaxACDC (C39, step 3b)
   if (encOn) {  // MaxACDC (C18, step 6): the last phase of decisions
     encCompCursor = 0;
     encCompLevel = -1;

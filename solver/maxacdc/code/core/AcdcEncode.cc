@@ -36,6 +36,10 @@
 #include <utility>
 #include <vector>
 
+#include <sys/resource.h>  // C39, step 3: the copies' CPU time
+#include <sys/wait.h>
+#include <unistd.h>
+
 #include "core/Solver.h"
 #include "mtl/Sort.h"
 #include "utils/System.h"
@@ -725,6 +729,7 @@ void Solver::encInit() {
     if (encDormant()) {  // C39, step 1: no literal is set at level 0; the round's units stay dormant
       encEscDead = deadRound;
       encDormUnits.insert(encDormUnits.end(), fix.begin(), fix.end());
+      encTrialFix = fix;  // C39, step 2: for the conflict check
       break;
     }
     if (fix.empty()) {  // the last round: its constraints are written
@@ -772,6 +777,26 @@ void Solver::encInit() {
     if (encNsBudget > 0 || encMaxDelay >= 0) encSelect(ns, H, S.size(), n, none, encNsBudget, true);
     encNsKept = ns.size();
     cs.insert(cs.end(), ns.begin(), ns.end());  // written as the others: the record's literal satisfies it
+  }
+  if (encDormant()) {  // C39, step 2: the definitions of the dormant constraints, for the conflict check
+    for (const EncC& c : cs) {
+      EncT t;
+      t.pref = c.pref;
+      t.bound = c.bound;
+      t.lits = c.lits;
+      t.conj = c.conj;
+      t.disj = c.disj;
+      for (int i : c.esc) {
+        std::vector<Lit> R;
+        for (Lit l : H[i])
+          if (l != ~c.pref) R.push_back(l);
+        t.esc.push_back(R);
+      }
+      encTrialCons.push_back(std::move(t));
+    }
+    for (Lit u : encTrialFix) encTrialCons.push_back(EncT{u, -1, {}, {}, {}, {}});
+    trialConsBroken.assign(encTrialCons.size(), 0);
+    trialSaved.assign(64, 0);
   }
   encBuffering = true;  // C18, step 7b: the clauses go to a buffer until encInline and encFlush
 
@@ -1240,7 +1265,382 @@ void Solver::encWriteDummies(const std::vector<std::vector<Lit>>& H, const std::
   }
 }
 
+void Solver::trialConflict() {
+  // C39, step 2: called at every conflict of the trial, at the conflict's level, before the backtrack.
+  if (trialOver) return;
+  if ((conflicts & 255) == 0 && cpuTime() >= encTrial) {
+    trialOver = true;
+    trialEnd = cpuTime();
+    trialPrint();
+    return;
+  }
+  const int level0 = decisionLevel();
+  int bestLevel = INT32_MAX;  // the earliest level at which a broken constraint became certain
+  // A variable MaxCDCL has replaced by an equivalent literal is read through that literal (rpr, followed to
+  // its end): MaxCDCL no longer assigns it, so read directly its terms would never count.
+  auto rep = [&](Lit l) {
+    for (int step = 0; step < 64 && rpr[toInt(l)] != lit_Undef && rpr[toInt(l)] != l; step++) l = rpr[toInt(l)];
+    return l;
+  };
+  auto value = [&](Lit l) { return Solver::value(rep(l)); };
+  auto level = [&](Var v) { return Solver::level(var(rep(mkLit(v)))); };
+  std::vector<std::pair<int, int>> tl;  // (level, weight) of the true terms of a broken constraint
+  for (size_t k = 0; k < encTrialCons.size(); k++) {
+    const EncT& t = encTrialCons[k];
+    trialReads++;
+    if (value(t.pref) != l_False) continue;
+    int lv = level(var(t.pref));
+    bool open = false;
+    for (const auto& R : t.esc) {  // an escape is false for sure once a literal of R is true
+      int first = INT32_MAX;
+      for (Lit l : R) {
+        trialReads++;
+        if (value(l) == l_True) first = std::min(first, level(var(l)));
+      }
+      if (first == INT32_MAX) {
+        open = true;
+        break;
+      }
+      lv = std::max(lv, first);
+    }
+    if (open) continue;
+    long sum = 0;
+    tl.clear();
+    for (const auto& p : t.lits) {
+      trialReads++;
+      if (value(p.first) == l_True) {
+        sum += p.second;
+        tl.push_back(std::make_pair(level(var(p.first)), p.second));
+      }
+    }
+    for (const auto& D : t.conj) {  // [D = 0]: every literal false, certain at the last one's level
+      int last = 0;
+      bool all = true;
+      for (Lit l : D) {
+        trialReads++;
+        if (value(l) != l_False) {
+          all = false;
+          break;
+        }
+        last = std::max(last, level(var(l)));
+      }
+      if (all) {
+        sum++;
+        tl.push_back(std::make_pair(last, 1));
+      }
+    }
+    for (const auto& E : t.disj) {  // [E = 1]: a literal true, certain at the first one's level
+      int first = INT32_MAX;
+      for (Lit l : E) {
+        trialReads++;
+        if (value(l) == l_True) first = std::min(first, level(var(l)));
+      }
+      if (first != INT32_MAX) {
+        sum++;
+        tl.push_back(std::make_pair(first, 1));
+      }
+    }
+    if (sum <= t.bound) continue;
+    trialConsBroken[k]++;
+    // the level at which the weight of the true terms first passed the bound: the earliest terms first
+    std::sort(tl.begin(), tl.end());
+    long acc = 0;
+    int termLevel = 0;
+    for (const auto& p : tl) {
+      acc += p.second;
+      termLevel = p.first;
+      if (acc > t.bound) break;
+    }
+    if (t.bound < 0) termLevel = 0;
+    bestLevel = std::min(bestLevel, std::max(lv, termLevel));
+  }
+  const bool broken = bestLevel != INT32_MAX;
+  trialConfl++;
+  trialBroken += broken;
+  if (broken) trialSaved[std::min(63, std::max(0, level0 - bestLevel))]++;
+  if (!feasible) {  // the opening: in it the cap only grows, and it grows when a cap fails
+    if (UB != trialCapUB) {
+      if (trialCapUB >= 0) {
+        trialFailedConfl += trialCapConfl;
+        trialFailedBroken += trialCapBroken;
+      }
+      trialCapConfl = trialCapBroken = 0;
+      trialCapUB = UB;
+    }
+    trialCapConfl++;
+    trialCapBroken += broken;
+  } else {  // after the opening: the stretch under the current upper bound
+    if (trialCapUB >= 0) {  // the opening's last cap: it failed if it lies at or below the largest failed cap
+      if (trialCapUB <= (int64_t)infeasibleUB) {  // (the first solution can come before any conflict
+        trialFailedConfl += trialCapConfl;        // under the cap that succeeds)
+        trialFailedBroken += trialCapBroken;
+      }
+      trialCapConfl = trialCapBroken = 0;
+      trialCapUB = -1;
+    }
+    if (UB != trialSegUB) {
+      trialSegConfl = trialSegBroken = 0;
+      trialSegUB = UB;
+    }
+    trialSegConfl++;
+    trialSegBroken += broken;
+  }
+}
+
+void Solver::trialProbeStart() {
+  // C39, step 3: called in search() after the propagation, without conflict, just before the lookahead.
+  if (trialOver || encTrialProbes <= 0 || trialPending) return;
+  const double now = cpuTime();
+  if (now < trialNextProbe) return;
+  trialNextProbe = now + encTrial / encTrialProbes;
+  // with the dormant clauses; the control only with -acdc-trial-control (it matched MaxCDCL's own lookahead
+  // on every counted probe of the checks, so by default it is left out and the probes cost half)
+  const int codes[2] = {trialFork(true), encTrialControl ? trialFork(false) : 0};
+  for (int m = 0; m < 2; m++) trialProbeFailM[m] += codes[m] < 0;
+  if (codes[0] < 0 || codes[1] < 0) {
+    trialProbeFail++;
+    return;
+  }
+  trialPendCodes[0] = codes[0];
+  trialPendCodes[1] = codes[1];
+  trialPendLK = LOOKAHEAD;
+  trialPending = true;
+}
+
+void Solver::trialProbeEnd(bool open) {
+  // C39, step 3: after the lookahead; open: no conflict, the node stays open.
+  if (!trialPending) return;
+  trialPending = false;
+  if (!open || LOOKAHEAD == trialPendLK) {
+    trialProbeSkip++;
+    return;
+  }
+  const int* codes = trialPendCodes;
+  trialBacktrack(decisionLevel());  // C39, step 3b: a subtree that ended unseen ends here
+  trialRecs.push_back(TrialRec{decisionLevel(), conflicts, codes[0] == 0 ? 4 : codes[0], !feasible, UB, -1});
+  trialOpenRecs.push_back((int)trialRecs.size() - 1);
+  if (!feasible) {  // the stretches as in trialConflict
+    if (UB != trialPCapUB) {
+      if (trialPCapUB >= 0)
+        for (int m = 0; m < 2; m++)
+          for (int i = 0; i < TK; i++) trialPFailed[m][i] += trialPCap[m][i];
+      for (int m = 0; m < 2; m++)
+        for (int i = 0; i < TK; i++) trialPCap[m][i] = 0;
+      trialPCapUB = UB;
+    }
+  } else {
+    if (trialPCapUB >= 0) {
+      if (trialPCapUB <= (int64_t)infeasibleUB)
+        for (int m = 0; m < 2; m++)
+          for (int i = 0; i < TK; i++) trialPFailed[m][i] += trialPCap[m][i];
+      for (int m = 0; m < 2; m++)
+        for (int i = 0; i < TK; i++) trialPCap[m][i] = 0;
+      trialPCapUB = -1;
+    }
+    if (UB != trialPSegUB) {
+      for (int m = 0; m < 2; m++)
+        for (int i = 0; i < TK; i++) trialPSeg[m][i] = 0;
+      trialPSegUB = UB;
+    }
+  }
+  for (int m = 0; m < (encTrialControl ? 2 : 1); m++) {
+    const int k = codes[m] == 0 ? 4 : codes[m];
+    uint64_t* s = feasible ? trialPSeg[m] : trialPCap[m];
+    trialPAll[m][0]++;
+    trialPAll[m][k]++;
+    s[0]++;
+    s[k]++;
+  }
+}
+
+void Solver::trialBacktrack(int level) {
+  // C39, step 3b: MaxCDCL backtracks to level; every probed node above it has finished its subtree.
+  while (!trialOpenRecs.empty() && trialRecs[trialOpenRecs.back()].level > level) {
+    TrialRec& r = trialRecs[trialOpenRecs.back()];
+    r.size = (int64_t)(conflicts - r.c0);
+    trialOpenRecs.pop_back();
+  }
+}
+
+int Solver::trialFork(bool attach) {
+  fflush(stdout);  // the copy ends with _exit and writes nothing, but its buffer must not repeat ours
+  const pid_t pid = fork();
+  if (pid < 0) return -1;
+  if (pid == 0) _exit(trialChild(attach));
+  int status = 0;
+  if (waitpid(pid, &status, 0) < 0 || !WIFEXITED(status) || WEXITSTATUS(status) > 3) return -1;
+  return WEXITSTATUS(status);
+}
+
+int Solver::trialChild(bool attach) {
+  // C39, step 3: the copy, at the node. The dormant clauses get solver variables for their auxiliary
+  // numbers (encAuxLo + k), after every variable of the copy; a clause true at the node is left out, since
+  // the copy only adds assignments; a false one means a constraint is broken here; a unit one propagates.
+  if (!attach) {  // the control: the same lookahead at the same node, without the dormant clauses
+    nbLKsuccess = LOOKAHEAD;
+    return lookahead() ? 0 : 3;
+  }
+  const Var base = nVars();
+  for (int k = 0; k < (int)encAuxNeg.size(); k++) newVar(encAuxNeg[k] != 0, false);
+  // An original variable that MaxCDCL has replaced by an equivalent literal stands for that literal (rpr,
+  // followed to its end); a clause or unit with a variable MaxCDCL has eliminated is left out (any subset
+  // of the constraints is safe). Without this, a copy could assign a variable that MaxCDCL no longer keeps.
+  bool gone = false;
+  auto map = [&](Lit l) {
+    if (var(l) >= encAuxLo) return mkLit(base + (var(l) - encAuxLo), sign(l));
+    for (int step = 0; step < 64 && rpr[toInt(l)] != lit_Undef && rpr[toInt(l)] != l; step++) l = rpr[toInt(l)];
+    if (isEliminated(var(l))) gone = true;
+    return l;
+  };
+  // A unit with no clause goes on a decision level of its own, so that MaxCDCL's conflict analysis in the
+  // lookahead sees it as a decision; a literal a dormant clause implies goes on the current level (on the
+  // lowest level its clause allows, the analysis met it out of the trail's order and stopped at its asserts).
+  for (Lit u0 : encDormUnits) {
+    gone = false;
+    const Lit u = map(u0);
+    if (gone) continue;
+    if (value(u) == l_False) return 1;
+    if (value(u) == l_Undef) {
+      newDecisionLevel();
+      uncheckedEnqueue(u, decisionLevel());
+    }
+  }
+  vec<Lit> ps;
+  for (const auto& c : encDormClauses) {
+    ps.clear();
+    bool sat = false;
+    gone = false;
+    for (Lit l0 : c) {
+      const Lit l = map(l0);
+      if (value(l) == l_True) {
+        sat = true;
+        break;
+      }
+      ps.push(l);
+    }
+    if (sat || gone) continue;
+    sort(ps);  // a replaced variable can repeat a literal or meet its negation
+    int w = 0;
+    bool taut = false;
+    for (int i = 0; i < ps.size(); i++) {
+      if (w > 0 && ps[i] == ps[w - 1]) continue;
+      if (w > 0 && ps[i] == ~ps[w - 1]) {
+        taut = true;
+        break;
+      }
+      ps[w++] = ps[i];
+    }
+    if (taut) continue;
+    ps.shrink(ps.size() - w);
+    int j = 0;  // the open literals first
+    for (int i = 0; i < ps.size(); i++)
+      if (value(ps[i]) == l_Undef) std::swap(ps[i], ps[j++]);
+    if (j == 0) return 1;
+    CRef cr = ca.alloc(ps, false);
+    attachClause(cr);
+    if (j == 1) uncheckedEnqueue(ps[0], decisionLevel(), cr);
+  }
+  softConflictFlag = false;
+  CRef confl = lPropagate();
+  if (confl != CRef_Undef || softConflictFlag) return 2;
+  nbLKsuccess = LOOKAHEAD;  // makes lookahead_ run (its gate always runs it then)
+  return lookahead() ? 0 : 3;
+}
+
+void Solver::trialPrint() {
+  if (trialPrinted) return;
+  trialPrinted = true;
+  // the opening's pending cap: failed if it lies at or below the largest failed cap, else still open; the
+  // cap that ended in the first solution did not fail, and its counts stay out (cleared in trialConflict)
+  uint64_t openC = 0, openB = 0;
+  const int64_t openUB = (!feasible && trialCapUB > (int64_t)infeasibleUB) ? trialCapUB : -1;
+  if (trialCapUB >= 0) {
+    if (trialCapUB <= (int64_t)infeasibleUB) {
+      trialFailedConfl += trialCapConfl;
+      trialFailedBroken += trialCapBroken;
+    } else if (!feasible) {
+      openC = trialCapConfl;
+      openB = trialCapBroken;
+    }
+    trialCapConfl = trialCapBroken = 0;
+  }
+  uint64_t nb = 0, sumSaved = 0, consBroken = 0;
+  for (size_t i = 0; i < trialSaved.size(); i++) {
+    nb += trialSaved[i];
+    sumSaved += i * trialSaved[i];
+  }
+  uint64_t half = 0, median = 0;
+  for (size_t i = 0; i < trialSaved.size(); i++) {
+    half += trialSaved[i];
+    if (2 * half >= nb && nb > 0) {
+      median = i;
+      break;
+    }
+  }
+  for (uint32_t c : trialConsBroken) consBroken += c > 0;
+  // C39, step 3: the probes' pending cap, resolved as the conflicts' one
+  if (trialPCapUB >= 0) {
+    for (int m = 0; m < 2; m++) {
+      if (trialPCapUB <= (int64_t)infeasibleUB)
+        for (int i = 0; i < TK; i++) trialPFailed[m][i] += trialPCap[m][i];
+      if (trialPCapUB <= (int64_t)infeasibleUB || feasible)
+        for (int i = 0; i < TK; i++) trialPCap[m][i] = 0;
+    }
+  }
+  // C39, step 3b: the probes weighed by their subtrees, by stretch: [all, closed by the constraints]
+  // A probe at level 0, the root, is left out: its subtree is the whole search under the cap or the upper
+  // bound (on spinglass5_4, 5 such probes weighed 21,203 conflicts, more than the run).
+  uint64_t wF[2] = {0, 0}, wC[2] = {0, 0}, wS[2] = {0, 0}, unfinished = 0, roots = 0;
+  for (TrialRec& r : trialRecs) {
+    if (r.level == 0) {
+      roots++;
+      continue;
+    }
+    const uint64_t s = r.size >= 0 ? (uint64_t)r.size : (unfinished++, conflicts - r.c0);
+    uint64_t* w = nullptr;
+    if (r.opening) {
+      if (r.ub <= (int64_t)infeasibleUB)
+        w = wF;
+      else if (!feasible)
+        w = wC;
+    } else if (r.ub == trialPSegUB)
+      w = wS;
+    if (!w) continue;
+    w[0] += s;
+    if (r.k != 4) w[1] += s;
+  }
+  struct rusage ru;
+  getrusage(RUSAGE_CHILDREN, &ru);
+  const double childCpu = ru.ru_utime.tv_sec + ru.ru_utime.tv_usec / 1e6 + ru.ru_stime.tv_sec + ru.ru_stime.tv_usec / 1e6;
+  auto arr = [](const uint64_t* a) {
+    char s[160];
+    snprintf(s, sizeof s, "[%" PRIu64 ", %" PRIu64 ", %" PRIu64 ", %" PRIu64 ", %" PRIu64 "]", a[0], a[1], a[2], a[3], a[4]);
+    return std::string(s);
+  };
+  const uint64_t bothC = trialFailedConfl + trialSegConfl, bothB = trialFailedBroken + trialSegBroken;
+  printf("c acdc-trial {\"seconds\": %.1f, \"ended\": %.1f, \"over\": %d, \"conflicts\": %" PRIu64
+         ", \"broken\": %" PRIu64 ", \"failed_caps_conflicts\": %" PRIu64 ", \"failed_caps_broken\": %" PRIu64
+         ", \"open_cap\": %" PRId64 ", \"open_cap_conflicts\": %" PRIu64 ", \"open_cap_broken\": %" PRIu64
+         ", \"last_ub\": %" PRId64 ", \"last_ub_conflicts\": %" PRIu64 ", \"last_ub_broken\": %" PRIu64
+         ", \"share_both\": %.4f, \"levels_saved_mean\": %.2f, \"levels_saved_median\": %" PRIu64
+         ", \"constraints\": %zu, \"constraints_broken\": %" PRIu64 ", \"reads\": %" PRIu64
+         ", \"probes_aimed\": %d, \"probe_fail\": %" PRIu64 ", \"probe_fail_with\": %" PRIu64 ", \"probe_fail_control\": %" PRIu64 ", \"probe_skip\": %" PRIu64 ", \"probes\": %s, \"probes_failed_caps\": %s"
+         ", \"probes_open_cap\": %s, \"probes_last_ub\": %s, \"control\": %s, \"control_failed_caps\": %s"
+         ", \"control_open_cap\": %s, \"control_last_ub\": %s, \"probe_child_seconds\": %.2f"
+         ", \"weight_failed_caps\": [%" PRIu64 ", %" PRIu64 "], \"weight_open_cap\": [%" PRIu64 ", %" PRIu64 "]"
+         ", \"weight_last_ub\": [%" PRIu64 ", %" PRIu64 "], \"subtrees_unfinished\": %" PRIu64 ", \"root_probes\": %" PRIu64 "}\n",
+         encTrial, trialOver ? trialEnd : cpuTime(), (int)trialOver, trialConfl, trialBroken, trialFailedConfl,
+         trialFailedBroken, openUB, openC, openB, feasible ? trialSegUB : (int64_t)-1,
+         trialSegConfl, trialSegBroken, bothC ? (double)bothB / bothC : 0.0, nb ? (double)sumSaved / nb : 0.0,
+         median, encTrialCons.size(), consBroken, trialReads, encTrialProbes, trialProbeFail, trialProbeFailM[0], trialProbeFailM[1], trialProbeSkip, arr(trialPAll[0]).c_str(),
+         arr(trialPFailed[0]).c_str(), arr(trialPCap[0]).c_str(), arr(trialPSeg[0]).c_str(), arr(trialPAll[1]).c_str(),
+         arr(trialPFailed[1]).c_str(), arr(trialPCap[1]).c_str(), arr(trialPSeg[1]).c_str(), childCpu, wF[0], wF[1], wC[0], wC[1], wS[0], wS[1],
+         unfinished, roots);
+  fflush(stdout);
+}
+
 void Solver::encPrint() {
+  if (encDormant()) trialPrint();  // C39, step 2: when the run ends before the trial does
   printf("c acdc-encode {\"units\": %" PRIu64 ", \"one_clause\": %" PRIu64 ", \"counting\": %" PRIu64
          ", \"void_count\": %" PRIu64 ", \"void_alo\": %" PRIu64 ", \"skip_fixed\": %" PRIu64
          ", \"skip_gone\": %" PRIu64 ", \"form_plain\": %" PRIu64 ", \"form_seq\": %" PRIu64

@@ -782,6 +782,72 @@ class Solver {
   bool encDormant() const { return encTrial > 0; }
   std::vector<std::vector<Lit>> encDormClauses;  // the dormant clauses of two or more literals
   std::vector<Lit> encDormUnits;  // the dormant units: the first round's fixed literals, the encodings' units
+  // C39, step 2: the conflict check. encInit keeps the definitions of the dormant constraints (EncT: as
+  // EncC, with the rest R of each escape's hard clause). At every conflict of the trial, trialConflict
+  // reads the assignment and counts the conflicts whose assignment already breaks one of them: pref false,
+  // every escape false for sure (a literal of R true), and the weight of the true terms above the bound.
+  // It counts by stretch: the opening's caps that failed, the cap still open, and the stretch under the
+  // last upper bound after the opening. For each such conflict it records how many decision levels earlier
+  // the earliest broken constraint became certain. It only reads, so the search stays MaxCDCL's.
+  // trialPrint writes the line `c acdc-trial {...}` at the end of the trial or of the run.
+  struct EncT {
+    Lit pref;
+    int bound;
+    std::vector<std::pair<Lit, int>> lits;          // one-literal terms, with weights
+    std::vector<std::vector<Lit>> conj, disj, esc;  // [D = 0], [E = 1], and the escapes' rests R
+  };
+  std::vector<EncT> encTrialCons;
+  std::vector<Lit> encTrialFix;  // the first round's fixed literals: constraints "pref" with no term
+  std::vector<uint32_t> trialConsBroken;  // per constraint, the conflicts whose assignment breaks it
+  std::vector<uint64_t> trialSaved;       // the conflicts by levels saved, the last entry 63 or more
+  bool trialOver = false, trialPrinted = false;
+  uint64_t trialConfl = 0, trialBroken = 0, trialFailedConfl = 0, trialFailedBroken = 0;
+  uint64_t trialCapConfl = 0, trialCapBroken = 0, trialSegConfl = 0, trialSegBroken = 0, trialReads = 0;
+  int64_t trialCapUB = -1, trialSegUB = -1;
+  double trialEnd = 0;  // the CPU time at which the trial ended
+  void trialConflict();
+  void trialPrint();
+  // C39, step 3: lookahead probes in copies of the process (the user: "Can't we simply have a sample of
+  // simulations for the lookahead?"). At a sample of the nodes, spaced in CPU time, trialProbeStart forks
+  // just before MaxCDCL's lookahead. One copy (trialChild) attaches the dormant clauses at the node, with
+  // its own auxiliary variables, propagates and runs MaxCDCL's lookahead with them; the control runs the
+  // same lookahead without them. Each exits with how the node ended: 1 a dormant clause false at the node,
+  // 2 closed by propagation, 3 closed by the lookahead, 0 still open. trialProbeEnd counts the probe only
+  // where MaxCDCL's own lookahead then runs and leaves the node open (the control should then be open too).
+  // The live search waits for the copies and stays MaxCDCL's, since a copy has its own memory. Forked after
+  // the lookahead instead, the copy met the failed lookahead's cores, and MaxCDCL's analysis stopped at its
+  // asserts. The counts follow the stretches of the conflict check.
+  int encTrialProbes = 0;  // the probes aimed at during the trial; 0: none
+  bool encTrialControl = false;  // -acdc-trial-control: also fork the control (off since the user's yes, 20 Nov)
+  double trialNextProbe = 0;
+  static const int TK = 5;  // [0] probes, [1] broken at the node, [2] propagation, [3] lookahead, [4] open
+  // [0] with the dormant clauses, [1] the control: the same copy and lookahead without them
+  uint64_t trialPFailed[2][TK] = {}, trialPCap[2][TK] = {}, trialPSeg[2][TK] = {}, trialPAll[2][TK] = {};
+  int64_t trialPCapUB = -1, trialPSegUB = -1;
+  uint64_t trialProbeFail = 0, trialProbeFailM[2] = {};  // probes lost; copies that failed, by kind
+  uint64_t trialProbeSkip = 0;  // probes not counted: MaxCDCL closed the node itself or skipped its lookahead
+  bool trialPending = false;
+  int trialPendCodes[2] = {0, 0};
+  uint64_t trialPendLK = 0;
+  void trialProbeStart();
+  void trialProbeEnd(bool open);
+  // C39, step 3b (the user: "Yes, go ahead"): the subtree of each counted probe. trialProbeEnd records the
+  // node's decision level and the conflict count; when MaxCDCL backtracks above that level (cancelUntil,
+  // cancelUntilBeginning: trialBacktrack), the subtree is finished and its size is the conflicts spent in it.
+  // trialPrint weighs each probe by that size (a subtree still open, or cut by a restart, counts so far).
+  struct TrialRec {
+    int level;
+    uint64_t c0;
+    int k;         // the outcome with the constraints: 1 to 3 closed, 4 open
+    bool opening;  // taken in the opening, under the cap ub
+    int64_t ub;
+    int64_t size;  // -1 while the subtree is open
+  };
+  std::vector<TrialRec> trialRecs;
+  std::vector<int> trialOpenRecs;  // the open subtrees, by increasing level
+  void trialBacktrack(int level);
+  int trialFork(bool attach);  // a copy that runs trialChild; its outcome, or -1
+  int trialChild(bool attach);
   uint64_t encNsBuilt = 0, encNsVoid = 0, encNsUnits = 0, encNsKept = 0, encNsDropped = 0, encNsUsed = 0;
   uint64_t encNsGateDropped = 0;
   // C18, step 6: the last phase of decisions. The auxiliary variables are encAuxLo,

@@ -2107,3 +2107,60 @@ The same instances' runs of MaxCDCL and of the default from C35's screen and hou
 - **The size of a sampled check, from the one-minute trial's outputs.**
   - MaxCDCL calls the lookahead 54,439 times in the minute on `bipartite 0.7-1`, 156,741 on `spinglass5_1`, 69,256 on `pm1s_100.1` and 169,580 on `reg4-190_s3`. 62 to 71% of the calls close their node.
   - The lookahead does 73 to 419 times as many propagations as the main search: 569 to 980 million against 2.3 to 7.7 million.
+
+## C39, experiment 1: the calibration of the one-minute trial with lookahead probes (20 November)
+
+**Run** (the user: "Yes, drop the control and run the calibration").
+- `tools/analysis/c39_calibrate.py`: MaxACDC with its default's switches and `-acdc-trial=60 -acdc-trial-observe -acdc-trial-probes=1000`, binary `dae9226f599b`, seed 1, 61 s of CPU each, 6 at a time, 14:46 to 14:55.
+- It covers the 50 instances of C35's trials, with the outcomes fixed before those trials (`tools/analysis/c35_trial.py`).
+- Results are in `results/c39_cal60.csv`; the outputs are in `results/raw/c39_cal60/`, on disk only.
+- Each probe forks one copy just before MaxCDCL's lookahead at a sampled node. The copy adds the constraints, propagates and runs the lookahead with them. A probe counts where MaxCDCL's own lookahead fails at that node.
+- **"Closed"** is the share of those open nodes that the constraints close: a dormant clause false at the node, propagation, or the lookahead.
+- The identity check (the search is MaxCDCL's) and the gate passed first.
+
+| measure | gains against losses and even (15 or 14, 16 or 15): chance, fewest errors (threshold) | against losses (9): chance, fewest errors (threshold) |
+|---|---|---|
+| conflict share (failed caps and last upper bound) | 0.74, 9 (11.5%) | 0.85, 5 (4.4–6.0%) |
+| probes closed, failed caps | 0.26, 14 | 0.29, 9 |
+| probes closed, last upper bound | 0.73, 8 (21–29.5%) | 0.68, 4 (21%) |
+| probes closed, both stretches | 0.87, 5 (29.2%) | 0.88, 3 (19.4%) |
+
+- **The constraints close many of MaxCDCL's open nodes in every class**, not only where they gain. Under the last upper bound:
+  - `reg4` 57 to 65%, HanLin's gains 21 to 54% (the loss `_7` 36%), `t5pm3` 32%;
+  - `pm1s` 0 to 39%, `bipartite` 10 to 79%, `gnp-d16-120_s1` (even) 28%.
+- **As a predictor the probes do about as well as the conflict share.**
+  - Both stretches together: chance 0.87 against losses and even, and 0.88 against losses. At 29.2%, 5 errors on 29 instances. The misses are `random_support-90_s2` (23.6%), `bipartite 0.7-6` (19.6%) and `spinglass5_8` (19.4%). The false gains are `spinglass5_7` (35.3%) and `pm1s_100.6` (31.6%, even).
+  - Pooling the stretches weighs them by their probes. `pm1s` spends most of its minute in the opening's failed caps (closed 5 to 24%), the gains spend theirs under the last upper bound. So part of the split comes from where the minute goes.
+  - Alone, the failed caps point the wrong way (chance 0.26). The gains have few probes there (1 to 10), and the losses on `pm1s` close 10 to 15%.
+- **So the number of nodes the constraints close does not decide the gain.** On `pm1s` they close 10 to 32% of the open nodes, yet MaxACDC needs about 0.95 of MaxCDCL's conflicts. A node that the constraints close but MaxCDCL closes a level or two deeper saves little. What should count is the work MaxCDCL spends below the nodes the constraints close, set against their cost of 13 to 30% per conflict.
+- **The cost.** The copies' CPU over the trial's own: median 2.8%, largest 4.9%. Peak memory over MaxCDCL's (C35's one-minute runs of the same instances): median 0.96, largest 1.13. No probe was lost.
+
+## C39: the subtree weights, and what a decision would gain (20 November)
+
+**Run** (the user: "Yes, go ahead").
+- The calibration again, with `--tag w`, binary `05d1ac51c38a`, 15:06 to 15:16. Results are in `results/c39_cal60w.csv`; the outputs are in `results/raw/c39_cal60w/`.
+- The identity check and the gate passed first.
+- Each counted probe now also records the conflicts MaxCDCL spends below its node, until it backtracks above the node's level. Probes at the root (level 0) are left out: their subtree is the whole search.
+- **"Weighted"** is the share of those conflicts that lie under the nodes the constraints close.
+
+| measure | gains against losses and even: chance (fewest errors) | against losses: chance (fewest errors) |
+|---|---|---|
+| conflict share | 0.72 (9) | 0.82 (5) |
+| probes closed, both stretches | 0.75 (8) | 0.78 (5) |
+| weighted, last upper bound | 0.57 (11) | 0.56 (8) |
+| weighted, both stretches | 0.63 (10) | 0.67 (7) |
+
+- **The weights make the prediction worse.** The nodes the constraints close mostly have small subtrees, so MaxCDCL would close them soon anyway.
+  - Weighted, under the last upper bound: `reg4` 14 to 38% (gains), HanLin's gains 3 to 15% and its loss `_7` 11%, `pm1s` 0 to 28%, `bipartite` 1 to 75%.
+  - On HanLin's spin glasses MaxACDC needs 0.25 to 0.90 of MaxCDCL's conflicts. The local closures do not account for that.
+  - So the gains seem to come from how the constraints change the rest of the search: learnt clauses, decisions, cores. A comparison at MaxCDCL's own nodes cannot see this.
+- **The probes vary from run to run.** The same measure, probes closed in both stretches, gave chance 0.87 in experiment 1 and 0.75 here. Different moments are sampled, and 50 to 280 probes per instance is too few for a stable share.
+- **What a decision could gain at all**, in time, on the 31 instances with a time ratio. It is MaxACDC's time over MaxCDCL's, an unsolved run counting at its limit, as a geometric mean:
+  - always MaxCDCL: 1.00;
+  - always MaxACDC: 0.809;
+  - the best choice per instance: 0.753.
+  - The conflict share as the rule (MaxACDC when at least 1.9%): 0.790, and 0.790 to 0.796 with the threshold taken from the other run.
+  - The probes as the rule: 0.763 to 0.774, and 0.766 to 0.802 across runs.
+  - Not counted: the minute of MaxCDCL before the switch, the copies' 3%, and the constraints arriving a minute late.
+- **So on this panel a decision gains little over always using the constraints.** The most any rule could give is 0.809 to 0.753, about 7% of the time. Our measures capture 0 to 5% of it, unstably. The reason: where the constraints help they help a lot (0.25 to 0.6), and where they hurt they hurt little (1.1 to 1.4).
+- The 17 open `bipartite` instances and C37's families (Tier 2 and 3: dense, and with hard clauses) are not in this count. If the harm is larger there, a decision could be worth more.

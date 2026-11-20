@@ -303,6 +303,14 @@ int main(int argc, char** argv) {
                            0, DoubleRange(0, true, 1e9, true));
     BoolOption c39_observe("MAXACDC", "acdc-trial-observe",
                            "With -acdc-trial, never attach the dormant constraints (C39).", false);
+    BoolOption c39_control("MAXACDC", "acdc-trial-control",
+                           "With -acdc-trial-probes, also fork the control at each probe: the same lookahead without "
+                           "the dormant clauses (C39).",
+                           false);
+    IntOption c39_probes("MAXACDC", "acdc-trial-probes",
+                         "With -acdc-trial, the lookahead probes aimed at during the trial, spaced in CPU time, "
+                         "each in a copy of the process; 0: none (C39).",
+                         0, IntRange(0, 1000000));
 
 #ifdef FLAG_USE_SCIP
     IntOption scip_cpu_lim("MAIN", "scip-cpu-lim",
@@ -347,6 +355,8 @@ int main(int argc, char** argv) {
     S.encNsBudget = c33_nonstrict_budget;
     S.encTrial = c39_trial;  // MaxACDC (C39)
     S.encTrialObserve = c39_observe;
+    S.encTrialProbes = c39_probes;
+    S.encTrialControl = c39_control;
     if (S.encGateHardOnly && S.encMaxDelay < 0) {
       printf("c acdc-gate-hard-only needs -acdc-max-delay\n");
       exit(1);
@@ -377,6 +387,14 @@ int main(int argc, char** argv) {
     }
     if (S.encTrialObserve && !(S.encTrial > 0)) {
       printf("c acdc-trial-observe needs -acdc-trial\n");
+      exit(1);
+    }
+    if (S.encTrialProbes > 0 && !(S.encTrial > 0)) {
+      printf("c acdc-trial-probes needs -acdc-trial\n");
+      exit(1);
+    }
+    if (S.encTrialControl && S.encTrialProbes <= 0) {
+      printf("c acdc-trial-control needs -acdc-trial-probes\n");
       exit(1);
     }
     if (S.encTrial > 0 && !S.encTrialObserve) {  // C39, steps 1 to 3: nothing is attached yet

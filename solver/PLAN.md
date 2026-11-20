@@ -1135,6 +1135,16 @@ MaxCDCL's numbers (the user, 12 Nov: "we must run MaxCDCL only once and record t
        - **Stopped at 09:21** with 19 of 46 runs done (the user: "You can keep the laptop awake but not run now"). The runs then in progress are lost.
        - **To resume:** `python3 -I tools/analysis/c35_hour.py run`, which skips the 19 recorded runs, so 27 remain.
        - The 19th run (MaxCDCL on `bipartite 0.8-18`) spanned the sleep, so its times of improved solutions include the sleep. The 18 before it ended before 04:42.
+       - **Resumed 20 Nov, about 15:35** (the user: "I have to go now and can leave the laptop working. So, yes, please resume the long run. But before that please make sure we are running the right thing, the observation we collect will be useful and everything necessary is recorded such that we won't have to repeat the same expensive runs").
+         - **Command:** `python3 -I tools/analysis/c35_hour.py run --trail --binary results/raw/c35_hour/maxacdc`. It runs the 27 runs left with the frozen binary `40a3860d429f` of the first 19, the same configurations and seed 1. The log is `results/raw/c35_hour/run2.log`. About 4.5 to 5 hours at 6 at a time.
+         - **The goal they serve** (the user: "our goal is to solve more problems in one hour"; "We want a solver that is better on large instances, and we can afford to do some testing before we decide if constraints should be used or not").
+           - Hour outcomes for the hard instances: which solver solves within the hour.
+           - For a pair neither solves: the best cost and the last lower bound at the hour, which tell which solver is closer.
+           - With these labels, C39's trial measures are scored by the solved count in the hour, not by mean time ratios. The measures are already recorded for all 23 instances: the conflict share at 1 and 2 minutes (`c35_trial`, `c35_trial120`, with trails) and the probes at 1 minute (`c39_cal60`, `c39_cal60w`).
+         - **New in the resumed batch: `--trail`.** MaxCDCL's 13 runs left also write their conflict trail to `results/raw/c35_hour/trails/`, about 4.5 GB, on disk only. The switch only reads, so the search is the same. With them, a trial of any length can be scored later without another run.
+         - **Recorded per run**, as for the first 19: one row in `results/c35_hour.csv`, written when the run ends (status, CPU time, best cost, last lower bound, conflicts, instructions, peak memory, the times of improved solutions), and the whole output in `results/raw/c35_hour/out/<config>/`.
+         - **If it stops:** the same command resumes, skipping the recorded runs. The runs in progress at a stop are lost and run again.
+         - **Afterwards:** C39's measures scored by the solved count on the hard instances. Where exactly one solver solves, the seeds 2 to 4 of the plan follow, since one seed can flip near the limit (C24: `reg4-160_s3` took 22 minutes with one seed and passed the hour with another).
     - **The diagnostic of 20 Nov** (the user: "we first need to understand why the constraints are not working for these problems"; `tools/analysis/c35_diag.py`, `notes/results.md`) on `bipartite 0.7-1` and `pm1s_100.1`:
       - The constraints are used, but they cut little of the search: 0.95 of MaxCDCL's conflicts on `pm1s` (10 instances), 1.00 and 0.68 on the two `bipartite` instances both solve in an hour. Each conflict costs 13 to 19% more. On HanLin's spin glasses (6-regular) they halve the search (0.46).
       - The budget is not the limit: the dropped constraints would cut only 1.7 to 3.2% of the conflicts. The new kind is not the cause.
@@ -1238,7 +1248,24 @@ MaxCDCL's numbers (the user, 12 Nov: "we must run MaxCDCL only once and record t
      - **Done 20 Nov** (binary `c7d79428a794`; `maxacdc/FORK.md`). The search is MaxCDCL's on eight instances, three with hard clauses: the same optimum, conflicts, decisions and propagations. The gate passed with the dormant mode as a configuration.
      - The first version differed on four instances. The encoder's escape tests reorder MaxCDCL's watch lists, and new auxiliary variables shift MaxCDCL's own. In the dormant mode the escapes are not tested and the auxiliary variables are only numbered. Step 4 creates them when it attaches the clauses, and step 3 will need them for the probes.
   2. The conflict check.
+     - **Done 20 Nov** (binary `24ee20476d1e`; `maxacdc/FORK.md`). The search is still MaxCDCL's. The counts equal the offline analysis of C35's one-minute trial on the instances solved within it. The check reads 70 to 521 literals per conflict. The gate passed.
+     - What it measures is the conflict share of C35's trials, which predicts the gain only roughly (chance 0.87 to 0.90, mostly by class). Whether the probes of step 3 predict better is open.
   3. The probes, with the identity check again.
+     - **Done 20 Nov, by copies of the process** (binary `27540a055216`; the user: "Can't we simply have a sample of simulations for the lookahead?"; `maxacdc/FORK.md`).
+       - Just before MaxCDCL's lookahead at a sampled node, two forks: one adds the constraints, propagates and runs the lookahead; the control runs it without them. A probe counts where MaxCDCL's own lookahead then fails.
+       - The live search stays MaxCDCL's (identity on the eight instances). The control matches MaxCDCL on every counted probe. No copy failed, and the gate passed.
+       - Probes in the copies, not in the live search: there each extra lookahead would reorder MaxCDCL's watch lists, and the search would no longer be MaxCDCL's.
+     - **The control behind a switch** (20 Nov; the user: "Yes, drop the control and run the calibration"). `-acdc-trial-control`, default off: the control had matched MaxCDCL on every counted probe, and without it the probes cost half.
+     - **The calibration** (experiment 1, `tools/analysis/c39_calibrate.py`; the same go): the one-minute trial with probes on the 50 instances, about 10 minutes, after the identity check and the gate.
+       - **Done 20 Nov** (`results/c39_cal60.csv`, `notes/results.md`).
+         - The probes of both stretches predict about as well as the conflict share: chance 0.87 and 0.88 against 0.74 and 0.85, with 5 errors on 29 instances at 29%.
+         - The constraints close many of MaxCDCL's open nodes in every class: `pm1s` 10 to 32%, `reg4` 56 to 64%. How many nodes they close is not what decides the gain.
+         - The copies cost a median 2.8% (at most 4.9%) of the trial's CPU, and memory stays at MaxCDCL's.
+     - **Step 3b: the subtree weights** (20 Nov; the user: "Yes, go ahead"; binary `05d1ac51c38a`; the calibration rerun as `c39_cal60w`). **Done the same day** (`notes/results.md`).
+       - Weighted by the conflicts below each probed node, the prediction gets worse (chance 0.63 and 0.67). The nodes the constraints close mostly have small subtrees.
+       - The unweighted probes gave 0.87 in one run and 0.75 in the next.
+       - **What any decision could gain, on the 31 instances with a time ratio:** always MaxACDC 0.809 of MaxCDCL's time, the best choice per instance 0.753. Our rules reach 0.77 to 0.80, before the trial's own cost.
+       - So on this panel a decision gains little over always using the constraints.
   4. Attaching, with the gate.
   5. On the user's go: the calibration in observe mode on C35's 50 trial instances; then the rule; then the end-to-end runs against MaxCDCL and MaxACDC by C24's rule.
 - **Done when** the policy is measured end to end. Either it keeps MaxACDC's gains and loses at most a small cost where MaxCDCL is better, or it is shown not to.

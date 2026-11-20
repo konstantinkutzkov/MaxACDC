@@ -2,7 +2,7 @@
 """C35, stage 2 (20 Nov): hour runs on the instances that are hard for MaxCDCL (solver/PLAN.md, C35, the dataset plan).
 
     python3 -I tools/analysis/c35_hour.py list
-    python3 -I tools/analysis/c35_hour.py run [--jobs 6] [--max-load 4]
+    python3 -I tools/analysis/c35_hour.py run [--jobs 6] [--max-load 4] [--trail]
     python3 -I tools/analysis/c35_hour.py report
 
 The user, 20 Nov: "Yes, start the run for the 23 hard instances that should take up to 8 hours with 6 cores". The
@@ -11,6 +11,11 @@ t6pm3-8888 and t7pm3-9999, the 20 bipartite instances of the screen, and HanLin'
 without switches) and MaxACDC (its default), seed 1, 3,600 s of CPU each, at most --jobs at a time, the expected
 hardest first. New rows go to results/c35_hour.csv, the complete outputs to results/raw/c35_hour/out/<config>/ (not
 committed), with the binary frozen there; runs already in the file are not repeated.
+
+--trail (20 Nov, when the batch was resumed after its stop at 19 of 46; the user: "make sure ... everything necessary
+is recorded such that we won't have to repeat the same expensive runs"): MaxCDCL's runs also write their conflict trail
+to results/raw/c35_hour/trails/ (the switch only reads, so the search is the same as without it; 17 Nov, C20). From a
+whole hour's trail, C39's conflict share can be scored for a trial of any length without another run.
 
 report: per instance both results (solved, CPU time, best cost, and when each first holds the cost both reach).
 """
@@ -36,6 +41,10 @@ RAW = RES / "raw" / LABEL
 BINARY_SHA = SCR.BINARY_SHA
 LIMIT, SEED = 3600, 1
 CONFIGS = SCR.CONFIGS
+
+
+def trail_of(p):
+    return RAW / "trails" / (Path(p).name.replace(".wcnf", "") + ".trail")
 
 
 def instances():
@@ -82,11 +91,14 @@ def do_run(a):
     P.wait_for_load(a.max_load)
     cm, t0 = D.commit(), time.time()
 
+    (RAW / "trails").mkdir(parents=True, exist_ok=True)
+
     def task(j):
         cfg, p = j
         sub = RAW / "out" / cfg
         sub.mkdir(parents=True, exist_ok=True)
-        row = D.run_one(frozen, p, CONFIGS[cfg], SEED, LIMIT, sub)
+        extra = [f"-acdc-conflict-trail={trail_of(p)}"] if a.trail and cfg == "maxcdcl" else []
+        row = D.run_one(frozen, p, CONFIGS[cfg] + extra, SEED, LIMIT, sub)
         row.update(group=LABEL, family=SCR.family(p), instance=p, config=cfg, seed=SEED, limit=LIMIT, binary_sha=bsha,
                    commit=cm)
         return row
@@ -135,6 +147,7 @@ def main(argv):
     p.add_argument("--jobs", type=int, default=6)
     p.add_argument("--max-load", type=float, default=4.0)
     p.add_argument("--binary", default=str(D.REPO / "solver" / "maxacdc" / "code" / "simp" / "maxacdc"))
+    p.add_argument("--trail", action="store_true", help="MaxCDCL's runs also write their conflict trail")
     sub.add_parser("report")
     a = ap.parse_args(argv[1:])
     return {"list": do_list, "run": do_run, "report": do_report}.get(a.cmd, lambda _: ap.print_help() or 1)(a)

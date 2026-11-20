@@ -83,6 +83,42 @@ MaxACDC (Max-SAT with Accumulating Comparison-Driven Constraints) adds the pruni
       - The first version, with the escape tests and the auxiliary variables as solver variables, differed on four of them.
     - Without the switch, the search is the previous binary's (`40a3860d429f`) on `spinglass5_4` and `threshold128_9`.
     - The gate passed with the dormant mode as a 13th configuration (binary `c7d79428a794`): both draws, 36 regressions and 1,000 random instances each, 0 failures.
+  - **Step 2, the conflict check** (binary `24ee20476d1e`).
+    - **What it keeps.** `encInit` keeps the definitions of the dormant constraints (`EncT`): the preferred literal, the bound, the one-literal terms with their weights, the terms [D = 0] and [E = 1] of longer soft clauses, and the rest R of each escape's hard clause. The first round's fixed literals are kept as constraints with no term.
+    - **When a constraint is broken.** At every conflict of the trial, before the backtrack, `trialConflict()` reads the assignment. A constraint is broken when its preferred literal is false, every escape is false for sure (a literal of R is true), and the weight of the true terms is above the bound.
+    - **What it counts.** The conflicts with a broken constraint, in three parts of the run:
+      - the opening's caps that failed. A cap counts as failed when it lies at or below `infeasibleUB`, MaxCDCL's largest failed cap, because the first solution can come before any conflict under the cap that succeeds;
+      - the cap still open;
+      - the stretch under the last upper bound after the opening.
+      For each such conflict it also records the levels between the conflict and the earliest level at which a broken constraint became certain.
+    - **The end of the trial.** It ends at the first conflict, among every 256th, after `-acdc-trial` seconds of CPU. `trialPrint()` then writes `c acdc-trial {...}`, or at the end of the run if that comes first. The check only reads.
+    - **Checked.**
+      - The search is still MaxCDCL's on the eight instances of step 1.
+      - On `spinglass5_4` and `pm1s_100.9`, solved within the trial, the counts equal those of the offline analysis of C35's one-minute trial (`../tools/analysis/c35_trial.py`). The failed caps give 78 of 4,051 and 49 of 9,911 conflicts, the last upper bound 933 of 12,288 and 321 of 12,252. The first version lost the last failed cap when the first solution came before a conflict under the next cap.
+      - The check reads 70 to 521 literals per conflict.
+      - The gate passed: both draws, 36 regressions and 1,000 random instances each, 13 configurations, 0 failures.
+  - **Step 3, the lookahead probes, in copies of the process** (binary `27540a055216`; the user: "Can't we simply have a sample of simulations for the lookahead?"). The switch `-acdc-trial-probes=<N>`, with `-acdc-trial`, default 0: about N probes during the trial, spaced in CPU time.
+    - **The fork.** At a sampled node, after the propagation and just before MaxCDCL's lookahead, `trialProbeStart()` forks twice.
+      - **The copy with the constraints** (`trialChild(true)`) gives the auxiliary numbers solver variables after all of its own. It maps the variables MaxCDCL has merged to their representatives (`rpr`) and leaves out the clauses with an eliminated variable. It attaches the dormant clauses that are not true at the node, propagates (`lPropagate`) and runs MaxCDCL's lookahead, forced through its gate (`nbLKsuccess = LOOKAHEAD`).
+      - **The control** (`trialChild(false)`) runs the same lookahead without them.
+      - Each copy exits with how the node ended: 1 a dormant clause false at the node, 2 closed by propagation, 3 closed by the lookahead, 0 open. Each ends with `_exit` and writes nothing.
+    - **What counts.** `trialProbeEnd()` counts the probe only where MaxCDCL's own lookahead then runs and leaves the node open. The counts follow the stretches of the conflict check.
+    - The live search waits for the copies. It is never touched, since a copy has its own memory.
+    - The line `c acdc-trial` adds `probes`, `probes_failed_caps`, `probes_open_cap`, `probes_last_ub` (each: probes, broken at the node, propagation, lookahead, open), the same for `control`, `probe_skip`, `probe_fail` (`_with`, `_control`) and `probe_child_seconds` (the copies' CPU time, `RUSAGE_CHILDREN`).
+    - **Three versions before this one.**
+      - Forked after MaxCDCL's failed lookahead, the copy met that lookahead's cores, and MaxCDCL's analysis stopped at `reason(v) != CRef_Undef` in `getAllUIP`.
+      - The copies read variables that MaxCDCL had replaced by equivalent literals. On `pm1s_100.9` that inflated the closed nodes from 40 of 186 to 97 of 177. The conflict check of step 2 had the same gap: it never counted those terms. It now reads them through `rpr` too.
+      - A literal implied by a dormant clause went first on the lowest level its clause allowed; it now goes on the node's level, and a unit with no clause on a decision level of its own.
+    - **Checked.**
+      - The search is MaxCDCL's on the eight instances with `-acdc-trial-probes=1000`.
+      - The control is open on every counted probe, as MaxCDCL's own lookahead was. So the closed nodes of the other copy come from the constraints.
+      - No copy failed: on the eight instances, on the 39 instances of the regression folders with a 0.05 s trial (probes at nearly every node), and in the gate.
+      - The gate passed with the probes as a 14th configuration: both draws, 0 failures.
+      - The copies' CPU time adds to the run's: up to 10 s over a 60 s trial on `sbm-140_s1`.
+    - **The control behind a switch** (binary `dae9226f599b`; the user: "Yes, drop the control and run the calibration").
+      - `-acdc-trial-control`, with `-acdc-trial-probes`, default off, forks the control as above. Without it, each probe is one copy.
+      - The control matched MaxCDCL's own lookahead on every counted probe of the checks, and leaving it out halves the copies' CPU.
+      - Measured with it, on the eight instances: each copy cost 0.3 to 5.6 ms of CPU. Of the forks, 25 to 38% gave a counted probe; at the other nodes MaxCDCL's lookahead closed the node itself or did not run. The runs took 2 to 9% longer in all.
 - Two fixes of memory errors in MaxCDCL's own code (C22, 20 Nov; `core/Solver.cc`, marked MaxACDC; binary `40a3860d429f`). They are the cause of MaxCDCL's lost hard clause and of its results that depended on memory addresses.
   - **How they were found.** On the three reproducers (`tests/regressions_maxacdc/exit-acdc_encode_acdc_budget_0_5-s1-i850.wcnf`, `tests/upstream_maxcdcl/i850-hard-binary-lost.wcnf`, `tests/upstream_maxcdcl/i850-dup1.wcnf`), the fork failed its check of the model in every run. MaxCDCL's own binary failed in about half of the runs with address randomisation on, and passed with it off. The check is the assertion `unsatcnt == 0` in `check_solution_DIMACS_main` (`Dimacs.h`), which finds a hard clause false under the final model. A build of the same sources with AddressSanitizer and UndefinedBehaviorSanitizer then found two errors, one after the other.
   - **A read past the end of a vector, in `newVar` and `newAuxiVar`.** The heap of the elimination (`elim_heap`) orders the variables by `curr_activity`. Its insert compares the new variable's entry with its parent's, but that entry was pushed only after the insert. Every new variable read one element past the end (heap-buffer-overflow), so the order of the heap depended on whatever memory lay there.
