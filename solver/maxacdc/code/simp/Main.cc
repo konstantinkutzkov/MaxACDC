@@ -267,6 +267,11 @@ int main(int argc, char** argv) {
     BoolOption c20_order_delay("MAXACDC", "acdc-order-delay",
                                "With -acdc-budget, fill the budget by delay and then size, instead of by size (C20).",
                                false);
+    BoolOption c43_orient_short("MAXACDC", "acdc-orient-short",
+                                "With -acdc-encode, orient each variable by its unit and binary soft clauses only, "
+                                "the rule until 21 Nov; by default every soft clause of two or more literals "
+                                "counts (C43).",
+                                false);
     IntOption c20_order_degree("MAXACDC", "acdc-order-degree",
                                "With -acdc-budget, order the constraints after the delay by the mean degree of their "
                                "variables in short hard clauses: 1 highest first, -1 lowest first, 0 off (C20).",
@@ -347,6 +352,7 @@ int main(int argc, char** argv) {
     S.encBudget = c20_budget;  // MaxACDC (C20, step 3)
     S.encMaxDelay = c20_max_delay;  // MaxACDC (C20, step 4)
     S.encOrderDelay = c20_order_delay;
+    S.encOrientShort = c43_orient_short;  // MaxACDC (C43)
     S.encOrderDegree = c20_order_degree;  // MaxACDC (C20, step 5)
     S.encDummyLong = c20_dummy_long;  // MaxACDC (C20, a control)
     S.encDummyModel = (const char*)c20_dummy_model;
@@ -367,6 +373,10 @@ int main(int argc, char** argv) {
     }
     if ((S.encBudget > 0 || S.encMaxDelay >= 0 || S.encOrderDelay || S.encOrderDegree != 0) && !S.encOn) {
       printf("c acdc-budget, -acdc-max-delay, -acdc-order-delay and -acdc-order-degree need -acdc-encode\n");
+      exit(1);
+    }
+    if (S.encOrientShort && !S.encOn) {
+      printf("c acdc-orient-short needs -acdc-encode\n");
       exit(1);
     }
     if (S.encDump && !S.encOn) {

@@ -1,0 +1,15 @@
+# Configurations of the WMaxACDC fork (C41) for tools/fuzz.py, one per line:
+# extra switches of wmaxacdc. "-" is the default configuration, without
+# switches. Run without --unweighted (the fork reads weighted instances) and
+# with --exit-codes 20,30, the evaluation's codes.
+-
+-acdc-encode                       # C41 step 2: every variable's constraint with weights, written at the start as clauses
+-acdc-encode -acdc-budget=1          # C41 step 2: the constraints with the smallest encodings, up to the formula's size
+-acdc-encode -acdc-max-delay=5 -acdc-budget=1 -acdc-order-delay   # C41 step 2: the delay gate (the fewest terms over the bound), then the budget, filled by delay
+-acdc-encode -acdc-max-delay=5 -acdc-budget=2 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only   # C41 step 2: MaxACDC's reference, the strict constraints
+-acdc-encode -acdc-nonstrict   # C41 step 2: both kinds, all of them
+-acdc-encode -acdc-max-delay=5 -acdc-budget=2 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only -acdc-nonstrict -acdc-nonstrict-budget=2   # C41 step 2: MaxACDC's default
+-acdc-encode -acdc-budget=0.0001 -acdc-nonstrict   # C41 step 2: the non-strict constraints nearly alone
+-acdc-encode -acdc-nonstrict -acdc-max-terms=2   # C41 step 2: the cut on most constraints with unequal weights
+-acdc-encode -acdc-max-delay=5 -acdc-budget=2 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only -acdc-nonstrict -acdc-nonstrict-budget=2 -acdc-delay-maxacdc   # C41 step 2: the default with MaxACDC's delay formula
+-acdc-encode -acdc-max-delay=5 -acdc-budget=2 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only -acdc-nonstrict -acdc-nonstrict-budget=2 -acdc-orient-short   # C43 (21 Nov): the default with the orientation by unit and binary soft clauses only, WMaxACDC's rule until then

@@ -11,7 +11,8 @@ variables. A solver of weighted formulas (WMaxCDCL 2026) then runs on the file u
 both and cuts the auxiliary variables from the v line. --none writes the formula alone, the reference file.
 
 The constraints of a variable v with preferred literal l (MaxACDC's orientation: l = v when the weight of v's soft
-units, counted twice, and binary soft clauses is at least that of -v's):
+units, counted twice, and of its soft clauses of two or more literals is at least that of -v's, so that l has the
+smaller bound; until 21 Nov the binary soft clauses only, --orient-short, C43):
     C(l), strict:       l  or an escape  or  the true terms weigh at most W(-l) - W1(l) - 1
     C'(v), non-strict:  -l or an escape  or  the true terms of C(-l) weigh at most W(l) - W1(-l)
 W(x) is the weight of the soft clauses containing x, W1(x) that of the soft units (x). For a constraint of the
@@ -206,7 +207,7 @@ class Analysis:
     conflict: bool = False
 
 
-def analyze(n, hard_in, soft_in, nonstrict=True, skip=frozenset()) -> Analysis:
+def analyze(n, hard_in, soft_in, nonstrict=True, skip=frozenset(), orient_short=False) -> Analysis:
     """The rounds: build every constraint on the reduced formula, fix what they fix, repeat until nothing is fixed.
     The variables in skip get no constraint (for the comparison with MaxACDC: the ones its preprocessing eliminated)."""
     units: list[int] = []
@@ -229,7 +230,7 @@ def analyze(n, hard_in, soft_in, nonstrict=True, skip=frozenset()) -> Analysis:
                 soft_occ[x].append(i)
                 if len(c) == 1:
                     w1[x] += w
-                elif len(c) == 2:
+                elif len(c) == 2 or not orient_short:  # C43: every soft clause of two or more literals
                     w2[x] += w
         cons, new_units = [], []
         for v in range(1, n + 1):
@@ -439,7 +440,7 @@ def encode_detail(inst: Instance, opts) -> Result:
     if opts.none or empty:
         stats["skipped"] = "none" if opts.none else "empty hard clause"
         return Result(inst, stats)
-    a = analyze(n, hard, soft, nonstrict=not opts.no_nonstrict)
+    a = analyze(n, hard, soft, nonstrict=not opts.no_nonstrict, orient_short=getattr(opts, "orient_short", False))
     stats["rounds"] = a.rounds
     if a.conflict:
         stats["skipped"] = "the hard clauses conflict at the root"
@@ -491,6 +492,8 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--delay-like-maxacdc", action="store_true", help="MaxACDC's delay formula")
     ap.add_argument("--max-terms", type=int, default=12)
     ap.add_argument("--max-sets", type=int, default=100000)
+    ap.add_argument("--orient-short", action="store_true",
+                    help="orient by unit and binary soft clauses only (MaxACDC's -acdc-orient-short, the rule until 21 Nov)")
     return ap
 
 

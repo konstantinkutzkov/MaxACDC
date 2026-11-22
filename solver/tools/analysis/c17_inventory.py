@@ -17,7 +17,8 @@ clauses. Every unassigned variable v gets, for an orientation l,
     C(l):  l,  or  sum_{soft (l v D)} [D = 0] + sum_{soft (-l v E)} [E = 1] <= d(-l) - d1(l) - 1,
            or  a hard clause (-l v R) has all of R false (an escape).
 One-literal terms are merged and complementary ones cancelled, as in the fork. Three orientations: the fork's (the
-sign of g_v from the soft units and binary soft clauses; g_v = 0 gives the positive literal), the one with the
+sign of g_v from the soft units and, since C43 (21 Nov), the soft clauses of two or more literals, before it the
+binary ones only (ORIENT_SHORT); g_v = 0 gives the positive literal), the one with the
 fewest hard clauses containing -l (ties: the fork's), and the fork's with only its ties (g_v = 0) broken by the
 fewest hard clauses containing -l. The kinds:
   fixed       bound < 0 and no escape: the constraint fixes l (the pure-literal case of C16, step 6);
@@ -65,6 +66,9 @@ FAMILIES = ["maxclique", "maxone", "kbtree", "drmx-cryptogen", "drmx-atmostk", "
 FRACTIONS = (0.10, 0.25, 0.50)
 TODAY_KINDS = ("gone", "fixed", "hard", "long", "negative", "never", "constraint")
 ORIENTS = ("fork", "min", "tie")
+# C43 (21 Nov): the fork orients by its soft units, counted twice, and its soft clauses of two or more literals;
+# True gives its rule until then, the binary soft clauses only (MaxACDC's -acdc-orient-short)
+ORIENT_SHORT = False
 LABEL = {"fork": "fork's orientation", "min": "fewest escapes", "tie": "fork's, ties by fewest escapes"}
 SETS = ("today",) + ORIENTS
 
@@ -327,7 +331,8 @@ def setup(n, hard_in, soft_in):
     cons = {o: [] for o in SETS}
     for v in free:
         d1 = lambda x: sum(1 for i in soft_occ.get(x, ()) if len(soft[i]) == 1)  # noqa: E731
-        d2 = lambda x: sum(1 for i in soft_occ.get(x, ()) if len(soft[i]) == 2)  # noqa: E731
+        d2 = lambda x: sum(1 for i in soft_occ.get(x, ())  # noqa: E731
+                           if len(soft[i]) == 2 or (len(soft[i]) > 2 and not ORIENT_SHORT))  # C43
         g = d2(v) - d2(-v) + 2 * (d1(v) - d1(-v))
         fork = v if g >= 0 else -v
         hf, hm = len(hard_occ.get(-fork, ())), len(hard_occ.get(fork, ()))

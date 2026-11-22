@@ -1,0 +1,597 @@
+/*****************************************************************************************[Main.cc]
+Copyright (c) 2003-2006, Niklas Een, Niklas Sorensson
+Copyright (c) 2007,      Niklas Sorensson
+
+Copyright (c) 2017, Mao Luo, Chu-Min LI, Fan Xiao: implementing a learnt clause
+minimisation approach Reference: M. Luo, C.-M. Li, F. Xiao, F. Manya, and Z. L.
+, “An effective learnt clause minimization approach for cdcl sat solvers,” in
+IJCAI-2017, 2017, pp.703-711.
+
+Maple_CM, Based on Maple_LCM --Copyright (c) 2018, Chu-Min LI, Mao Luo, Fan
+Xiao: implementing a clause minimisation approach.
+
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+**************************************************************************************************/
+
+#include <errno.h>
+#include <signal.h>
+#include <sys/resource.h>
+#include <unistd.h>  // WMaxACDC (C41): write() and alarm() in the signal handlers
+#include <zlib.h>
+
+#include <iostream>
+
+#include "core/Dimacs.h"
+#include "core/PrintFlags.h"
+#include "simp/BLO.h"
+#include "simp/SimpSolver.h"
+#include "utils/Logger.h"
+#include "utils/Options.h"
+#include "utils/ParseUtils.h"
+#include "utils/System.h"
+
+using namespace Minisat;
+using namespace std;
+
+static Solver* kBaseSolver;
+
+// WMaxACDC (C41, step 2): the encoder's switches, as MaxACDC's, read in main
+// and given to every solver by initialSolver.
+struct EncSettings {
+  bool on = false, dump = false, orderDelay = false, gateHardOnly = false;
+  bool ns = false, delayMaxacdc = false, orientShort = false;
+  double budget = 0, nsBudget = 0;
+  int maxDelay = -1, orderDegree = 0, maxTerms = 12, maxSets = 100000;
+};
+static EncSettings kEnc;
+// Terminate by notifying the solver and back out gracefully. This is mainly to
+// have a test-case for this feature of the Solver as it may take longer than an
+// immediate call to '_exit()'.
+// static void SIGINT_interrupt(int signum) { kBaseSolver->interrupt(); }
+
+// Note that '_exit()' rather than 'exit()' has to be used. The reason is that
+// 'exit()' calls destructors and may cause deadlocks if a malloc/free function
+// happens to be running (these functions are guarded by locks for multithreaded
+// use).
+// WMaxACDC (C41, 21 Nov; as MaxACDC, C21): this report ran inside the signal
+// handler, where printf and the statistics are not safe. It now runs from
+// search() at the top of its loop, a safe point, through Solver::onStop. Its
+// output is the same as before, and it is flushed, since _exit() does not
+// flush.
+static void interruptedExit() {
+  printf("\n");
+  printf("c *** INTERRUPTED ***\n");
+  printf("\nc =======================================================\n");
+  kBaseSolver->printSummaryStat();
+  printf("\n");
+  printf("c *** INTERRUPTED ***\n");
+  if (kBaseSolver->encRan) kBaseSolver->encPrint();  // WMaxACDC (C41, step 2)
+  fflush(stdout);
+  _exit(1);
+}
+
+// WMaxACDC (C41; as MaxACDC, C21): the end of a run outside the search
+// (parsing, preprocessing, the local search, the root steps), with
+// async-signal-safe calls only and without the statistics. Output that stdio
+// still holds is lost then; o and LB lines are flushed when printed.
+static void SIGINT_now(int) {
+  static const char msg[] =
+      "\nc *** INTERRUPTED *** (outside the search; no statistics)\n";
+  if (write(STDOUT_FILENO, msg, sizeof msg - 1) < 0) {
+  }
+  _exit(1);
+}
+
+// WMaxACDC (C41; as MaxACDC, C21): the first SIGINT, SIGXCPU or SIGTERM asks
+// search() to stop at its next safe point and starts a 10-second alarm
+// (SIGINT_now). A repeated SIGINT or SIGTERM ends the run at once; a repeated
+// SIGXCPU is ignored, since some systems send one every second after the soft
+// limit. Between the solvers of the lexicographic stages there is no solver to
+// ask, and the run ends at once.
+static void SIGINT_stop(int signum) {
+  if (kBaseSolver == nullptr) SIGINT_now(signum);
+  if (!kBaseSolver->stopRequested) {
+    kBaseSolver->stopRequested = 1;
+    alarm(10);
+    return;
+  }
+  if (signum != SIGXCPU) SIGINT_now(signum);
+}
+
+void initialSolver(SimpSolver& solver, bool pre, int verb, bool drup = false,
+                   const char* drup_file = nullptr,
+                   WeightType user_init_ub = INT64_MAX,
+                   WeightType user_init_lb = 0) {
+  // Set some solver options:
+  solver.onStop = interruptedExit;  // WMaxACDC (C41): the report, at the next safe point of the search
+  kBaseSolver = &solver;
+  solver.verbosity = verb;
+  // WMaxACDC (C41, step 2): the encoder's switches
+  solver.encOn = kEnc.on;
+  solver.encDump = kEnc.dump;
+  solver.encBudget = kEnc.budget;
+  solver.encMaxDelay = kEnc.maxDelay;
+  solver.encOrderDelay = kEnc.orderDelay;
+  solver.encOrderDegree = kEnc.orderDegree;
+  solver.encGateHardOnly = kEnc.gateHardOnly;
+  solver.encNs = kEnc.ns;
+  solver.encNsBudget = kEnc.nsBudget;
+  solver.encDelayMaxacdc = kEnc.delayMaxacdc;
+  solver.encOrientShort = kEnc.orientShort;
+  solver.encMaxTerms = kEnc.maxTerms;
+  solver.encMaxSets = kEnc.maxSets;
+
+  if (!pre) {
+    solver.eliminate(true);
+  }
+
+  solver.parsing = true;
+  if (drup && strlen(drup_file)) {
+    solver.drup_file = strlen(drup_file) ? fopen(drup_file, "wb") : stdout;
+    if (solver.drup_file == NULL) {
+      solver.drup_file = stdout;
+      printf("c Error opening %s for write.\n", (const char*)drup_file);
+    }
+    printf("c DRUP proof generation: %s\n",
+           solver.drup_file == stdout ? "stdout" : drup_file);
+  }
+
+  solver.initUB = user_init_ub;
+  solver.initLB = user_init_lb;
+  Log(verb, Log::Info) << "c initial UB: " << solver.initUB << std::endl;
+  Log(verb, Log::Info) << "c initial LB: " << solver.initLB << std::endl;
+
+  if (solver.initUB < INT64_MAX) {
+    solver.initUB--;
+  }
+}
+
+enum ResultType { UNKNOWN = 0, UNSAT = 2, OPTIMUM = 3 };
+
+void parseInstance(SimpSolver& solver, Parser<SimpSolver>* parser) {
+#ifdef analyzeRunRimes
+  double initial_time = cpuTime();
+#endif
+
+  if (!parser->isOK()) {
+    printf("c ERROR! Could not open input file.\n");
+    printf("\ns UNKNOWN\n");
+    exit(0);
+  }
+
+  parser->parse_DIMACS();
+  parser->closeFile();
+
+  // Print statistics of the original instance:
+  if (solver.verbosity > 0) {
+    printf("\nc ================== [ Problem Statistics ] =============\n");
+    printf("c Number of variables:  %12d\n", solver.nVars());
+    printf("c Number of clauses:    %12d\n", solver.nClauses());
+  }
+
+#ifdef analyzeRunRimes
+  double parsed_time = cpuTime();
+  if (solver.verbosity > 0) {
+    printf("c Parse time:           %12.2f s\n", parsed_time - initial_time);
+  }
+#endif
+}
+
+ResultType simpleSolve(SimpSolver& solver) {
+#ifdef analyzeRunRimes
+  double parsed_time = cpuTime();
+#endif
+  // Perform simplification:
+  solver.parsing = false;
+  solver.setFrozenVars();
+  solver.eliminate(true);
+#ifdef analyzeRunRimes
+  double simplified_time = cpuTime();
+  if (solver.verbosity > 0) {
+    printf("c Simplification time:  %12.2f s\n\n",
+           simplified_time - parsed_time);
+  }
+#endif
+  if (!solver.okay()) {
+    // Instance is solved during simplification:
+    printf("c======================================================\n");
+    printf("c Solved by simplification\n");
+    solver.printSummaryStat();
+    printf("\n");
+    return UNSAT;
+  }
+
+  // Search for a model by calling the solver:
+  vec<Lit> dummy;
+  lbool ret = solver.solveLimited(dummy);
+  solver.printSummaryStat();
+  printf("\n");
+  if (solver.encRan) solver.encPrint();  // WMaxACDC (C41, step 2)
+  if (ret == l_False) {
+    return UNSAT;
+  } else if (solver.feasible && ret == l_True) {
+    return OPTIMUM;
+  }
+
+  return UNKNOWN;
+}
+
+SimpSolver* createSolverInstance() {
+  SimpSolver* solver = new SimpSolver();
+  if (solver == NULL) {
+    printf("c ERROR! Could not create solver object.\n");
+    exit(1);
+  }
+  return solver;
+}
+
+SimpSolver* checkOrCreateBLOInstance(SimpSolver* solver, const char* inst_file,
+                                     bool pre, int verb, bool drup,
+                                     const char* drup_file,
+                                     WeightType user_init_ub,
+                                     WeightType user_init_lb) {
+  vec<WeightType> bmo_layers;
+  if (solver->isBMOInstance(bmo_layers)) {
+    printf("c Detected instance is a BMO instance with %d layers.\n",
+           bmo_layers.size());
+    vec<WeightType> harden_weights;
+    WeightType min_harden_weight = INT64_MAX;
+    // Try to harden from the largest weight to the second smallest weight.
+    for (int i = 0; i < bmo_layers.size() - 1; i++) {
+      assert(bmo_layers[i] > 0);
+      WeightType cur_weight = bmo_layers[i];
+
+      Log(verb, Log::Info) << "c Try to harden layer " << i + 1
+                           << " with min_harden_weight " << cur_weight << "."
+                           << std::endl;
+
+      kBaseSolver = nullptr;  // WMaxACDC (C41): no solver to ask until the next one exists
+      delete solver;
+      solver = createSolverInstance();
+      initialSolver(*solver, pre, 0);
+      solver->isBMOHardenMode = true;
+      BMOParser<SimpSolver> bmo_parser(*solver, inst_file, cur_weight, true);
+      parseInstance(*solver, &bmo_parser);
+      ResultType result = simpleSolve(*solver);
+      if (result == UNSAT) {
+        Log(verb, Log::Info)
+            << "c UNSAT after hardening layer " << i + 1 << "." << std::endl;
+        break;
+      } else if (result == OPTIMUM) {
+        Log(verb, Log::Info)
+            << "c Successfully hardened layer " << i + 1 << "." << std::endl;
+        if (min_harden_weight > cur_weight) {
+          min_harden_weight = cur_weight;
+        }
+      } else {
+        Log(verb, Log::Info)
+            << "c UNKNOWN after hardening layer " << i + 1 << "." << std::endl;
+        printf("\ns UNKNOWN\n");
+        exit(0);
+      }
+    }
+    Log(verb, Log::Info) << "c Finish HARDENING, min_harden_weight "
+                         << min_harden_weight << "." << std::endl;
+    // Recreate the solver with all the hardened weights.
+    kBaseSolver = nullptr;  // WMaxACDC (C41): no solver to ask until the next one exists
+    delete solver;
+    solver = createSolverInstance();
+    initialSolver(*solver, pre, verb, drup, drup_file, user_init_ub,
+                  user_init_lb);
+
+    BMOParser<SimpSolver> bmo_parser(*solver, inst_file, min_harden_weight);
+    parseInstance(*solver, &bmo_parser);
+  }
+  return solver;
+}
+
+void printResults(SimpSolver& solver, ResultType result) {
+  if (result == OPTIMUM) {
+    printf("\ns OPTIMUM FOUND\n");
+    printf("v ");
+#ifdef printFinalSolution
+    for (int i = 0; i < solver.nbOriginalVars; i++) {
+      printf(solver.model[i] == l_True ? "1" : "0");
+    }
+#endif
+    printf("\n");
+  } else if (result == UNSAT) {
+    if (solver.initUB < INT64_MAX) {
+      // For the input UB, we assume the previous solution is printed.
+      printf(
+          "c Could not improve the input UB. UB-1 is proved unsatisfiable\n");
+      printf("\ns OPTIMUM FOUND\n");
+    } else {
+      printf("\ns UNSATISFIABLE\n");
+    }
+  } else {
+    printf("\ns UNKNOWN\n");
+  }
+
+  if (solver.drup_file && result == UNSAT) {
+#ifdef BIN_DRUP
+    solver.binDRUP_flush(solver.drup_file);
+    fputc('a', solver.drup_file);
+    fputc(0, solver.drup_file);
+#else
+    fprintf(solver.drup_file, "0\n");
+#endif
+  }
+  if (solver.drup_file && solver.drup_file != stdout) {
+    fclose(solver.drup_file);
+  }
+}
+
+int getReturnCode(SimpSolver& solver, ResultType result) {
+  if (result == OPTIMUM) {
+    return 30;
+  } else if (result == UNSAT) {
+    if (solver.initUB < INT64_MAX) {
+      // Could not improve the input UB.
+      return 30;
+    } else {
+      return 20;
+    }
+  } else if (result == UNKNOWN) {
+    return 0;
+  } else {
+    return 0;
+  }
+}
+
+void setResourceLimit(IntOption cpu_lim, IntOption mem_lim) {
+  // Use signal handlers that forcibly quit until the solver will be able to
+  // respond to interrupts:
+  // WMaxACDC (C41; as MaxACDC, C21): the stop at a safe point, and the alarm
+  // that ends a run outside the search.
+  signal(SIGINT, SIGINT_stop);
+  signal(SIGXCPU, SIGINT_stop);
+  signal(SIGTERM, SIGINT_stop);
+  signal(SIGALRM, SIGINT_now);
+  // WMaxACDC (C41): SIGABRT keeps its default action. WMaxCDCL sent it to the
+  // report of an interrupt, so a failed assertion (the default build checks
+  // the final model) printed "c *** INTERRUPTED ***" and exited with 1, which
+  // a runner reads as a timeout. Now it ends the run as a crash.
+
+  // Set limit on CPU-time:
+  if (cpu_lim != INT32_MAX) {
+    rlimit rl;
+    getrlimit(RLIMIT_CPU, &rl);
+    if (rl.rlim_max == RLIM_INFINITY || (rlim_t)cpu_lim < rl.rlim_max) {
+      rl.rlim_cur = cpu_lim;
+      if (setrlimit(RLIMIT_CPU, &rl) == -1)
+        printf("c WARNING! Could not set resource limit: CPU-time.\n");
+    }
+  }
+
+  // Set limit on virtual memory:
+  if (mem_lim != INT32_MAX) {
+    rlim_t new_mem_lim = (rlim_t)mem_lim * 1024 * 1024;
+    rlimit rl;
+    getrlimit(RLIMIT_AS, &rl);
+    if (rl.rlim_max == RLIM_INFINITY || new_mem_lim < rl.rlim_max) {
+      rl.rlim_cur = new_mem_lim;
+      if (setrlimit(RLIMIT_AS, &rl) == -1)
+        printf("c WARNING! Could not set resource limit: Virtual memory.\n");
+    }
+  }
+}
+
+//=================================================================================================
+// Main:
+
+int main(int argc, char** argv) {
+  try {
+    setUsageHelp(
+        "USAGE: %s [options] <input-file> \n\n  where input may be either in "
+        "plain or gzipped DIMACS.\n");
+    printf("c This is the WMaxCDCL solver.\n");
+
+#ifdef GIT_COMMIT_HASH
+    // Print the build information:
+    printf("c Git Commit Hash:%s\n", GIT_COMMIT_HASH);
+    printf("c Git Branch:%s\n", GIT_BRANCH);
+    printf("c Build Date:%s\n", BUILD_DATE);
+#endif
+
+#if defined(__linux__)
+    fpu_control_t oldcw, newcw;
+    _FPU_GETCW(oldcw);
+    newcw = (oldcw & ~_FPU_EXTENDED) | _FPU_DOUBLE;
+    _FPU_SETCW(newcw);
+    printf(
+        "c WARNING: for repeatability, setting FPU to use double "
+        "precision\n");
+#endif
+
+    // Extra options:
+    IntOption verb("MAIN", "verb",
+                   "Verbosity level (0=silent, 1=some, 2=more).", 1,
+                   IntRange(0, 2));
+    BoolOption pre("MAIN", "pre", "Completely turn on/off any preprocessing.",
+                   true);
+    IntOption cpu_lim("MAIN", "cpu-lim",
+                      "Limit on CPU time allowed in seconds.\n", INT32_MAX,
+                      IntRange(0, INT32_MAX));
+    IntOption mem_lim("MAIN", "mem-lim",
+                      "Limit on memory usage in megabytes.\n", INT32_MAX,
+                      IntRange(0, INT32_MAX));
+    Int64Option user_init_ub("MAIN", "init-ub", "The initial upper bound.\n",
+                             INT64_MAX, Int64Range(0, INT64_MAX));
+    Int64Option user_init_lb("MAIN", "init-lb", "The initial lower bound.\n", 0,
+                             Int64Range(0, INT64_MAX));
+    BoolOption drup("MAIN", "drup", "Generate DRUP UNSAT proof.", false);
+    StringOption drup_file("MAIN", "drup-file", "DRUP UNSAT proof ouput file.",
+                           "");
+#ifdef FLAG_USE_SCIP
+    IntOption scip_cpu_lim("MAIN", "scip-cpu-lim",
+                           "Limit on CPU time for SCIP preprocessing.\n", 600,
+                           IntRange(0, INT32_MAX));
+#endif
+
+    // WMaxACDC (C41, step 2): the encoder's switches, as MaxACDC's
+    // (maxacdc/FORK.md), with weights; and three of its own.
+    BoolOption acdc_encode("WMAXACDC", "acdc-encode",
+                           "Give every variable its constraint of Lemma 2.4' with weights and "
+                           "write it at the start as clauses (C41).",
+                           false);
+    BoolOption acdc_dump("WMAXACDC", "acdc-encode-dump",
+                         "With -acdc-encode, print the formula the constraints are computed "
+                         "from, the constraints and every clause written (C41).",
+                         false);
+    DoubleOption acdc_budget("WMAXACDC", "acdc-budget",
+                             "With -acdc-encode, keep the constraints with the smallest estimated "
+                             "encodings until they reach <k> times the formula's clauses; 0 keeps "
+                             "all (C41, as MaxACDC's C20).",
+                             0, DoubleRange(0, true, 1e9, true));
+    IntOption acdc_max_delay("WMAXACDC", "acdc-max-delay",
+                             "With -acdc-encode, keep only the constraints that can act after at "
+                             "most <D> literals: the fewest terms whose weight exceeds the bound, "
+                             "plus the escapes; -1 keeps all (C41, as MaxACDC's C20).",
+                             -1, IntRange(-1, INT32_MAX));
+    BoolOption acdc_order_delay("WMAXACDC", "acdc-order-delay",
+                                "With -acdc-budget, fill the budget by delay and then size, "
+                                "instead of by size (C41, as MaxACDC's C20).",
+                                false);
+    IntOption acdc_order_degree("WMAXACDC", "acdc-order-degree",
+                                "With -acdc-budget, order the constraints after the delay by the "
+                                "mean degree of their variables in short hard clauses: 1 highest "
+                                "first, -1 lowest first, 0 off (C41, as MaxACDC's C20).",
+                                0, IntRange(-1, 1));
+    BoolOption acdc_gate_hard_only("WMAXACDC", "acdc-gate-hard-only",
+                                   "With -acdc-max-delay, apply the delay gate and the order by "
+                                   "delay only when the formula has hard clauses (C41, as "
+                                   "MaxACDC's C20).",
+                                   false);
+    BoolOption acdc_nonstrict("WMAXACDC", "acdc-nonstrict",
+                              "With -acdc-encode, also give every variable the non-strict "
+                              "constraint of its non-preferred literal (C41, as MaxACDC's C33).",
+                              false);
+    DoubleOption acdc_nonstrict_budget("WMAXACDC", "acdc-nonstrict-budget",
+                                       "With -acdc-nonstrict, keep the non-strict constraints with "
+                                       "the smallest estimated encodings until they reach <k> times "
+                                       "the formula's clauses, apart from -acdc-budget; 0 keeps all "
+                                       "(C41, as MaxACDC's C33).",
+                                       0, DoubleRange(0, true, 1e9, true));
+    BoolOption acdc_delay_maxacdc("WMAXACDC", "acdc-delay-maxacdc",
+                                  "With -acdc-max-delay, MaxACDC's delay: floor(bound / gcd of the "
+                                  "one-literal weights) + 1 plus the escapes, the same for equal "
+                                  "weights (C41).",
+                                  false);
+    BoolOption acdc_orient_short("WMAXACDC", "acdc-orient-short",
+                                 "With -acdc-encode, orient each variable by its unit and binary "
+                                 "soft clauses only, the rule until 21 Nov; by default every soft "
+                                 "clause of two or more literals counts (C43, as MaxACDC).",
+                                 false);
+    IntOption acdc_max_terms("WMAXACDC", "acdc-max-terms",
+                             "With -acdc-encode, a constraint with unequal weights and more terms "
+                             "keeps its <n> heaviest, with the same bound, and the plain form "
+                             "(C41, as tools/acdcw.py).",
+                             12, IntRange(1, INT32_MAX));
+    IntOption acdc_max_sets("WMAXACDC", "acdc-max-sets",
+                            "With -acdc-encode, a cut constraint keeps fewer terms while it has "
+                            "more than <n> minimal sets (C41, as tools/acdcw.py).",
+                            100000, IntRange(1, INT32_MAX));
+
+    parseOptions(argc, argv, true);
+
+    // WMaxACDC (C41, step 2): a switch that would have no effect stops the
+    // run, as in MaxACDC (C21).
+    kEnc.on = acdc_encode;
+    kEnc.dump = acdc_dump;
+    kEnc.budget = acdc_budget;
+    kEnc.maxDelay = acdc_max_delay;
+    kEnc.orderDelay = acdc_order_delay;
+    kEnc.orderDegree = acdc_order_degree;
+    kEnc.gateHardOnly = acdc_gate_hard_only;
+    kEnc.ns = acdc_nonstrict;
+    kEnc.nsBudget = acdc_nonstrict_budget;
+    kEnc.delayMaxacdc = acdc_delay_maxacdc;
+    kEnc.orientShort = acdc_orient_short;
+    kEnc.maxTerms = acdc_max_terms;
+    kEnc.maxSets = acdc_max_sets;
+    {
+      const char* bad = nullptr;
+      if ((kEnc.dump || kEnc.budget > 0 || kEnc.maxDelay >= 0 || kEnc.orderDelay ||
+           kEnc.orderDegree != 0 || kEnc.ns || kEnc.delayMaxacdc || kEnc.orientShort ||
+           kEnc.maxTerms != 12 || kEnc.maxSets != 100000) &&
+          !kEnc.on)
+        bad = "the switches of the encoder need -acdc-encode";
+      else if (kEnc.gateHardOnly && kEnc.maxDelay < 0)
+        bad = "acdc-gate-hard-only needs -acdc-max-delay";
+      else if (kEnc.delayMaxacdc && kEnc.maxDelay < 0)
+        bad = "acdc-delay-maxacdc needs -acdc-max-delay";
+      else if ((kEnc.orderDelay || kEnc.orderDegree != 0) && kEnc.budget <= 0 &&
+               kEnc.nsBudget <= 0)
+        bad = "acdc-order-delay and -acdc-order-degree need -acdc-budget or "
+              "-acdc-nonstrict-budget";
+      else if (kEnc.nsBudget > 0 && !kEnc.ns)
+        bad = "acdc-nonstrict-budget needs -acdc-nonstrict";
+      if (bad) {
+        printf("c %s\n", bad);
+        exit(1);
+      }
+    }
+
+    // The only left argument should be the input file:
+    if (argc == 1) {
+      printUsageAndExit(argc, argv, false);
+    }
+    const char* inst_file = argv[1];
+    setResourceLimit(cpu_lim, mem_lim);
+
+    SimpSolver* solver = createSolverInstance();
+    initialSolver(*solver, pre, verb, drup, drup_file, user_init_ub,
+                  user_init_lb);
+    Parser<SimpSolver> parser(*solver, inst_file);
+    parseInstance(*solver, &parser);
+    solver = checkOrCreateBLOInstance(solver, inst_file, pre, verb, drup,
+                                      drup_file, user_init_ub, user_init_lb);
+#ifdef FLAG_USE_SCIP
+    solver->setScipTimeLimit(scip_cpu_lim);
+    solver->setScipMemLimit(mem_lim);
+#endif
+    ResultType result = simpleSolve(*solver);
+    printResults(*solver, result);
+
+#ifndef NDEBUG
+    // Check the model:
+    if (result == OPTIMUM) {
+      gzFile myin = gzopen(inst_file, "rb");
+      check_solution_DIMACS(myin, *solver);
+    }
+#endif
+
+#ifdef NDEBUG
+    // exit is faster than "return", which will invoke the destructor functions.
+    exit(getReturnCode(*solver, result));
+#else
+    int retCode = getReturnCode(*solver, result);
+    if (solver != NULL) {
+      delete solver;
+    }
+    return retCode;
+#endif
+  } catch (OutOfMemoryException&) {
+    printf("\nc ===============================================\n");
+    printf("c Out of memory\n");
+    printf("\ns UNKNOWN\n");
+    exit(0);
+  }
+}

@@ -41,11 +41,47 @@ fetch mse/wqueens wqueens.zip $LIB/wqueens.zip 578de2533a1df3fad35e9d4753ffb7b5e
 # The family ramsey (approved on 14 Nov 2026; solver/PLAN.md, C18, step 2): the
 # one MaxSAT Lib family besides maxcut and kbtree with non-unit soft clauses.
 fetch mse/ramsey ramsey.zip $LIB/ramsey.zip 3d4d6de9eed44019d53c22a3e0fe20172b895aea70dd1f77fc2775711e15eaa4
+# MQLib's instance index (approved on 20 Nov 2026; solver/PLAN.md, C35, the search
+# for known instances): name, nodes, edges, source and graph metrics of each of its
+# 3,506 Max-Cut instances. No instance files.
+MQ=https://raw.githubusercontent.com/MQLib/MQLib/master/data
+fetch mqlib/index instance_header_info.csv $MQ/instance_header_info.csv a45f3eeaf904833ee5019ad9dde7e5ae72d6f20dbe0708b56f4fa2471905603f
+fetch mqlib/index metrics.csv $MQ/metrics.csv d252609e660ada731098b565a62c9d384cf66c56eb9671d3af6dc51ba5004b93
+
+# The family generalized-ising (approved on 21 Nov 2026; solver/PLAN.md, the
+# direction of 21 Nov, the census's shortlist): weighted, 21 instances with no hard
+# clauses, all open in the exact tracks of 2018-2023.
+WLIB=https://www.cs.toronto.edu/maxsat-lib/maxsat-instances/downloads/weighted
+fetch mse/generalized-ising generalized-ising_wt.zip $WLIB/generalized-ising_wt.zip \
+    39789c4a79b824c6f56837310646678ef895168de8bef29247c32e42d7756719
+
+# The encoder check of the census's candidates (approved on 21 Nov 2026; solver/PLAN.md,
+# the direction of 21 Nov; notes/results.md, the discovery screen's check): the
+# counting-form families with few soft literals per variable. Each in its own folder;
+# the weighted drmx families apart from the unweighted ones of the C17 sample.
+fetch mse/set-covering set-covering.zip $LIB/set-covering.zip \
+    feb036b932e416a2e063942330ee58db4e34130da972d97acc6bd078b7ef2222
+fetch mse/drmx-atmostk_wt drmx-atmostk_wt.zip $WLIB/drmx-atmostk_wt.zip \
+    c23cab7fa4f075a74bcf399c73d6196d2404dbce787acd6939db6aba436b94d5
+fetch mse/drmx-cryptogen_wt drmx-cryptogen_wt.zip $WLIB/drmx-cryptogen_wt.zip \
+    20be26580945650864d4eab5811a889799b9d9857796a9a4503880b7bf3c757a
+fetch mse/qcp qcp_wt.zip $WLIB/qcp_wt.zip \
+    964b848c100b0dac0c0543b43a879a92046beec6cb0b855944273545c29ff5de
+fetch mse/mpe mpe_wt.zip $WLIB/mpe_wt.zip \
+    c234d7213e976588da78b487681c4d3f98ec3383df63ef5cbd26a2eb40c125dd
 
 # The archives hold only regular files and folders with relative paths
-# (checked on 3 Nov 2026; the C17 sample on 13 Nov 2026; ramsey on 14 Nov 2026).
+# (checked on 3 Nov 2026; the C17 sample on 13 Nov 2026; ramsey on 14 Nov 2026;
+# generalized-ising on 21 Nov 2026; the five families of the encoder check on
+# 21 Nov 2026).
 tar -xzf biqmac/all/biqmac_all.tar.gz -C biqmac/all
 unzip -qo mse/maxcut/maxcut.zip -d mse/maxcut
 tar -xzf borchers/satprobs.tar.gz -C borchers
 for f in $C17; do unzip -qo "mse/$f/$f.zip" -d "mse/$f"; done
 unzip -qo mse/ramsey/ramsey.zip -d mse/ramsey
+unzip -qo mse/generalized-ising/generalized-ising_wt.zip -d mse/generalized-ising
+unzip -qo mse/set-covering/set-covering.zip -d mse/set-covering
+unzip -qo mse/drmx-atmostk_wt/drmx-atmostk_wt.zip -d mse/drmx-atmostk_wt
+unzip -qo mse/drmx-cryptogen_wt/drmx-cryptogen_wt.zip -d mse/drmx-cryptogen_wt
+unzip -qo mse/qcp/qcp_wt.zip -d mse/qcp
+unzip -qo mse/mpe/mpe_wt.zip -d mse/mpe

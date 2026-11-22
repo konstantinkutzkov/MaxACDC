@@ -1,0 +1,10 @@
+Language: Cpp
+# Base style (LLVM, Google, Chromium, Mozilla, WebKit)
+BasedOnStyle: Google
+
+# CRITICAL: Disable auto-detection of pointer alignment from existing code
+DerivePointerAlignment: false
+
+# Force specific alignment
+# Options: Left (char* a), Right (char *a), Middle (char * a)
+PointerAlignment: Left

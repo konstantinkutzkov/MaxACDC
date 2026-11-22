@@ -25,10 +25,12 @@ MaxCDCL's times on them (PLAN.md, C19, step 2).
 """
 import argparse
 import csv
+import gzip
 import hashlib
 import json
 import math
 import os
+import pty
 import re
 import shlex
 import shutil
@@ -36,6 +38,7 @@ import signal
 import statistics as stt
 import subprocess
 import sys
+import termios
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -157,7 +160,8 @@ def check_model(path, stdout):
         true = {int(l) for l in v.split() if int(l) > 0}
         value = lambda x: x in true  # noqa: E731
     top, broken, cost = None, 0, 0
-    with open(REPO / path) as fh:
+    # C46 (22 Nov): the MaxSAT Evaluations' files may be gzipped (*.wcnf.gz), which the solvers read directly
+    with (gzip.open(REPO / path, "rt") if str(path).endswith(".gz") else open(REPO / path)) as fh:
         for line in fh:
             t = line.split()
             if not t or line[0] == "c":
@@ -179,30 +183,69 @@ def check_model(path, stdout):
     return ""
 
 
-def run_one(binary, path, flags, seed, limit, raw_dir=None):
+def pty_lines(master):
+    """The lines read from the master side of a pseudo-terminal until every writer has closed it."""
+    buf = b""
+    while True:
+        try:
+            chunk = os.read(master, 65536)
+        except OSError:  # EIO: the slave side is closed
+            chunk = b""
+        if not chunk:
+            break
+        buf += chunk
+        *done, buf = buf.split(b"\n")
+        for line in done:
+            yield line.decode("utf-8", "replace") + "\n"
+    if buf:
+        yield buf.decode("utf-8", "replace")
+    os.close(master)
+
+
+def run_one(binary, path, flags, seed, limit, raw_dir=None, pty_stdout=False):
     """One run under /usr/bin/time -l (the solver stops itself at -cpu-lim), as tools/analysis/c18_steps.py, reading
     the output as it comes: each o line (a better solution; the fork flushes it at once) is stamped with the wall-clock
     seconds since the start, in o_trace as "seconds:cost" pairs. With at most 6 runs on the 14 cores of this machine
     the wall clock of a run is close to its CPU time. lb is the last lower bound the solver printed: MaxCDCL first
     asks for a solution cheaper than a target cost that doubles (1, 2, 4, ...), and prints `c LB <bound>` each time
-    a target fails; a run that never finds a solution shows its progress only there."""
+    a target fails; a run that never finds a solution shows its progress only there.
+
+    pty_stdout (C07, step 3, 20 Nov): the solver's standard output is a pseudo-terminal instead of a pipe, so a
+    solver that never flushes its o lines (WMaxCDCL 2026 prints them with printf) is line-buffered and its lines
+    arrive when printed. Output processing is off, so the lines arrive as written. The search is the same."""
     cmd = ["/usr/bin/time", "-l", str(binary)] + flags + [f"-rnd-seed={seed}", f"-cpu-lim={limit}", str(REPO / path)]
     t0 = time.monotonic()
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1,
-                            start_new_session=True)
+    if pty_stdout:
+        master, slave = pty.openpty()
+        attrs = termios.tcgetattr(slave)
+        attrs[1] &= ~termios.OPOST  # no \r added to each \n
+        termios.tcsetattr(slave, termios.TCSANOW, attrs)
+        proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=slave, stderr=subprocess.PIPE, text=True,
+                                start_new_session=True)
+        os.close(slave)
+        lines = pty_lines(master)
+    else:
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1,
+                                start_new_session=True)
+        lines = proc.stdout
     err = []
     reader = threading.Thread(target=lambda: err.append(proc.stderr.read()), daemon=True)
     reader.start()
     killer = threading.Timer(2 * limit + 60, lambda: os.killpg(proc.pid, signal.SIGKILL))
     killer.start()
-    out, trace = [], []
-    for line in proc.stdout:
+    out, trace, lbtrace = [], [], []
+    for line in lines:
         out.append(line)
         if line.startswith("o "):
             trace.append(f"{time.monotonic() - t0:.2f}:{line.split()[1]}")
+        elif line.startswith("c LB "):  # C35 (21 Nov): the lower bound's steps, stamped as the o lines (lb_trace)
+            lbtrace.append(f"{time.monotonic() - t0:.2f}:{line.split()[2]}")
     proc.wait()
     killer.cancel()
     reader.join(timeout=30)
+    for f in (proc.stdout, proc.stderr):
+        if f is not None:
+            f.close()
     stdout, stderr = "".join(out), (err[0] if err else "")
     if raw_dir is not None:
         (raw_dir / raw_name(path, seed)).write_text(stdout)
@@ -212,6 +255,7 @@ def run_one(binary, path, flags, seed, limit, raw_dir=None):
     row["best"] = int(best[-1]) if best else ""
     row["lb"] = last_lb(stdout)
     row["o_trace"] = " ".join(trace)
+    row["lb_trace"] = " ".join(lbtrace)
     # C20 (17 Nov): with -init-ub=<cost> at the optimum the run only proves that nothing costs less: it exits with 20
     # and prints no model, so that ending is a success and has no model to check
     proof = proc.returncode == 20 and any(f.startswith("-init-ub") for f in flags)

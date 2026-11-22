@@ -682,8 +682,10 @@ class Solver {
   // core/AcdcEncode.cc); encSelect applies C20's delay gate and budget to the list, and
   // encWriteDummies writes the inert clauses of -acdc-dummy-long.
   struct EncC;
-  void encSelect(std::vector<EncC>& cs, const std::vector<std::vector<Lit>>& H, size_t nSoft, int n,
-                 std::vector<int>& dummyLens, double budget, bool ns);
+  // C46 (22 Nov): S, the soft clauses, since the constraints' long terms are indices into it
+  void encSelect(std::vector<EncC>& cs, const std::vector<std::vector<Lit>>& H,
+                 const std::vector<std::vector<Lit>>& S, int n, std::vector<int>& dummyLens, double budget,
+                 bool ns);
   void encWriteDummies(const std::vector<std::vector<Lit>>& H, const std::vector<std::vector<Lit>>& S, int n,
                        const std::vector<int>& dummyLens);
   bool encGone(Var v);  // eliminated or substituted by MaxCDCL: encInit gives it no constraint
@@ -736,6 +738,9 @@ class Solver {
   // estimated size, instead of by size; a constraint that does not fit is skipped (first fit).
   int encMaxDelay = -1;
   bool encOrderDelay = false;
+  // C43 (21 Nov): -acdc-orient-short orients each variable by its unit and binary soft clauses only, MaxACDC's
+  // rule until then; by default every soft clause of two or more literals counts (encInit)
+  bool encOrientShort = false;
   uint64_t encGateDropped = 0;
   // C20, step 5 (16 Nov): -acdc-order-degree=<1|-1> orders the candidates, after the delay, by the mean
   // degree of their variables in the short hard clauses (2 literals weigh 1, 3 literals 1/2): 1 the highest

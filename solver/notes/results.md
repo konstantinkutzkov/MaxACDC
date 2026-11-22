@@ -1902,7 +1902,7 @@ CPU seconds per seed 1 to 4 (* the hour reached), and when each run first holds 
 | variant 13 against the reference | 20 / 16 of 20 | 1.00 (0.79 to 1.26); `reg4` 1.00 and the others 1.00 over 8 pairs each | variant 13 solves more |
 | budget 4 for each kind against budget 4 (two instances) | 8 / 8 of 8 | 1.11 (1.05 to 1.18) | the reference at budget 4 faster |
 
-- **`reg4-190_s2` is solved for the first time: optimum 54, proved on all four seeds in 1,869 to 2,999 s.**
+- **`reg4-190_s2` is solved for the first time: optimum 54, proved on all four seeds in 1,869 to 2,999 s.** (Note of 20 Nov: this is a graph we generated for C19, so "for the first time" means only by our runs. It is evidence for the analysis of part 2, not a known instance.)
   - Within the hour of the batch of 19 Nov, no configuration had proved it: MaxCDCL (best 54 or 56), budgets 1 and 2, and the two phases all reached the limit.
   - 54 agrees with every best cost found on it, and with parity: on a 4-regular graph every cost is even.
   - The proof rests on the exactness of the two kinds of constraint together (`notes/c33_design.md`, section 2) and on the gate. An independent check of 54 by another exact solver would strengthen the claim.
@@ -2164,3 +2164,742 @@ The same instances' runs of MaxCDCL and of the default from C35's screen and hou
   - Not counted: the minute of MaxCDCL before the switch, the copies' 3%, and the constraints arriving a minute late.
 - **So on this panel a decision gains little over always using the constraints.** The most any rule could give is 0.809 to 0.753, about 7% of the time. Our measures capture 0 to 5% of it, unstably. The reason: where the constraints help they help a lot (0.25 to 0.6), and where they hurt they hurt little (1.1 to 1.4).
 - The 17 open `bipartite` instances and C37's families (Tier 2 and 3: dense, and with hard clauses) are not in this count. If the harm is larger there, a decision could be worth more.
+
+## C35, stage 2: the hour runs on the 23 hard instances (20 November)
+
+**Run** (the user: "Yes, start the run for the 23 hard instances that should take up to 8 hours with 6 cores"; resumed with "please resume the long run").
+- `tools/analysis/c35_hour.py`: MaxCDCL (the fork without switches) and MaxACDC (its default: both kinds at a budget of 2 each), seed 1, an hour of CPU each, 6 at a time, binary `40a3860d429f` for all 46 runs.
+- 19 runs from 01:39 to 09:21 (an idle sleep paused them from 04:42 to about 09:00), the other 27 from 15:28 to 19:19.
+- Results are in `results/c35_hour.csv`; the outputs are in `results/raw/c35_hour/out/`, on disk only.
+- MaxCDCL's 13 runs of the second part also wrote their conflict trails (`-acdc-conflict-trail`; the search is the same), 3.3 GB in `results/raw/c35_hour/trails/`, on disk only.
+
+| instances | solved in the hour: MaxCDCL / MaxACDC | where both solve: CPU seconds, MaxCDCL / MaxACDC | where one solves | where neither solves: MaxACDC's best cost better / worse / equal |
+|---|---|---|---|---|
+| `bipartite` 0.7 (4) | 2 / 2 | `0.7-1` 1,338 / 1,647; `0.7-6` 2,507 / 2,049 | — | 0 / 1 / 1 |
+| `bipartite` 0.8 (16) | 6 / 4 | `0.8-31` 2,363 / 2,677; `-33` 1,966 / 2,031; `-38` 1,094 / 1,214; `-41` 2,565 / 2,638 | MaxCDCL only: `0.8-16` 3,442 s, `0.8-46` 2,336 s | 2 / 1 / 7 |
+| HanLin `spinglass5_6` | 1 / 1 | 549 / 178 | — | — |
+| toolBarTeam `t6pm3-8888`, `t7pm3-9999` | 0 / 0 | — | — | 1 / 0 / 1 (`t7pm3`: 211 against 215; `t6pm3`: no solution from either) |
+
+- **MaxCDCL solves 9, MaxACDC 7. MaxACDC solves none that MaxCDCL does not, and loses `bipartite 0.8-16` and `0.8-46`.**
+  - MaxCDCL solves them in 3,442 and 2,336 s; MaxACDC's runs on both reach the hour.
+- **On `bipartite`, where both solve, MaxACDC is slower on five instances by 3 to 23%,** and faster on `0.7-6` (0.82).
+- **On `spinglass5_6` MaxACDC takes 0.32 of MaxCDCL's time.**
+- **Where neither solves (14), only the best cost compares them.** The last lower bound is the opening's last failed cap on all 14, the same for both (128; 64 on `t6pm3-8888`).
+  - On `t6pm3-8888` neither solver prints a solution in the hour. Its optimum, 136 in the evaluation's metadata, is above the cap of 128, which the opening tries to refute for the whole hour.
+- One seed per instance. 20 of the 23 are `bipartite`, a class where the constraints do not help: in the winning classes (4-regular graphs, 6-regular spin glasses) the known instances are either easy for MaxCDCL or out of reach for both.
+
+## C39: the trial's measures scored by the instances solved within the hour (20 November)
+
+**The question** (the user: "our goal is to solve more problems in one hour"; "We want a solver that is better on large instances, and we can afford to do some testing before we decide if constraints should be used or not"). Which measure of the trial decides well, counted by the hard instances solved within the hour?
+
+**Method** (`tools/analysis/c39_score.py`; no runs).
+- The hard instances: C24's five (an hour each, seeds 1 to 4; MaxACDC's default from C33) and the 23 of C35's stage 2 (seed 1).
+- Per instance, the share of its seeds each solver solves within the hour.
+- A rule attaches the constraints when a measure reaches a threshold t. Its count is the sum of MaxACDC's share where it attaches and MaxCDCL's where it does not.
+- This assumes that a run that attaches after the trial does as MaxACDC from the start. The trial's own cost (under 5% of its CPU) is left out.
+- The measures are those of the trials of 20 November, seed 1. The thresholds are fitted on the same instances; nothing is held out.
+
+**The decision changes the count on 5 of the 28 hard instances:**
+- `reg4-190_s2`: MaxCDCL 0 of 4 seeds, MaxACDC 4 of 4.
+- `reg4-190_s3` and `reg4-160_s3`: 3 of 4 against 4 of 4.
+- `bipartite 0.8-16` and `0.8-46`: MaxCDCL solves, MaxACDC does not (one seed).
+
+**Expected solved, of 28:** always MaxCDCL 12.50, always MaxACDC 12.00, the better solver per instance 14.00. Counted by runs, as C24's rule does (four seeds on C24's five, one on the rest), it is 23 against 27 of 43. So which of the two is ahead depends on how the seeds are weighed.
+
+| measure | best count | threshold window with it | what it attaches among the hard instances |
+|---|---:|---|---|
+| conflict share, recorded, 60 s | 13.75 | 27.6 to 31.0% | `reg4-190_s2`, `reg4-160_s3` |
+| conflict share, recorded, 120 s | 14.00 | 6.6 to 7.7% | 21 of 28: the three `reg4`, not the two losses (0.7 and 6.6%) |
+| conflict share, in the solver, 60 s | 13.75 | 30.2 to 31.0% | `reg4-190_s2`, `reg4-160_s3` |
+| probes closed, both stretches, 60 s | 14.00 | 54.2 to 56.3% | the three `reg4` |
+| probes closed, failed caps alone or last upper bound alone, 60 s | 12.50 | — | none (always MaxCDCL) |
+| probes weighed by their subtrees, last upper bound / both, 60 s | 12.75 / 13.00 | 19.1 to 33.9% / 9.6 to 14.3% | many `bipartite`, `0.8-46` among them |
+
+- **Two measures reach the best count:** the recorded conflict share at two minutes and the probes of both stretches at one minute. Each does it only within a window 1.2 or 2.1 points wide, set on these same five instances.
+- **In the first minute the lost solve `0.8-46` looks like the `reg4` graphs.** Its conflict share is 27.6 to 30.2% (`reg4` 23.7 to 32.5%), and the constraints close 54.2% of its probed open nodes (`reg4` 56.3 to 64.0%).
+  - At two minutes its share falls to 6.6%. MaxCDCL had just improved its upper bound, so only 1,266 conflicts lie under the last one. `reg4-190_s3` falls to 7.7% the same way (15,435 conflicts under its last upper bound, against 121,961 at one minute).
+- **So no measure separates the decisive instances with a margin.** On this data what separates them is the class: three `reg4` graphs against two `bipartite` instances.
+- **The three wins are our own generated graphs.** On the known instances among the 28, adding the constraints gained no solve within the hour and lost two. Synthetic graphs serve only to analyse when the constraints help (the user, 20 Nov: "We should not write a paper by inventing datasets on which our approach would work").
+- **The labels are thin.** Five instances decide, and the two losses rest on one seed each; MaxCDCL finished `0.8-16` at 3,442 s, close to the limit.
+- The 22 easy instances of C35's screen change no count. At the probes' window the rule attaches none of them.
+
+## C35: a 5-minute screen of two known families with hard clauses, `routing` and `maxone` (20 November)
+
+**The question** (the user: "Let us try to find some *already known* instances where MaxACDC would work"; then "Yes, start both"). In the pilot of 15 November (an early version, 60 s), the constraints cut MaxCDCL's work on two known families of the MaxSAT Evaluation: `routing` (0.54 of its instructions) and `maxone` (0.78). Does today's MaxACDC keep that?
+
+**Run.** `tools/analysis/c35_known.py`: MaxCDCL and MaxACDC (its default), seed 1, 300 s of CPU each, 6 at a time, binary `40a3860d429f` (that of C35's screen and hour runs). 20 Nov, 41 s in all. Results are in `results/c35_known.csv`; the outputs are in `results/raw/c35_known/`, on disk only.
+- `routing`: 30 files, which are 15 problems (`s3-3-3-1` to `-5`, `s4-4-3-1` to `-10`) in two encodings (`pbo-routing`, `pseudoBoolean`).
+- `maxone`: 140 files, 80 `3sat` and 60 `structured`.
+
+| family | files | solved: MaxCDCL / MaxACDC | MaxCDCL needs at least 1 s, both solve | MaxACDC's instructions / conflicts / CPU time, against MaxCDCL's |
+|---|---:|---|---:|---|
+| `routing` | 30 | 30 / 30 | 10 | 0.36 / 0.27 / 0.34 |
+| `maxone` `structured` | 60 | 60 / 60 | 16 | 1.01 / 0.93 / 1.00 |
+| `maxone` `3sat` | 80 | 80 / 80 | 0 | — |
+
+- **Both solvers solve all 170, with the same optimum on each.** The instances are easy: MaxCDCL needs at most 15.8 s.
+- **On `routing` MaxACDC takes about a third of MaxCDCL's time,** on the 10 files of the larger problems (`s4-4-3`) that MaxCDCL needs at least a second for: 0.27 of its conflicts. The largest gain: `s4-4-3-1` 2.45 s against 0.08 s. Among the other files, the one clear loss is 0.02 against 0.22 s.
+- **On `maxone` there is no difference.**
+- So `routing` is a known family where the constraints help, but MaxSAT Lib's routing problems are too small to matter within the hour. Whether larger problems of the same kind were published (for example in the Pseudo-Boolean competitions) is not known yet.
+
+## C35: MQLib's index searched for instances of the class where the constraints help (20 November)
+
+**The question** (the user: "Let us try to find some *already known* instances where MaxACDC would work"; then "Yes, download the two index files"). Which of MQLib's Max-Cut instances can MaxACDC run (unit or ±1 weights), and which have the structure where the constraints help: few neighbours per vertex, the same number for each?
+
+**Method.** `tools/analysis/c35_mqlib.py` on MQLib's index (`data/mqlib/index/`, fetched by `data/fetch.sh`; no instance files): 3,506 Max-Cut instances, 455 with unit weights and 226 with ±1 weights.
+
+| what | instances | vertices | neighbours | weights |
+|---|---:|---:|---:|---|
+| 3D spin glasses (Festa et al. 2002) | 10 + 10 + 10 | 125, 1,000, 2,744 | 6 | ±1 |
+| DIMACS challenge tori, `Torus_3_8_50` and `Torus_3_15_50` | 2 | 512, 3,375 | 6 | ±1 |
+| 2D toroidal grids: Gset's G11, G12, G13 (Helmberg and Rendl 2000) | 3 | 800 | 4 | ±1 |
+| 2D toroidal grids from MQLib's generator | 9 | 648 to 812 | 4 | ±1 |
+| larger 2D toroidal grids (Gset G32 to G34 and others) | many | 2,000 and up | 4 | ±1 |
+
+- **The ten 3D spin glasses of 125 vertices are very likely the evaluation's HanLin `spinglass5_*`.** They have the same size, and each has 188 couplings of one sign and 187 of the other, with the signs swapped between the two sets. MaxCDCL solves those within 10 minutes.
+- **The larger 3D spin glasses are far beyond `t7pm3-9999`** (343 vertices), which neither solver solves in an hour.
+- **The other sparse instances with unit or ±1 weights are trivial or irregular.** 2D grids and hypercubes with unit weights are bipartite, and the Steiner-tree graphs are nearly trees. Biq Mac's `pm1s_80` is irregular, and we have it.
+- **So MQLib adds no instance of the winning class at a size we know we can solve.** The nearest are the 2D toroidal grids with ±1 weights. They have 4 neighbours per vertex, the structure where the constraints act earliest, but 648 to 812 vertices: about four times the largest 4-regular graph either solver has solved (our generated `reg4-190`). Whether they are within an hour is unknown.
+
+## C35: what a longer limit brings back, estimated without runs (20 November)
+
+**The question** (the user: "The one hour rule should be more of a guideline than a rule 🙂 I mean if we solve a problem in 5 hours and MaxACDC is 10 then this would be great", read as MaxACDC in 5 hours against MaxCDCL in 10). Which known instances of the class where the constraints help could a run of hours solve, and how long would it take?
+
+**The family.** The evaluation's `toolBarTeam` spin glasses: 3D toroidal grids of side 3 to 7 with ±1 couplings, 6 neighbours per vertex. The conflicts each solver needs to solve them (C35's screen and hour runs, seed 1):
+
+| instance | vertices | MaxCDCL | MaxACDC |
+|---|---:|---:|---:|
+| `t3pm3-5555` | 27 | 219 | 100 |
+| `t4pm3-6666` | 64 | 2,285 | 1,415 |
+| `t5pm3-7777` | 125 | 156,038 (88 s) | 95,716 (63 s) |
+| `t6pm3-8888` | 216 | not solved: 2.46 million in the hour | not solved: 1.59 million in the hour |
+| `t7pm3-9999` | 343 | not solved: 1.82 million in the hour | not solved: 1.23 million in the hour |
+
+- **MaxCDCL's count about doubles with every 10 vertices:** 1.9 times from 27 to 64 vertices, 2.0 times from 64 to 125. Continued to 216 vertices, `t6pm3-8888` needs 50 to 85 million conflicts. At MaxCDCL's rate in the hour (683 per second, and falling: 942 in the first 5 minutes) that is about one to two days.
+- **Instances of one size differ a lot.** On HanLin's ten of 125 vertices MaxCDCL needs 21,012 to 875,742 conflicts, 0.13 to 5.6 times `t5pm3`'s. With that spread, `t6pm3` could take anything from a few hours to more than a week.
+- **MaxACDC would take about 0.7 of MaxCDCL's time.** At 125 vertices it needs 0.46 of MaxCDCL's conflicts (HanLin, geometric mean of the 9 both solve in the screen, 0.25 to 0.90). On `t6pm3` each of its conflicts costs 1.44 to 1.61 times MaxCDCL's instructions (the screen and the hour), against 1.19 to 1.44 on HanLin. Together that is 0.7 of the time, 0.4 to 1.4 with HanLin's spread.
+- **`t7pm3-9999` is out of reach of any run we can make:** by the same growth it needs 3,000 to 6,600 times `t6pm3`'s conflicts.
+- **MQLib's 2D grids with ±1 weights** (648 to 812 vertices, 4 neighbours) have no smaller member on disk to measure their growth on. They are about four times the largest 4-regular graph either solver has solved (our generated `reg4-190`), so they are very likely out of reach too.
+- **So the one candidate is `t6pm3-8888`,** a known instance from the evaluation, with its optimum 136 in the evaluation's metadata. Neither solver solves it in an hour: both spend the hour refuting the opening's cap of 128.
+
+## C35: larger published versions of the small known families where MaxACDC wins (20 November)
+
+**The question** (the user: "There are many smaller datasets on which MaxACDC, even using only the non-strict constraints, is much better than MaxCDCL. Don't these instances have larger counterparts? If they [are] generated from real-life problems, then there should also exist larger instances in the era of Big data."). Read online (the Pseudo-Boolean Evaluation pages at cril.univ-artois.fr), nothing downloaded. Every result on the small sets before 19 Nov comes from Lemma 2.4′'s constraint alone, the strict kind; the non-strict kind came with C33.
+
+**The known families with a clear gain against MaxCDCL** (the generated classes left out):
+
+| family | gain | origin |
+|---|---|---|
+| `routing` (15 problems, 2 encodings) | 0.34 of MaxCDCL's CPU time (variant 13, C35's screen of known families); 0.35 to 0.54 of its instructions with Lemma 2.4′ alone (C18, C20) | the first Pseudo-Boolean Evaluation (PB'05), submitted by V. Manquinho |
+| 3D spin glasses of 125 vertices (HanLin's 10, `t5pm3`) | 0.62 and 0.71 of the time (C35's screen) | physics (the Ising model) |
+| Borchers' random Max 2-SAT (`p2500`, `p2600`) | 0.31 and 0.70 of the instructions (C18's panel, Lemma 2.4′ alone) | random formulas (Borchers and Furman, 1999) |
+
+**Larger versions.**
+- **`routing`: none published.** PB'05 lists the 15 instances as `submitted/manquinho/routing` (`s3-3-3-1` to `-5`, `s4-4-3-1` to `-10`). PB'16 files the same 15 under "Handmade", category "Routing", and PB'26 (2026) still selects 10 of them. No generator comes with them.
+  - `s4-4-3-1` has 672 variables, 2,004 clauses and 24 cardinality constraints, optimum 62. In 2005 the best solver needed 229 s (minisat+); today MaxCDCL needs 2.45 s and MaxACDC 0.08 s.
+  - The files do not say what they model. Our reading of the names: global routing on a 4×4 grid (3×3 for `s3-3-3`) with a capacity of 3 per grid edge; the 24 cardinality constraints match the 24 edges of a 4×4 grid.
+  - Global routing in chip design is far larger (grids of hundreds by hundreds), and it is solved by heuristics. Exact benchmarks of that size are not published.
+- **The spin glasses have larger published versions** (MQLib, the DIMACS tori), but exact solvers stop near 200 vertices (C35's estimate: `t6pm3-8888`, 216 vertices, one to two days for MaxCDCL).
+- **Borchers' formulas are random,** not from an application. Larger random Max 2-SAT is in the MaxSAT Evaluations' random tracks, random as well and denser.
+- **A lead, not checked:** PB'24 added crafted families on sparse grid-like graphs (`nordstrom/CoreGuidedPB`: vertex cover on grids, dominating set on hexagonal grids), selected again in PB'26. They are published and come in growing sizes, with the sparse regular structure where the constraints act, but they are crafted, not from applications.
+
+## C07, step 2: the weighted encoder and its checks (20 November)
+
+**The question** (the user: "Yes, build the encoder and its checks"; `notes/c07_design.md`, route A). Does an external encoder write MaxACDC's constraints with weights correctly, so that an unchanged weighted solver can run on them?
+
+**The encoder.** `tools/acdcw.py` reads WCNF or a Max-Cut edge list and writes the formula again (2022 format) with the constraints as hard clauses after its own clauses. `tools/acdcw_solve.py` runs it, then a solver on the copy, and cuts the auxiliary variables from the `v` line.
+- The construction extends `c17_inventory.py`'s model of MaxACDC's constraints with weights.
+- The rounds, the refuted escapes, the void kinds and the selection follow `AcdcEncode.cc`.
+- The form is the plain one. A constraint with more than 12 terms keeps its 12 heaviest, which is weaker and still exact.
+
+**The checks.**
+
+| check | what | result |
+|---|---|---|
+| unit tests, no solver (`tools/tests/test_acdcw.py`) | the minimal sets against every subset (600 draws); with unit weights, each constraint against `c17_inventory.py`'s model (over 1,000); by brute force on 250 random weighted formulas with hard clauses, under 6 option sets, and on 60 weighted Max-Cut graphs: the clauses allow exactly the assignments that satisfy the kept constraints, and the optimum does not change | all pass |
+| against MaxACDC, unit weights (`tools/analysis/c07_compare.py`) | 2,000 random unweighted formulas, half with hard clauses and half Max 2-SAT, up to 30 and up to 12 variables. MaxACDC's dump (binary `40a3860d429f`, its default with budgets that drop nothing) against the encoder on the dumped formula | 11,528 constraints (11,192 counting, 143 preference, 152 void by count, 41 void by the exactly-one pattern): the same kind, literal and bound on every one. The same 257 drops by the delay gate and the same kept counts. The 25 formulas without a dump have unsatisfiable hard clauses |
+| the pair against brute force (`tools/fuzz.py` with `tools/fuzz_configs_acdcw.txt`) | the encoder followed by WMaxCDCL 2026 (`bin/wmaxcdcl` of 5 Nov) under 7 configurations: the formula alone, the default, every constraint, the strict ones only, cut to 2 terms, cut to one minimal set, a tight selection | 300 weighted partial Max-k-SAT formulas with hard clauses (weights up to 10⁹) and 300 weighted Max 2-SAT formulas, seed 1: no failure in 4,200 runs (`results/raw/c07_fuzz/`) |
+| sizes on the Ising set (`tools/analysis/c07_prepare.py`) | the written clauses of each of the 48 files against `c07_sizes.py`'s count from the graph | equal on every file, no budget drops, at most 0.3 s per file. The files, with and without the constraints, are in `data/converted/c07/ising/` |
+
+- **Found along the way:** the chains of the Ising set contain zero couplings, which give no clause. `c07_sizes.py` counted them as soft clauses, so the design's ratios for the chains were too low (0.07 to 0.46). Corrected, they are 0.19 to 0.47.
+- **Not done:** the runner support for WMaxCDCL (step 3: a pseudo-terminal for its unflushed `o` lines), and no run on the Ising set.
+
+## C07, step 4: the 5-minute screen of Biq Mac's Ising set, WMaxCDCL with and without the constraints (21 November)
+
+**The question** (the user: "Yes, do step 3 and start the screen"; `notes/c07_design.md`, section 7). On known weighted instances with the structure where the constraints act, does WMaxCDCL 2026 solve more, or solve faster, when `tools/acdcw.py` adds MaxACDC's default constraints to the file?
+
+**Run.** `tools/analysis/c07_screen.py`, 20 Nov 23:29 to 21 Nov 00:29; rows in `results/c07_screen.csv`.
+- The 48 instances, each run as two files: alone (`acdcw.py --none`) and with the constraints.
+- The frozen binary `16ed8138176d` (`bin/wmaxcdcl` of 5 Nov, no switches), seed 1, 300 s of CPU, 6 at a time. The output goes through a pseudo-terminal.
+- Every solved run is checked against Biq Mac's published optimum. All 34 solved runs are right.
+
+The groups: 2D tori (4 neighbours, 100 to 400 spins) and 3D tori (6 neighbours, 125 to 343 spins), both with Gaussian couplings; and chains (100 to 300 spins, every pair coupled, the coupling falling with distance to the power 2.5 or 3.0; each constraint keeps its 12 heaviest terms). The ratios are those of the run with the constraints to WMaxCDCL alone: geometric means over the instances both solve where WMaxCDCL alone needs at least a second.
+
+| group | instances | solved: alone / with | only with | instructions | conflicts | CPU time |
+|---|---:|---|---:|---:|---:|---:|
+| 2D tori | 9 | 9 / 9 | 0 | 0.52 | 0.76 | 0.57 (7 instances) |
+| 3D tori | 9 | 4 / 4 | 0 | 1.06 | 1.22 | 1.22 (4) |
+| chains, power 2.5 | 15 | 1 / 3 | 2 | 0.63 | 0.46 | 0.61 (1) |
+| chains, power 3.0 | 15 | 1 / 3 | 2 | 0.37 | 0.17 | 0.35 (1) |
+| all | 48 | 15 / 19 | 4 | 0.64 | 0.75 | 0.70 (13) |
+
+- **With the constraints WMaxCDCL solves 4 instances it does not solve alone in 5 minutes, and loses none.** All four are chains of 100 spins: `ising2.5-100_5555` and `_7777`, `ising3.0-100_5555` and `_6666`, in 83 to 238 s.
+  - With the constraints all six chains of 100 spins are solved; alone two.
+  - Those two take 267 and 294 s alone, 163 and 104 s with the constraints.
+- **On the 2D tori the constraints take 0.57 of the CPU time,** from 0.31 to 0.97 per instance. On the largest (400 spins): `t2g20_5555` 82 s against 36 s, `_6666` 88 against 74 s, `_7777` 51 against 38 s.
+- **On the 3D tori they cost: 1.22 times the CPU time** on the four that both solve (the three of 125 spins, and `t3g6_5555`: 274 s against 298 s). Neither solves `t3g6_6666`, `_7777` or the three of 343 spins. On those the lower best cost is split 2 to 2, and on `t3g7_6666` the run with the constraints printed no solution in 5 minutes.
+- **Neither solves a chain of 150 to 300 spins, and neither prints a solution for one.** WMaxCDCL first refutes caps on the cost and prints only the bound (`c LB`). With the constraints that bound is higher on all 24 of them.
+- **Part of the chains' gain is WMaxCDCL's own root bound, which the constraints enable.** Among our clauses WMaxCDCL's independent-set step finds 6 to 54 sets of soft literals at most one of which can hold, and so a bound of 37,000 to 231,000 at the root. Alone it finds none.
+  - On 4 of the 24 unsolved chains, that root bound is the whole gap between the two bounds. On the other 20, the search with the constraints also refutes a higher cap.
+  - On the tori it finds no such sets with or without the constraints, so the gain on the 2D tori comes from the search itself.
+- Limits: one seed and 5 minutes. The constraints come in as plain clauses before WMaxCDCL's preprocessing (route A). WMaxCDCL's seed reaches only its lookahead's coin flips.
+
+## C07, step 4: the hour runs on the 24 hard Ising instances (21 November)
+
+**The question** (the user: "Yes, start the hour runs overnight"). With an hour of CPU instead of 5 minutes, does WMaxCDCL 2026 with MaxACDC's constraints solve Ising instances that it does not solve alone, and do the screen's gains and losses stay?
+
+**Run.** `tools/analysis/c07_hour.py`, 21 Nov 00:37 to 06:17; rows in `results/c07_hour.csv`.
+- The 18 chains of 100 to 200 spins and the six 3D tori of 216 and 343 spins, each alone and with the constraints: 48 runs, 32 CPU-hours.
+- The screen's settings except the limit: the binary `16ed8138176d`, seed 1, 3,600 s of CPU, 6 at a time, the output through a pseudo-terminal.
+- The batch ran in its own session with `caffeinate` tied to it. No run paused: the wall clock is at most 13 s above the CPU time.
+- All 22 solved runs have Biq Mac's published optimum. The 10 runs that the screen also solved repeat its searches exactly (the same conflicts), with times within 3 s.
+
+| instances | number | solved: alone / with | CPU time, with / alone |
+|---|---:|---|---|
+| chains of 100 spins | 6 | 6 / 6 | 0.37 (0.19 to 0.61) |
+| chains of 150 spins | 6 | 0 / 4 | |
+| chains of 200 spins | 6 | 0 / 0 | |
+| 3D tori of 216 spins | 3 | 3 / 3 | 0.99 (0.89 to 1.08) |
+| 3D tori of 343 spins | 3 | 0 / 0 | |
+| all | 24 | 9 / 13 | 0.52 (9 instances) |
+
+- **With the constraints WMaxCDCL solves 4 chains of 150 spins that it does not solve alone in the hour, and loses none.**
+  - `ising3.0-150_5555`, `_6666` and `_7777`: 1,375, 1,719 and 2,237 s. Alone, WMaxCDCL prints no solution for any of them in the hour.
+  - `ising2.5-150_6666`: 3,492 s. Alone, its best solution after the hour is 5.4% above the optimum.
+- **Why alone prints no solution.** WMaxCDCL first asks for a solution cheaper than a cap, and raises the cap by half each time it refutes one (… 297,870, 446,805, 670,207, 1,005,310 …). It prints solutions only once a cap is above the optimum. Alone, on the three chains of power 3.0, it refuted 446,805 and spent the rest of the hour on 670,207, below their optima (687,374 to 777,039).
+  - With the constraints it proved that no solution is cheaper than the optimum. Alone it could not prove in the hour that none is cheaper than 670,207, a weaker statement. So the gain does not come only from where the caps fall.
+- **On the chains of 100 spins the constraints take 0.37 of the CPU time**: 83 to 240 s against 267 to 577 s.
+- **On the 3D tori of 216 spins, no gain and no loss** (0.99): `t3g6_5555` 276 s alone against 297 s, `_6666` 3,038 against 3,064 s, `_7777` 1,839 against 1,642 s. The screen's loss (1.22) came from the tori of 125 spins and `t3g6_5555`; it does not grow with the size.
+- **Neither solves the two other chains of 150 spins, the six chains of 200 spins, or the three 3D tori of 343 spins.**
+  - The chains of 150 spins: with the constraints the best solutions are lower and the bounds higher. On `ising2.5-150_5555` the best solution is the optimum (1,151,469), with the bound 4.7% below it; alone 0.4% above and 12.7% below. On `_7777`: 2.1% above and 12.6% below, against 4.6% above and 17.7% below.
+  - The chains of 200 spins: alone, no solution. With the constraints, one solution, on `ising3.0-200_5555` (3.0% above the optimum). The bounds reach 44% to 79% of the optimum with the constraints, 26% to 44% alone.
+  - The 3D tori of 343 spins: the bounds are equal, since WMaxCDCL finds no independent sets on the tori and both runs refute the same caps. The best solution is lower with the constraints on `t3g7_5555` (5.6% above the optimum, against 8.0%) and `_7777` (3.1% against 3.4%). On `t3g7_6666` the run with the constraints prints no solution in the hour, alone one 2.1% above. This is the one loss, as in the screen.
+- **Counting the screen: within an hour WMaxCDCL solves 25 of the 48 Ising instances with the constraints, 21 alone.** The 12 instances outside this batch, the 2D tori and the 3D tori of 125 spins, were solved by both in the screen's 5 minutes. The 12 chains of 250 and 300 spins were not run for an hour.
+- **Why it matters.** These are known instances: ground states of Ising spin glasses, whose optima Liers, Jünger, Reinelt and Rinaldi computed exactly with branch-and-cut. For a MaxSAT solver they are hard: alone, WMaxCDCL 2026 solves no chain of 150 spins in an hour. With the constraints it solves 4 of the 6, in 23 to 58 minutes.
+- Limits: one seed. The constraints come in as plain clauses before WMaxCDCL's preprocessing (route A).
+
+## C41: weight classes on the Ising chains (21 November)
+
+**The question** (the user: "Can we obtain from a weighted constraint a set of unweighted constraints (...)? Then convert those to clauses using the encoding that we already have?", then "Yes, write it up and measure it on the chains"; `notes/c41_weight_classes.md`). Does counting the light terms in weight classes keep more of a wide weighted constraint than the cut to its 12 heaviest terms, and at what size?
+
+**Method.** `tools/analysis/c41_classes.py`, no solver runs; rows in `results/c41_classes.csv`.
+- Every counting constraint of both kinds that `tools/acdcw.py` builds on the 30 chains: 6,000 for each power.
+- Size: one clause per minimal combination, plus each counter's clauses (about 2 n K for a class of n terms counted up to K) and its helper variables (about n K).
+- Strength: 2,000 random assignments of each constraint's terms, each true with probability ½, as a random cut gives in Max-Cut. Of those that violate the weighted constraint, the share the encoding also forbids: over all of them, and over the near misses, whose weight exceeds B by at most 2% of the total weight.
+- The encodings: the plain form over the 12 (today's cut), 16 or 20 heaviest terms; weight classes of ratio 2 down to B/1024 with no exact term; the 12 heaviest exact plus classes of ratio 2 or 4 for the rest down to B/1024; and that last with a budget per constraint (its clauses plus helpers at most 1,000 or 10,000, else today's cut).
+
+| chains | encoding | clauses and helpers per file | violations caught | near misses caught |
+|---|---|---:|---:|---:|
+| power 2.5 | plain form, 12 heaviest (today) | 9,271 | 0.969 | 0.287 |
+| | plain form, 16 heaviest | 64,591 | 0.979 | 0.465 |
+| | plain form, 20 heaviest | 563,131 | 0.984 | 0.590 |
+| | classes of ratio 2, no exact term | 153,353 | 0.811 | 0.111 |
+| | 12 exact + classes of ratio 2 | 1,132,196 | 0.986 | 0.617 |
+| | 12 exact + classes of ratio 4 | 215,017 | 0.981 | 0.498 |
+| | 12 exact + classes of ratio 2, budget 1,000 | 55,041 | 0.972 | 0.387 |
+| | 12 exact + classes of ratio 2, budget 10,000 | 318,872 | 0.982 | 0.588 |
+| power 3.0 | plain form, 12 heaviest (today) | 4,306 | 0.991 | 0.723 |
+| | plain form, 16 heaviest | 23,656 | 0.995 | 0.836 |
+| | plain form, 20 heaviest | 176,727 | 0.997 | 0.892 |
+| | classes of ratio 2, no exact term | 23,119 | 0.825 | 0.226 |
+| | 12 exact + classes of ratio 2 | 58,891 | 0.995 | 0.849 |
+| | 12 exact + classes of ratio 4 | 32,754 | 0.994 | 0.819 |
+| | 12 exact + classes of ratio 2, budget 1,000 | 26,931 | 0.994 | 0.820 |
+| | 12 exact + classes of ratio 2, budget 10,000 | 47,228 | 0.995 | 0.848 |
+
+- **Today's cut already catches most violations:** 96.9% of the random violating assignments on the chains of power 2.5, and 99.1% on those of power 3.0. What it misses are near misses: it catches 29% and 72% of them.
+- **Rounding the heavy terms loses too much.** With no exact term, the classes catch 81 to 83% of the violations. The heavy terms decide most constraints, and rounding them down by up to a factor of 2 changes which combinations exceed B.
+- **Counting the tail is stronger than the cut, but not cheaper than widening it.**
+  - At about the same size, the plain form over the 16 heaviest terms beats the 12 exact terms plus a tail within a budget of 1,000: 0.465 against 0.387 of the near misses on power 2.5, and 0.836 against 0.820 on power 3.0.
+  - With a budget of 10,000 the counted tail matches the plain form over 20 terms on power 2.5 (0.588 against 0.590 of the near misses) with 57% of its clauses.
+  - Without a budget, a few constraints need a million clauses or more.
+- **Why the tail resists:** it is a long run of small weights spread over a factor of a thousand, not a few groups of equal weights, so rounding within classes loses much of it and the combinations of counts multiply.
+- So on the chains the cheapest gain in strength is a wider cut, 5 to 7 times the clauses for 16 terms. The class encoding should pay where weights come in a few levels. Whether more strength helps the search at all is not measured: the clauses also cost propagation time.
+
+## C41, step 7: the 5-minute screen with the constraints built into WMaxACDC (21 November)
+
+**The question** (the user: "Yes, start the screen"). With MaxACDC's constraints built into WMaxACDC instead of written into the file, does WMaxCDCL keep C07's gains on Biq Mac's Ising set? And does the wider cut, 16 terms instead of 12, help the chains (`notes/c41_weight_classes.md`)?
+
+**Run.** `tools/analysis/c41_screen.py`, 21 Nov 17:01 to 17:55; rows in `results/c41_screen.csv`.
+- 78 runs of one frozen copy of WMaxACDC (`9a79b40c012e`, C41 step 3): MaxACDC's default switches on the 48 instances, and the same with `-acdc-max-terms=16` on the 30 chains.
+- Seed 1, 300 s of CPU, 6 at a time, detached with `caffeinate` tied to the batch.
+- All solved runs have Biq Mac's published optimum.
+- Compared with C07's screen, same seed and limit: WMaxCDCL 2026 alone (the same search as WMaxACDC without switches, C41 step 1), and with the constraints written into the file (route A). On these instances both routes write the same clauses (C41, step 2).
+
+| group | instances | solved: alone / file / built in / built in, 16 terms | CPU: built in / alone | built in / file | 16 terms / 12 |
+|---|---:|---|---:|---:|---:|
+| 2D tori | 9 | 9 / 9 / 9 / – | 0.62 (7) | 1.08 (6) | – |
+| 3D tori | 9 | 4 / 4 / 3 / – | 1.41 (3) | 1.11 (3) | – |
+| chains, power 2.5 | 15 | 1 / 3 / 3 / 3 | 0.67 (1) | 1.09 (3) | 0.96 (3) |
+| chains, power 3.0 | 15 | 1 / 3 / 3 / 3 | 0.41 (1) | 1.16 (3) | 0.94 (3) |
+| all | 48 | 15 / 19 / 18 / 6 | 0.74 (12) | 1.10 (15) | 0.95 (6) |
+
+The ratios are geometric means over the instances both solve where the reference needs at least a second; their number is in brackets.
+
+- **Built in, the constraints keep C07's gains: 18 instances solved, against 19 from the file and 15 alone.**
+  - All six chains of 100 spins are solved, as from the file; alone, two.
+  - The one lost is `t3g6_5555`, at the edge of the limit: 274 s alone, 298 s from the file, a timeout at 300 s built in.
+  - On the 2D tori the built-in constraints take 0.62 of the time alone; C07's screen found 0.57 from the file.
+- **Built in is about 10% slower than from the file on the 15 instances both solve** (1.10, slower on 10 of them; per instance 0.75 to 1.69).
+  - It is the search, not the work per conflict: 1.08 times the conflicts (0.76 to 1.47), with the same instructions per conflict (1.00).
+  - The clauses are the same but enter elsewhere: after WMaxCDCL's first simplification, in another order, and with the long ones out of subsumption. On one seed that changes the search path. Whether the 10% is systematic or noise is not measured; C42 (shuffled instances as seeds) would measure it.
+- **The wider cut changes little on the chains:** the same six solved, 0.95 of the time (faster on three, slower on three). On the 24 chains that nothing solves, the proven bounds agree to within a fraction of a percent (median 0.298 against 0.295 of the optimum on power 2.5, 0.377 against 0.377 on power 3.0). So at 5 minutes the extra strength of 16 terms does not show; whether it helps on the chains of 150 spins, which take an hour, is open.
+- **The encoder took at most 0.56 s.** On the smallest tori, solved in under a second, that is part of the difference (0.5 s built in, 0.4 s from the file).
+- Limits: one seed and 5 minutes. WMaxCDCL's seed reaches only its lookahead's coin flips.
+
+## C35: a census of the MaxSAT Evaluations' exact tracks for the structure where the constraints act (21 November)
+
+**The question** (the user: "Let us for now focus on discovering formulas where our solver leads to clear gains"; PLAN.md, the direction of 21 Nov). Which families of the exact (until 2022: complete) tracks of 2019 to 2026 have the structure where MaxACDC's constraints act, and how many of their instances are still open?
+
+**Method.** `tools/analysis/c35_census.py`, from the MaxSAT Lib's metadata on disk (`data/mse/metadata/`), no downloads and no runs; rows in `results/c35_census.csv`. A constraint counts terms only if soft clauses of two or more literals exist; with unit soft clauses only it shrinks to its preference form (the literal or an escape). Hard clauses give escapes. So per family: the median share of soft clauses with two or more literals, the hard clauses per variable, and the instances whose optimum the metadata does not know (open).
+
+| group | kind | families | instances | open |
+|---|---|---:|---:|---:|
+| A: the counting form, few hard clauses (long soft ≥ 0.5, hard per variable ≤ 1) | unweighted | 6 | 206 | 66 |
+| | weighted | 8 | 286 | 50 |
+| B: the counting form, more hard clauses | unweighted | 6 | 197 | 39 |
+| | weighted | 7 | 157 | 5 |
+| C: mixed (long soft 0.1 to 0.5) | unweighted | 1 | 24 | 22 |
+| | weighted | 3 | 67 | 10 |
+| D: the preference form only (long soft < 0.1) | unweighted | 64 | 2,437 | 338 |
+| | weighted | 63 | 2,428 | 478 |
+
+- **Most families have unit soft clauses only:** 127 of 158, with 4,865 of 5,802 instances. There the constraints keep only their preference form, one clause per variable. **Correction, 21 Nov:** that form has been tested on an application family: on `routing`, whose soft clauses are units, MaxACDC took 0.34 of MaxCDCL's time (C35, 20 Nov). So these families are not to be left out.
+- **The counting form with few hard clauses (group A):**
+  - unweighted: `max-cut` (69 instances, 44 open, about 60 variables), `ramsey-numbers` (24, 13 open), `random-maxcut` (5, all open, new in 2026), `c-inference` (18), and two families with about 240,000 variables (`SeanSafarpour`, `circuit-debugging`);
+  - weighted: `max-cut` (58, 17 open), `ramsey-numbers` (15, 11 open), `generalized-ising-model` (21, all open; 125 variables, 483 soft clauses per variable, weights spread by a factor of 6,410), `mpe` (77, 1 open), `frb` (35), `drmx-atmostk` (35), `drmx-cryptogen` (37), `relational-inference` (8).
+- **The counting form with more hard clauses (group B):** among them `kbtree` (44), `optimizing-bdds` (44, 32 open), `oblique-decision-trees` (25, 5 open, new in 2026), `qcp` (25) and the `max-realizability` families.
+- **Open instances in the counting form:** 116 in group A and 44 in group B. The largest open sets with few hard clauses: unweighted `max-cut` (44; C35 found `bipartite` hard for both solvers), `generalized-ising-model` (21 of 21), `ramsey-numbers` (13 and 11) and weighted `max-cut` (17).
+- **For a first screen:** `generalized-ising-model` (weighted, an application from materials science: ground states of a cluster expansion of Li<sub>x</sub>Fe<sub>1−x</sub>O, `data/README.md`; 5.0 MB to download), `ramsey-numbers` (the unweighted family is on disk) and `random-maxcut`.
+
+## C35: the discovery screen's check before its start (21 November)
+
+**The plan** (the user: "Yes, download the instances and run the screen"): `tools/analysis/c35_discovery.py`, each solver with and without the constraints on `generalized-ising-model` (21 instances, downloaded) and `ramsey-numbers` (48 on disk), 138 runs of 5 minutes. **Not started:** two short checks of the encoder (one file each, 20 and 10 s) showed that the constraints write no clause on either family, so each pair of runs would search the same.
+
+- **`ramsey-numbers`** (`ram_k4_n20`, MaxACDC's default). Each variable is an edge of K20 and occurs in 153 soft clauses of six literals per colour. So its constraint counts 306 terms against the bound 152, and it can act only once 153 terms are true. The formula has no hard clauses, so the delay gate is off (`-acdc-gate-hard-only`) and the budget decides. One such constraint alone needs more clauses than the budget for all of them (2 × 9,690), so all 190 of each kind are left out (`budget_dropped` 190, `ns_dropped` 190).
+- **`generalized-ising-model`** (`IS8`, WMaxACDC's default). The 250 constraints are kept, but each counts a median 1,174 terms. Its 12 heaviest carry 4.6% of the weight against a bound of half the weight, so the cut to them writes no clause (`cut` 250, `clauses` 0). Without the cut, a constraint could act only after a median 280 terms (138 to 423).
+- **So the census needs a second filter.** A constraint acts early only where a literal's opposite occurs in few soft clauses: the default delay gate is 5 terms, and on Biq Mac's tori and HanLin's spin glasses a constraint acts after 2 or 3. The metadata gives no occurrences per variable, but the soft clauses by length give the mean number of soft literals per variable (`base.db`; lengths of 10 and more counted as 10; the median per family). A literal's opposite occurs in about half of them, in about a quarter on Max-Cut, whose binary clauses come in complementary pairs. Weights can lower the delay (a few heavy terms), which only the files show. The counting-form families of the census in this order (groups A to C; the families with fewer than one soft literal per variable left out):
+
+| family | kind | group | instances | open | soft literals per variable | hard clauses per variable | variables | files |
+|---|---|---|---:|---:|---:|---:|---:|---|
+| `relational-inference` | weighted | A | 8 | 0 | 1.7 | 0.66 | 165,514 | 340 MB |
+| `set-covering` | unweighted | C | 24 | 22 | 3.0 | 0 | 1,512 | 14.6 MB |
+| `c-inference` | unweighted | A | 18 | 0 | 3.1 | 0.01 | 622 | name not found |
+| `drmx-atmostk` | weighted | A | 35 | 0 | 4.9 | 0 | 508 | 0.2 MB |
+| `circuit-debugging` | unweighted | A | 9 | 0 | 7.0 | 0 | 241,243 | name not found |
+| `SeanSafarpour` | unweighted | A | 81 | 4 | 8.4 | 0 | 238,290 | 549 MB |
+| `kbtree` | unweighted | B | 44 | 0 | 9.9 | 1.3 | 280 | on disk |
+| `drmx-cryptogen` | weighted | A | 37 | 0 | 11.8 | 0 | 18,576 | 2.9 MB |
+| `max-cut` | unweighted | A | 69 | 44 | 18.0 | 0 | 60 | on disk (C35) |
+| `qcp` | weighted | B | 25 | 0 | 20.4 | 3.56 | 528 | 0.3 MB |
+| `mpe` | weighted | A | 77 | 1 | 22.1 | 0.34 | 159 | 4.7 MB |
+| `random-maxcut` | unweighted | A | 5 | 5 | 26.2 | 0 | 160 | |
+| `optimizing-bdds` | unweighted | B | 44 | 32 | 36.1 | 47.7 | 5,627 | |
+| `max-cut` | weighted | A | 58 | 17 | 48.5 | 0 | 42 | |
+| `frb` | weighted | A | 35 | 0 | 66.2 | 0 | 325 | |
+| `ramsey-numbers` | unweighted, weighted | A | 24, 15 | 13, 11 | 98, 105 | 0 | 91, 120 | checked: no clause |
+| `generalized-ising-model` | weighted | A | 21 | 21 | 1,318 | 0 | 125 | checked: no clause |
+
+The sizes are the MaxSAT Lib's zip files (`<family>.zip`, weighted `<family>_wt.zip`), read from the server's headers. The `drmx` families and `kbtree` on disk are the unweighted versions of the C17 sample; the `drmx` ones there have unit soft clauses only.
+
+## C35: the encoder check of the census's candidates (21 November)
+
+**The question** (the user: "Yes, download them and run the encoder check"). On which of the counting-form families with few soft literals per variable do the constraints write clauses? Five families fetched (`data/fetch.sh`: `set-covering`, and the weighted `drmx-atmostk`, `drmx-cryptogen`, `qcp`, `mpe`), and `kbtree` from disk.
+
+**Method.** `tools/analysis/c35_enccheck.py`: every file of each family once, with MaxACDC's default switches; MaxACDC (`40a3860d429f`) on the unweighted families, WMaxACDC (`9a79b40c012e`) on the weighted ones; seed 1, 3 s of CPU, and 30 s where the encoder had not run by then. Only the line `c acdc-encode {...}` is read, with the formula's sizes from the log. Rows in `results/c35_enccheck.csv`. 560 files in 5 minutes, 6 at a time.
+
+| family | kind | files | counting constraints written (files) | one-clause constraints | left out: budget / delay gate | clauses written / formula (median) | solved in the check |
+|---|---|---:|---|---:|---|---:|---:|
+| `set-covering` | unweighted | 55 | 19,556 (55) | 0 | 391,696 / 0 | 2.33 | 0 |
+| `kbtree` | unweighted | 54 | 1,846 (54) | 2,322 | 496 / 11,154 | 1.14 | 24 |
+| `drmx-atmostk` | weighted, BMO | 36 | 0 | 4,549 | 1,786 / 4,323 | 0.72 | 34 |
+| `drmx-cryptogen` | weighted, BMO | 40 | 0 | 9,540 | 0 / 429,980 | 0.10 | 10 |
+| `qcp` | weighted | 25 | 3,822 (25) | 4,855 | 49 / 397 | 1.13 | 25 |
+| `mpe` | weighted, mostly BMO | 350 (the encoder ran on 348) | 3,074 (218) | 73,128 | 9,143 / 12,217 | 0.69 | 62 |
+
+- **`set-covering`: the counting form acts on every file.** Each column x has a unit soft clause (¬x), and a soft cover clause for each of the r rows it covers. The strict constraint of ¬x reads "if x is chosen, at most r − 2 of its rows are covered by other chosen columns": a chosen column must be the only cover of at least two rows. The non-strict one of x reads "if x is not chosen, at most one of its rows is left uncovered by the others". These are the local-optimality conditions of the partial cover, and they can act after r − 1 and 2 terms. A term of the strict constraint is "another column of the row is chosen", one auxiliary variable and one clause per column of the row, so the strict constraints are expensive. The budget (twice the formula's clauses per kind) keeps the cheapest, 5% of the constraints. Per folder: the OR-Library's `scp` files (25; 1,000 to 2,000 variables) get 119 to 670 written constraints each, the `scpnr` files (20; 5,000 to 10,000 variables) 24 to 381, `scpcyc` (6) 77 to 3,009 and `scpclr` (4) 3. No file is solved within 3 s. In the exact tracks, 22 of the family's 24 instances are open.
+- **`drmx-atmostk` and `drmx-cryptogen` lose the counting form.** Both are BMO instances: WMaxCDCL first hardens the upper weight layers, and the soft clauses left for the search are units. The census counted the hardened layers among the soft clauses.
+- **`qcp`**: counting constraints on every file, but every file is solved within 3 s.
+- **`mpe`**: counting constraints on 218 files, 171 of them not solved within 3 s; in the exact tracks, 1 of the family's 77 instances is open. On 2 files the hardening of the layers took more than 30 s, so the encoder did not run.
+- **`kbtree`**: as in C18 to C20, where it gave no clear gain (`kbtree9_7_3_5_90_6` 0.42 to 2.77 of MaxCDCL's time by seed); the delay gate leaves out most of its counting constraints.
+- **The census's metadata cannot tell the files apart.** Its hash is not the MD5 of the file or of its clauses (several normalizations tried), so which files of a family the tracks used is not known here; the check covers every file of each family in the MaxSAT Lib.
+
+## C35: the 5-minute screen of `set-covering`, MaxACDC against MaxCDCL (21 November)
+
+**The question** (the user: "Yes, run the set-covering screen"): does MaxACDC solve more of the family's files than MaxCDCL in 5 minutes, or solve them faster? `tools/analysis/c35_discovery.py`, 55 files, seed 1, 300 s, MaxACDC's default binary `40a3860d429f` with and without its switches; 20:37 to 22:14, with a stop by me at 21:47 and a resume at 21:48 (the user: "No, don't stop it").
+
+**Result: nothing to compare.** Neither configuration solves any file. Both reach the same lower bound on all 55 (2 to 2,048, by folder), and the same best cost on the two files where both find a solution (`scpclr10` 26, `scpcyc06` 60). MaxACDC makes 0.77 of MaxCDCL's conflicts in the same time (median of 55 pairs; 0.59 to 1.03).
+
+**Why the screen could not answer its question.** MaxCDCL refutes its first targets (cost below 1, 2, 4, 8, ...) within a few conflicts (0.06% of a run's conflicts, median) and spends the rest of the run on one target that neither configuration finishes, so the lower bound cannot separate them. The family is beyond both: 22 of its 24 instances in the exact tracks are open, MSE 2023's exact tracks solved none of their 4 unweighted and 3 of their 6 weighted `setcover` instances, and the WMaxCDCL paper (Computers & Operations Research, 2025) lists its weighted set-cover family among those that suit ILP solvers. I chose the family because the constraints are written there, without checking that a 5-minute run could get anywhere on it (the user: "We need to run tests with some goal in mind").
+
+## C35: the mpe trial, WMaxCDCL against WMaxACDC, and the encoding of the weighted constraints (21 November)
+
+**The question** (the user: "Yes, run the mpe trial. But we should analyze if our encoding of weighted constraints is good enough, so record such data too"). On instances that WMaxCDCL needs minutes for, do the constraints shorten the search? And how much of the weighted constraints does WMaxACDC write? `tools/analysis/c35_mpe_trial.py`; six instances of the MaxSAT Lib's `mpe` family that the plain WMaxCDCL solved in 88 to 528 s in the exact weighted track of the MaxSAT Evaluation 2023 (its published results; the benchmark set of the WMaxCDCL paper). The six were chosen from those results before any run.
+
+**The encoding** (`dump`, `encoding`; rows per constraint in `results/c35_mpe_encoding.csv`). WMaxACDC's encoder dump of each instance, and `tools/acdcw.py`'s constraints with their weights on the dumped formula:
+
+| instance | strict counting: built / written | non-strict counting: built / written | one-clause: built / written |
+|---|---|---|---|
+| `random-net-30-4_network-9` | 38 / 0 | 38 / 6 | 46 / 46 |
+| `random-net-180-1_network-3` | 0 | 0 | 455 / 455 |
+| `random-net-220-1_network-4` | 0 | 0 | 550 / 550 |
+| `random-net-100-2_network-4` | 119 / 0 | 119 / 48 | 165 / 165 |
+| `random-net-50-4_network-2` | 79 / 0 | 79 / 11 | 64 / 64 |
+| `random-net-300-1_network-8` | 0 | 0 | 764 / 764 |
+
+- **No constraint is cut.** Every written counting constraint is exact; the cut to the 12 heaviest terms never applies here, so its strength is not the question on this family.
+- **The delay gate leaves out every strict counting constraint.** Their delays are 6 to more than 20 terms (median 17, 6 and 19); the gate keeps delays up to 5.
+- **The budget leaves out most of the non-strict ones, which could act after 1 or 2 terms**: it keeps 6 of 38, 48 of 119 and 11 of 79. Its estimate of a constraint's size counts every term's definition (one variable and one clause, or one clause per literal of the term's clause), but WMaxACDC then inlines every term variable (`term_aux` equals `inline_term` on all three), so the estimate is about 3 times the clauses written: 4,648 estimated against about 1,570 written on `30-4_network-9`, and the same on the other two. Over the families of the encoder check, the estimate is 1.5 (`set-covering`), 1.8 (`kbtree`), 2.5 (`qcp`) and 2.9 (`mpe`) times the clauses written (medians). So on `mpe` the budget of twice the formula allows about two thirds of the formula's size in practice.
+- **The one-clause constraints are all written**, each the preferred literal or one escape (delay 1). Three of the six instances get only these.
+
+**The runs** (`run`, `report`; 22:26 to 22:30, all within 251 s). Both configurations solve all six, with the same optima.
+
+| instance | constraints written | WMaxCDCL (MSE 2023 / here) | WMaxACDC | CPU ratio | conflicts ratio | optimum first found: WMaxCDCL / WMaxACDC |
+|---|---|---:|---:|---:|---:|---|
+| `random-net-30-4_network-9` | 6 counting + 46 one-clause | 88 / 67.3 s | 50.1 s | 0.74 | 0.99 | 59.1 / 46.2 s |
+| `random-net-180-1_network-3` | 455 one-clause | 90 / 26.7 s | 19.4 s | 0.73 | 0.75 | 26.6 / 18.6 s |
+| `random-net-220-1_network-4` | 550 one-clause | 133 / 25.4 s | 17.1 s | 0.67 | 1.00 | 24.4 / 16.3 s |
+| `random-net-100-2_network-4` | 48 counting + 165 one-clause | 276 / 135.1 s | 113.0 s | 0.84 | 1.37 | 128.1 / 105.8 s |
+| `random-net-50-4_network-2` | 11 counting + 64 one-clause | 472 / 250.9 s | 182.6 s | 0.73 | 0.83 | 229.0 / 128.2 s |
+| `random-net-300-1_network-8` | 764 one-clause | 528 / 99.2 s | 55.8 s | 0.56 | 0.98 | 95.5 / 54.6 s |
+
+- **WMaxACDC is faster on all six: 0.71 of WMaxCDCL's CPU time (geometric mean; 0.56 to 0.84)**, and it finds the optimum earlier on all six. One seed.
+- **Where the time goes.** WMaxCDCL spends 98 to 100% of its counted work (`lk_ticks` against `ticks`, the solver's own counters, last block of the log) in its lookahead, which finds local cores for the lower bound. On four of the six (`30-4`, `180-1`, `220-1`, `300-1`) WMaxACDC needs about as many conflicts (0.75 to 1.00) and lookahead calls (0.75 to 0.98), but the lookahead's work falls to 0.55 to 0.57 (on `300-1_network-8` the instructions fall from 936 to 574 billion). So the gain there is a cheaper lower bound per call, not a smaller search.
+- **The counting constraints do not carry the gain.** The three instances with one-clause constraints only gain 0.56 to 0.73; the one with the most counting constraints (`100-2_network-4`, 48) gains least, 0.84, with 37% more conflicts.
+- This machine is 2 to 4 times faster than the evaluation's on these instances (WMaxCDCL 25 to 251 s here, 88 to 528 s there).
+
+**What the constraints are on `mpe`** (from the dumps; no runs). Each network variable with k values (2 to 4) is k Boolean value variables and one hard clause "at least one value" (all hard clauses are these), and every variable occurs only negatively in the soft clauses: choosing a value only adds penalties.
+- **The one-clause constraints are the missing at-most-one clauses.** For a value variable x the preferred literal is ¬x, and its strict constraint reads "¬x, unless the at-least-one clause needs x": if x is chosen, no other value of its network variable is. Inlined, these are the binary clauses (¬a ∨ ¬b). On `random-net-300-1_network-8` all 1,678 written clauses are such pairs, each of its 839 pairs twice (once from each value). So there WMaxACDC is WMaxCDCL on the formula whose network variables are exactly-one. They are small not because of a low degree (the variables occur in a median 6 to 109 soft clauses per instance) but because the bound is negative and the only escape is the at-least-one clause.
+- **Strict and non-strict:** the at-most-one constraints are the strict ones; the non-strict ones of the same variables are all void.
+- **The counting constraints come from a tie in the orientation.** On the three instances with soft clauses of 3 to 5 literals, 38, 119 and 79 variables occur in no unit or binary soft clause. The orientation weighs only unit and binary soft clauses, so it ties and takes the positive literal, although these variables occur only negatively. Their strict constraint is then a counting one of 21 to 124 terms that the delay gate leaves out, and only the non-strict one (delay 2) remains, which the budget mostly drops. Oriented by all soft clauses, they would get the one-clause at-most-one constraint like the others. These three instances gain least (0.73 to 0.84; the other three 0.56 to 0.73).
+
+**Larger instances of the class** (the user: "are there larger instances of the same or a similar class?"; metadata and the encoder check, no runs). The MaxSAT Lib's `mpe` family holds 350 random Bayesian networks with 20 to 300 nodes and 1 to 6 parents per node (at most 787 variables and 12,647 soft clauses); the trial already had a 300-node one. Its hard instances are the dense ones: none with 50 or more nodes and 2 or more parents, or 120 or more nodes, was solved within the encoder check's 3 s, and WMaxCDCL did not solve `random-net-50-5_network-8` in the 2023 hour (another solver needed 2,356 s). Among the exact-track families, `mpe` is the only one whose hard clauses are all at-least-one clauses and whose soft clauses are not units; the other families with only positive hard clauses (dominating set, set cover, max-clique and others) have unit soft clauses, where the constraint is a cover's irredundancy with one escape per covering clause. Larger instances of the class exist outside the MaxSAT Lib (MPE on graphical models, as in the UAI inference competitions), but they would have to be converted, and with an exactly-one encoding the constraints would add nothing.
+
+**Denser networks** (the user: "If they are denser, would the same benefits for our constraints apply?"; encoder check and dumps, no runs). The at-most-one clauses do not depend on the number of parents, but today's orientation writes them only for part of a dense network: the share of variables that get them is 1.00 with one parent per node, and a median of 0.48 to 0.55 with 2 to 6 parents (0.00 to 0.93 by file; 130, 70, 50, 40, 40 and 20 files). On the trial's dense instances 57%, 58% and 43% of the at-most-one pairs are written (52 of 92, 182 of 316, 67 of 157), on `random-net-300-1_network-8` all 839. The variables left out are the values of network variables that occur only in soft clauses of three or more literals (the tie in the orientation).
+
+## C43: the orientation counts every soft clause (21 November)
+
+**The change** (the user: "OK, we must fix the formula"). The preferred literal of v is v when g = W≥2(v) − W≥2(¬v) + 2 (W1(v) − W1(¬v)) ≥ 0, with W1 the weight of a literal's soft units and W≥2 that of its soft clauses of two or more literals. The strict bound of l is W(¬l) − W1(l) − 1, so g ≥ 0 says exactly that v has the smaller (or equal) bound. Until then W≥2 counted the binary soft clauses only: the exact comparison on Max-Cut and Max 2-SAT, blind to longer clauses, so a variable whose soft clauses all have three or more literals tied and took its positive literal. Both solvers and `tools/acdcw.py`, `tools/analysis/c17_inventory.py`; `-acdc-orient-short` (`--orient-short`) keeps the old rule.
+
+**Effect on the encoder** (one file each, encoder only):
+- `random-net-50-4_network-2` (WMaxACDC, default switches): all 143 value variables get the one-clause at-most-one constraint, all 157 pairs are written (314 clauses), no counting constraint; the old rule wrote 64 one-clause constraints, 67 pairs and 11 non-strict counting constraints (2,735 clauses), and `-acdc-orient-short` reproduces that line exactly.
+- `scp41` of `set-covering` (MaxACDC): the orientation of most columns turns from ¬x to x; the budget keeps 307 strict and 63 non-strict counting constraints, against 61 and 324.
+- Formulas whose soft clauses have at most two literals keep their constraints.
+
+**Gate passed** (`results/raw/c43_gate/gate.log`, 23:08 to 23:17): MaxACDC 15 and WMaxACDC 11 configurations on both draws, seeds 1 and 2, 1,000 instances each, no failure; the encoder tests of both solvers; WMaxACDC against MaxACDC on unit weights with no difference, and none between the frozen MaxACDC `40a3860d429f` and `-acdc-orient-short`; the unit tests.
+
+## C43: the mpe instances again with the orientation fixed, seeds 1 to 4 (21 and 22 November)
+
+**The question** (the user: "Yes, rerun the three dense mpe instances and maybe a few more, and you can also use a few seeds"). With every value variable given its at-most-one clause, does WMaxACDC's gain on dense networks grow, and does the gain hold over seeds? `tools/analysis/c43_mpe_seeds.py`: eight `mpe` instances of the 2023 exact weighted track (five dense, three with one parent per node), seeds 1 to 4, 1,200 s, the frozen WMaxACDC built with C43 (`d70f77838fde`); WMaxCDCL (no switches), WMaxACDC with the fixed orientation, and on the dense instances with `-acdc-orient-short`; 84 runs, 23:22 to 00:17. With the fix, all five dense instances get every at-most-one pair and no counting constraint (92, 316, 157, 67 and 197 pairs).
+
+| instance | WMaxCDCL, CPU s by seed | WMaxACDC fixed / WMaxCDCL by seed | geometric mean | old rule / WMaxCDCL by seed | geometric mean |
+|---|---|---|---:|---|---:|
+| `random-net-30-4_network-9` (dense) | 68 / 46 / 58 / 57 | 0.49 / 0.84 / 0.69 / 0.68 | 0.66 | 0.74 / 0.84 / 0.71 / 0.64 | 0.73 |
+| `random-net-100-2_network-4` (dense) | 133 / 125 / 144 / 148 | 0.53 / 0.55 / 0.52 / 0.37 | 0.48 | 0.85 / 0.59 / 0.33 / 0.57 | 0.55 |
+| `random-net-50-4_network-2` (dense) | 254 / 308 / 279 / 355 | 0.56 / 0.52 / 0.42 / 0.84 | 0.56 | 0.72 / 0.52 / 0.32 / 0.38 | 0.46 |
+| `random-net-30-5_network-10` (dense) | 6 / 8 / 12 / 13 | 1.83 / 1.00 / 0.84 / 0.90 | 1.08 | 1.75 / 1.10 / 0.69 / 0.72 | 0.99 |
+| `random-net-180-1_network-3` (one parent) | 26 / 23 / 29 / 25 | 0.73 / 0.96 / 0.84 / 0.83 | 0.84 | (the same constraints) | |
+| `random-net-220-1_network-4` (one parent) | 25 / 14 / 20 / 20 | 0.66 / 0.95 / 0.69 / 0.90 | 0.79 | | |
+| `random-net-300-1_network-8` (one parent) | 98 / 91 / 84 / 65 | 0.56 / 0.77 / 0.73 / 0.77 | 0.70 | | |
+
+- **The gain holds over seeds:** WMaxACDC needs 0.67 of WMaxCDCL's time on the dense instances (16 pairs, 0.37 to 1.83; above 1 only on the 10-second `30-5_network-10`) and 0.78 on the one-parent ones (12 pairs, 0.56 to 0.96). Every optimum agrees.
+- **The fix does not change the gain:** 0.67 with all the at-most-one pairs against 0.66 with the old rule's 43 to 58% (better on two instances, worse on one, even on one). The spread over seeds within one instance (0.32 to 0.85) is larger than the difference.
+- **One seed misled the trial:** with seed 1 the one-parent instances gained most (0.56 to 0.73) and the dense ones least; over four seeds it is the other way round.
+- **`random-net-50-5_network-8`** (not solved by WMaxCDCL in the 2023 hour): no configuration solves it in 20 minutes with any seed. Every run reaches the same lower bound, 40,861; the best costs overlap (WMaxCDCL 47,970 to 50,774, the fixed WMaxACDC 48,542 to 50,348, the old rule 47,498 to 50,295); WMaxACDC makes 1.3 to 2.3 times WMaxCDCL's conflicts in the same time.
+- **The repeat:** with seed 1, WMaxCDCL and the old rule repeat the trial's runs (binary `9a79b40c012e`) conflict for conflict, 9 of 9.
+
+## C43: `random-net-50-5_network-8` for an hour (22 November)
+
+**The question** (the user: "Let us run random-net-50-5_network-8 for an hour"). Does either solver solve within the hour the one dense instance of the 2023 track that WMaxCDCL did not solve there (another solver needed 2,356 s), and does WMaxACDC solve it where WMaxCDCL does not? `tools/analysis/c43_mpe_overnight.py`, batch `hour`: WMaxCDCL and WMaxACDC (C43, `d70f77838fde`), seeds 1 to 3, 3,600 s, 02:23 to 03:23.
+
+| seed | WMaxCDCL: best cost; lower bound reached at; first solution at | WMaxACDC: best cost; lower bound reached at; first solution at |
+|---:|---|---|
+| 1 | 48,997; 710 s; 716 s | 47,831; 342 s; 342 s |
+| 2 | 47,970; 474 s; 477 s | 48,542; 320 s; 320 s |
+| 3 | 48,010; 458 s; 461 s | 47,252; 289 s; 289 s |
+
+- **Neither solves it within the hour, on any seed.** Every run ends with the lower bound 40,861: it climbs in 24 steps (each a failed target) during the first minutes, then the first solution comes (about 60,000), and the rest of the hour only lowers the best cost.
+- **WMaxACDC gets there sooner:** it reaches the final lower bound and its first solution after 289 to 342 s, against 458 to 710 s, and makes 1.15 to 1.6 times WMaxCDCL's conflicts over the hour (432,000 to 573,000 against 357,000 to 378,000). Its best cost is lower on 2 of the 3 seeds (medians 47,831 against 48,010), within the spread of the seeds.
+- So the instance is out of reach for both within the hour: the gap between 40,861 and about 47,500 is not closed. The proof, not the search for solutions, is what neither finishes.
+
+## C43: the 29 other dense networks, 20 minutes (22 November)
+
+**The question** (the user: "Yes, queue the dense batch such that it can run automatically"). Over the family's three densest classes, how often does one solver solve within 20 minutes what the other does not, and what is the time ratio where both solve? `tools/analysis/c43_mpe_overnight.py`, batch `dense`: the other 29 networks of the classes 50-5, 40-5 and 30-6 (nodes, parents per node), none of them in the 2023 track; WMaxCDCL and WMaxACDC (C43, `d70f77838fde`), seed 1, 1,200 s, 6 at a time, 03:23 to 04:30.
+
+| class | networks | solved by WMaxCDCL | solved by WMaxACDC | both solve: WMaxACDC's CPU time / WMaxCDCL's (range) | conflicts / WMaxCDCL's |
+|---|---:|---:|---:|---|---:|
+| 30-6 | 10 | 10 | 10 | 0.57 (0.29 to 0.93) | 0.84 |
+| 40-5 | 10 | 9 | 10 | 0.58 (0.44 to 0.78) | 0.83 |
+| 50-5 | 9 | 4 | 6 | 0.54 (0.44 to 0.76) | 0.74 |
+| all | 29 | 23 | 26 | 0.57 (0.29 to 0.93) | 0.82 |
+
+The six networks that at least one solver does not solve:
+
+| network | WMaxCDCL: best cost; lower bound | WMaxACDC |
+|---|---|---|
+| `random-net-50-5_network-2` | 41,655; 32,175 | optimum 41,480 in 680 s |
+| `random-net-50-5_network-6` | 47,400; 43,523 | optimum 44,122 in 1,097 s |
+| `random-net-40-5_network-7` | 36,123; 27,976 | optimum 35,573 in 1,024 s |
+| `random-net-50-5_network-1` | 46,163; 39,786 | 45,553; 39,786 |
+| `random-net-50-5_network-3` | 44,400; 39,972 | 43,997; 39,972 |
+| `random-net-50-5_network-5` | 47,129; 34,768 | 45,362; 34,768 |
+
+- **WMaxACDC solves 3 more, WMaxCDCL none more.** WMaxACDC solves every network that WMaxCDCL solves, and also 50-5 networks 2 and 6 and 40-5 network 7. Two of the three take more than 1,000 s, so the 20-minute limit decides them by a small margin. On 50-5 network 2, WMaxCDCL's best cost is within 0.4% of the optimum, but its lower bound stays at 32,175 from 43 s to the end: it does not finish the proof.
+- **WMaxACDC is faster on all 23 networks that both solve:** 0.57 of the CPU time (geometric mean). Two effects multiply: 0.82 of the conflicts, and more conflicts per second (on 27 of the 29 networks). All optima agree. Over the 29 networks, with a timeout counted as 1,200 s, WMaxACDC uses 9,247 s of CPU time and WMaxCDCL 12,173 s.
+- **Where neither solves:** both reach the same lower bound, and WMaxACDC's best cost is lower on all three.
+- **A startup cost, found in the logs.** With our clauses, WMaxCDCL's initialization (`findAMOs`, `core/Solver.cc`) finds the pairs of soft clauses that cannot both be falsified (`c mutexes`): 1.0 to 90 million pairs, against none without our clauses. It then groups the soft clauses into one group per network node (`c amos`: 29 to 50 groups; without our clauses, each soft clause is its own group). Finding the pairs costs 0.25 to 208 s and up to 1.2 GB of memory (WMaxCDCL: at most 0.8 s before its first lower bound, at most 0.5 GB). Over all 32 WMaxACDC runs of the two batches, the time before the first lower bound is 3.4 × 10⁻¹⁰ s × M²/n within about 10% (M the pairs, n the soft clauses; slope 0.99 on a log-log scale). The cause is `addConflictLit`: it compares each new pair with the whole list so far. On 50-5 network 2 this is 208 s of the 680 s, and the largest share is 43%, on 30-6 network 4. If you count from the first lower bound, the ratio over the 23 networks is 0.51, not 0.57.
+- **Where the groups are used:** only in `addPBConstraints`, a cost constraint that is added at the root when the best cost improves and is skipped above 5,000 soft literals. The logs do not show whether it was added in these runs. So the gain can come from the propagation of our clauses, not from the groups.
+- **A fix (not done):** a mark per literal in `findAMOs` gives the same lists in the same order in time proportional to M. The search does not change, and the startup almost disappears.
+
+## C44: the pair search without the list scans, the check (22 November)
+
+**The question** (the user: "Yes, make the mark fix and run the check"). Does the mark fix in `findAMOs` remove the time before the first lower bound without changing the search? `tools/analysis/c44_amo_check.py`: the WMaxACDC built with C44 (`4d83a77b704d`), MaxACDC's default switches, seed 1, 1,200 s, the three networks of C43's dense batch with the largest startups, three at a time, 11:28 to 11:35; the reference is the same configuration of the C43 binary (`d70f77838fde`) in that batch. The gate passed before (`results/raw/c44_gate/gate.log`: both draws, seeds 1 and 2, 11 configurations, no failure).
+
+| network | conflicts, decisions, propagations (C43 = C44) | output, without the lines that depend on time | before the first lower bound: C43 / C44 | CPU time: C43 / C44 |
+|---|---|---|---:|---:|
+| `random-net-30-6_network-4` | 82,838; 93,328; 26,884,256 | the same except one statistics line (below) | 66.4 s / 1.2 s | 153 s / 86 s |
+| `random-net-40-5_network-3` | 75,969; 87,284; 24,793,255 | the same, 452 lines | 37.8 s / 1.1 s | 174 s / 135 s |
+| `random-net-50-5_network-2` | 127,426; 149,742; 64,342,879 | the same, 508 lines | 207.9 s / 2.5 s | 680 s / 470 s |
+
+- **The search does not change:** on all three networks the counts, the solutions (`o` lines), the lower bound's steps and the model are the same.
+- **The one different line** is the statistics line of the first hardening solver of `30-6_network-4` (a BMO instance with three layers), which stops in simplification. It prints counters that are set only in `initialization()` (`core/InitAndRecover.cc`), which that solver never reaches, so the C43 run printed leftover values (`nbLKup: 912(8290.91%)`, `dynVars -4764`) and the C44 run zeros. It is not part of the search.
+- **The startup is gone:** the time before the first lower bound falls to 1 to 2.5 s, and the CPU time falls by about as much (67, 39 and 210 s). The rest of the difference (up to 5 s) can come from the load: the dense batch ran 6 at a time, the check 3.
+- So the ratio over C43's dense batch moves from 0.57 to about 0.51 (the estimate from the time after the first lower bound), and the startups of its 29 WMaxACDC runs, 550 s in all, mostly disappear.
+
+## C44: a code audit for more fixes like the pair search's (22 November)
+
+**The question** (the user: "can you please look for other similar simple improvements to the code like the one that avoids the double maintaining of L_i?"). A workflow of six readers (WMaxACDC's `Solver.cc`; its other files; MaxACDC's `Solver.cc`; its other files; both encoders; the existing run logs), each followed by an independent verifier who checked every claim against the code and data; read-only, no runs. 24 candidates; the verifiers confirmed 10. The full findings and verdicts: `results/raw/c44_audit/audit.json`. None is as large as C44.
+
+**Confirmed, worth a decision:**
+- **Debug build.** Every binary we run, both configurations of both solvers and the local baselines in `external/`, is built by the default target, which compiles with `-D DEBUG` and without `-D NDEBUG` (`mtl/template.mk`). So all asserts run, and so do debug blocks that loop over all soft literals or the remaining trail per lookahead and per backtrack (`wmaxacdc/code/core/Solver.cc`: `cancelUntil`, `search`, `resetConflicts`). The evaluation's binaries are built with `NDEBUG` (`wmaxcdcl_static` contains none of the assert strings). Estimated cost: 1 to 3% of a run on mpe (from call counts, not measured). `make r` builds with `NDEBUG`; the asserts have no side effects, so the search is the same, and `tools/analysis/c19_dev.py` checks every printed model itself (C21), so the release build's missing self-check loses nothing. The default build stays for the gate.
+- **MaxACDC's encoder on set covering.** For each variable and both kinds of constraint, `encInit` stores each term as a copy of its soft clause minus one literal, and copies it twice more (`maxacdc/code/core/AcdcEncode.cc` 614-729): 2 × Σ|C|² literals. On `scpnrf` this is 4.2 to 5.0 GiB of peak memory against 0.6 to 0.8 GiB for MaxCDCL, and about 2 s; six such runs at a time come close to the machine's 36 GB. Also, `degreeKey` (1146-1169) adds about 10⁹ zeros when no hard clause has 2 or 3 literals. Fixes: terms as soft-clause indices (about 25 lines) and an early return (3 lines); the same clauses are written in the same order. Only set covering has such long soft clauses.
+- **Ising chains: WMaxCDCL's own pairs.** WMaxCDCL alone finds 1.6 to 32 million pairs on the chains (`ising2.5-300_6666`: 32,164,582 for 69,506 soft literals), and with our clauses up to 90.7 million. By the mpe fit, the startup of the binaries before C44 was about 40 s on the largest chain (an estimate; those batches have no lower-bound stamps), 14% of the 5-minute screen of C41, step 7. C44 removes it for WMaxACDC; WMaxCDCL keeps its own scans (about 5 s by the same fit), since C44 is gated on `-acdc-encode`.
+
+**Confirmed, small or not current:** MaxACDC allocates and frees vectors and cores in each lookahead (`ForInc.cc`, `lookahead_`; 0.3 to 1.4% in the profiles of `results/raw/c19_profile`), but this is MaxCDCL's code, and gating it on our switch would favour our configuration. On mpe after C44, WMaxACDC's first lower bound comes 1 to 2 s after WMaxCDCL's, and its peak memory is 3.4 to 5.3 times (the pair lists). Before C44, the CPU limit was not checked during the pair search (runs of the encoder check ended up to 9 s past a 3-s limit). The old encoders of C18 had large startups on ramsey and maxclique; the budget and the delay gate replaced them.
+
+**Rejected by the verifiers** (real but immaterial, or not on our instances): the full sort of each pair list in `partitionAMO`; the trail walk in `getAllUIP`; a scan without a break in the multilock cores; the same duplicate scans as before C44 in the independent-set code of both solvers (unit soft literals, few pairs on our classes); the last-phase scan in MaxACDC's `pickBranchLit`; the totalizer count and the plain count table in the encoders; WMaxACDC's term copies (short soft clauses on our weighted classes).
+
+## C44: two hours on the six dense networks that WMaxCDCL did not solve in 20 minutes (22 November)
+
+**The question** (the user: "Yes, and give it more than one hour just to make sure we get results, say two hours per run. This is not a competition, we just want to observe and analyze the results at this stage"). Within the hour, and within two hours, does WMaxACDC solve networks that WMaxCDCL does not, and where does its time go? `tools/analysis/c44_mpe_long.py` (`run`, `report`, `detail`): the six networks of C43's dense batch that WMaxCDCL left unsolved at 20 minutes; WMaxCDCL (no switches) and WMaxACDC (MaxACDC's default switches), both from C44's binary `4d83a77b704d`; seeds 1 and 2, 7,200 s, 6 at a time, 11:50 to 15:35, 21 runs. WMaxACDC with seed 1 on 50-5 networks 2 and 6 and 40-5 network 7 comes from the C44 check (network 2) and from C43's dense batch (networks 6 and 7, C43's binary, whose CPU times include 20 and 40 s of startup that C44 removes); C44 does not change the search.
+
+| network | WMaxCDCL, CPU s (seeds 1, 2) | WMaxACDC, CPU s (seeds 1, 2) | WMaxACDC / WMaxCDCL | optimum first found, s: WMaxCDCL / WMaxACDC |
+|---|---|---|---|---|
+| `random-net-50-5_network-1` | **5,388**, **5,263** | 3,333, 3,080 | 0.62, 0.59 | 2,368, 2,228 / 1,696, 1,647 |
+| `random-net-50-5_network-2` | 1,375, 1,064 | 470, 641 | 0.34, 0.60 | 1,350, 1,042 / 299, 180 |
+| `random-net-50-5_network-3` | 3,291, 3,333 | 2,110, 1,210 | 0.64, 0.36 | 2,886, 2,654 / 2,077, 499 |
+| `random-net-50-5_network-5` | **6,906**, **6,832** | **4,773**, 3,189 | 0.69, 0.47 | 4,199, 6,120 / 2,612, 1,056 |
+| `random-net-50-5_network-6` | 2,426, 2,009 | 1,097, 1,099 | 0.45, 0.55 | 1,928, 1,882 / 980, 883 |
+| `random-net-40-5_network-7` | 2,683, 3,042 | 1,024, 787 | 0.38, 0.26 | 2,392, 2,880 / 882, 751 |
+
+In bold: more than the hour.
+
+- **Within the hour WMaxACDC solves 11 of the 12 runs, WMaxCDCL 8.** The difference is 50-5 network 1 with both seeds and network 5 with seed 2; network 5 with seed 1 is WMaxACDC's one run over the hour. The margins are small on both sides: WMaxACDC's runs on network 1 and WMaxCDCL's on network 3 end 7 to 15% before the hour.
+- **Within two hours both solve all 12, with the same optima.** WMaxACDC is faster on all 12: 0.48 of the CPU time (geometric mean; 0.26 to 0.69). Its instructions are 0.52 of WMaxCDCL's (0.27 to 0.72), so the gain is not an effect of the load. In all, 22,813 s against 43,611 s.
+- **Over the 30 networks of the classes 50-5, 40-5 and 30-6** (seed 1, with C43's runs): WMaxCDCL solves 27 within the hour (all but 50-5 networks 1, 5 and 8), WMaxACDC 28 (all but 5 and 8).
+- **Where the time goes** (`detail`: the solvers' own counters in the last block of each log). Both spend 93 to 96% of their ticks in the lookahead, which computes the lower bound during the search (here about once per decision). WMaxACDC makes as many lookahead calls per conflict (1.2 in both; ratio 1.00, 0.98 to 1.04), but each call needs 0.56 of the propagations (0.39 to 0.73), and its learned clauses are 0.57 as long (0.38 to 0.76). It also needs 0.81 of the conflicts (0.57 to 1.07). This is the picture of C35's trial: a cheaper lower bound per call and, on most networks, fewer conflicts.
+- **The groups do not enter the search on these dense networks** (C46's census, below: 52 of the 348 small mpe files of C35's encoder check do get a PB constraint). The groups that `findAMOs` builds are used only by `addPBConstraints` (`amos`, `amosOfVar` in `core/Solver.cc`), which prints "c Added PB" at the default verbosity whenever it adds a constraint (32 of the 78 outputs of C41's Ising screen have the line). None of the 24 outputs here has it, and none of C43's dense batch or of the C44 check. So on these networks the gain is the propagation of our clauses. This answers the question left open in C43.
+- **WMaxACDC finds the optimum sooner in all 12 pairs: 0.37 of WMaxCDCL's time** (0.17 to 0.74). The time from the optimum to the end, which is the proof, is not shorter in the same way: medians 339 s (WMaxACDC) and 452 s (WMaxCDCL), shorter for WMaxACDC in 7 of 12. On 50-5 network 2, WMaxCDCL ends 22 to 26 s after its optimum and WMaxACDC 171 to 461 s after; on network 1, WMaxCDCL needs about 3,000 s after it and WMaxACDC 1,400 to 1,600 s.
+- **At the hour**, WMaxCDCL has the optimum of network 1 (since 2,368 and 2,228 s) but not the proof, and on network 5 the cost 44,451, 0.25% above the optimum 44,339. WMaxACDC's run over the hour (network 5, seed 1) has the optimum since 2,612 s.
+- **The lower bound before the end** is the same in both solvers on every network. As on network 8 (C43), it climbs in steps (until 31 to 973 s here) and then does not move until the proof ends the run.
+- **Seeds:** WMaxACDC's times differ more between the two seeds (up to 43%, network 3: 2,110 and 1,210 s) than WMaxCDCL's (up to 23%, network 2: 1,375 and 1,064 s).
+- **Memory:** WMaxACDC's peak is 0.34 to 0.62 GiB, and 1.2 GiB on network 2 (the pair lists, which `findAMOs` frees at its end); WMaxCDCL's is 0.22 to 0.55 GiB.
+- **The machine** is described in `notes/machine.md`; the paper compares the solvers on it (the user, 22 Nov). Both configurations ran the same binary, 6 at a time, built for debugging (C44 audit: about 1 to 3%, in both).
+
+## C44: the pair search on the Ising chains, quantified (22 November)
+
+**The question** (the user: "I don't understand the issue with the Ising chains"; logs of C07's screen and C41's screen, no runs). The audit's third finding in numbers: how many pairs does the pair search (`findAMOs`) find on the chains, what did its quadratic part cost before C44, and did it change any result?
+
+| chains | pairs, WMaxCDCL alone (millions) | pairs with our clauses | soft literals | before C44, estimated startup: ours / alone (s) | peak MiB (median): alone / ours | solved in 5 minutes: alone / ours | runs with a PB constraint: alone / ours |
+|---|---|---|---|---|---|---|---|
+| power 2.5, 100 spins | 1.9 | 4.1-4.5 | 9,738-9,762 | 0.7 / 0.1 | 90 / 108 | 1 / 3 | 3 / 3 |
+| power 2.5, 150 spins | 6.1 | 14.6-17.4 | 21,396-21,444 | 4.9 / 0.6 | 114 / 178 | 0 / 0 | 3 / 2 |
+| power 2.5, 200 spins | 13.3 | 33.8-35.6 | 36,460-36,492 | 12.0 / 1.7 | 181 / 321 | 0 / 0 | 0 / 0 |
+| power 2.5, 250 spins | 22.5 | 53.7-60.6 | 53,044-53,068 | 23.9 / 3.3 | 301 / 525 | 0 / 0 | 0 / 0 |
+| power 2.5, 300 spins | 31.8-32.2 | 84.0-90.9 | 69,152-69,506 | 40.9 / 5.1 | 388 / 754 | 0 / 0 | 0 / 0 |
+| power 3.0, 100 spins | 1.6-1.7 | 4.1-5.1 | 9,086-9,150 | 1.0 / 0.1 | 64 / 77 | 1 / 3 | 3 / 2 |
+| power 3.0, 150 spins | 3.7-3.8 | 10.2-11.3 | 16,780-16,864 | 2.6 / 0.3 | 75 / 131 | 0 / 0 | 0 / 0 |
+| power 3.0, 200 spins | 4.4 | 12.4-13.5 | 20,918-20,984 | 3.0 / 0.3 | 85 / 132 | 0 / 0 | 0 / 0 |
+| power 3.0, 250 spins | 4.6 | 12.3-13.4 | 24,016-24,078 | 2.6 / 0.3 | 80 / 126 | 0 / 0 | 0 / 0 |
+| power 3.0, 300 spins | 5.1-5.2 | 15.3-15.6 | 27,764-28,022 | 3.0 / 0.3 | 84 / 146 | 0 / 0 | 0 / 0 |
+
+Pairs and soft literals: the `c mutexes` and `c nb soft clauses and lits` lines; alone from C07's screen (`results/raw/c07_screen/out/wmaxcdcl`), ours from C41's screen (`results/raw/c41_screen/out/wmaxacdc`). The startup is the largest of each group by C43's fit, 3.447 × 10⁻¹⁰ s × pairs² / soft literals (fitted on mpe, so an estimate here). A run "with a PB constraint" has a `c Added PB` line. Three instances per group.
+
+- **Unlike mpe, WMaxCDCL finds pairs on the chains without our clauses:** 1.6 to 32 million. With our clauses it finds 2.2 to 3 times as many.
+- **Before C44, the startup grew with the square of the pairs.** By the fit, our configuration spent up to 41 s on the chains of 300 spins (power 2.5), 24 s at 250, 12 s at 200, 5 s at 150 and at most 1 s at 100 spins. WMaxCDCL alone spent at most 5 s.
+- **It changed no solved count.** In C41's 5-minute screen, the only chains solved are those of 100 spins (alone 2, ours 6), whose startup was at most 1 s. The chains with long startups were solved by neither configuration. There, ours had up to 41 s less search for the bound it reached at 5 minutes (14% of the limit on the largest). In C07's hour runs (route A, chains up to 200 spins), the startup was at most 12 s of 3,600.
+- **After C44, the fix runs only with our switch**, so WMaxCDCL alone keeps its quadratic scans: at most 5 s, on chains that neither configuration solves. On the chains that are solved (100 and 150 spins), its scans take at most 0.6 s, so this does not change a comparison.
+- **The pair lists also set the memory.** With our clauses the peak is up to 1.9 times WMaxCDCL's (754 against 388 MiB on the chains of 300 spins). The lists are freed at the end of `findAMOs`, but the peak stays.
+- **The groups matter on the chains:** a PB constraint is added on chains of 100 and 150 spins, so a change to the groups could change the search there, unlike on the dense mpe networks.
+
+## C45: the release builds, checked against the debug builds (22 November)
+
+**The question** (the user: "Yes, we should use release build from now on unless the debug mode is really necessary"). Does the release build (`make r`, `-D NDEBUG`) give the same search as the debug build that every run so far used, and how much faster is it? `tools/analysis/c45_release_check.py`: 11 instances that both configurations solved in 5 to 60 s in earlier batches (MaxACDC: three Max-Cut spin glasses of the MaxSAT Lib's HanLin set, Biq Mac's `pm1s_100.9`, maxone's `dp07s07`; WMaxACDC: four mpe networks, Biq Mac's Ising tori `t2g20_7777` and `t3g5_6666`). The debug and release builds of the same code (MaxACDC `f34dd45b7d08` / `4eca837ae693`, WMaxACDC `4d83a77b704d` / `de89587f3d97`), without switches and with the default switches; seed 1, 300 s, 6 at a time; 44 runs, 16:47 to 16:51.
+
+| solver | configuration | instances | identical outputs | release / debug CPU time: geometric mean (range) |
+|---|---|---:|---:|---|
+| MaxACDC | without switches | 5 | 5 | 0.977 (0.971 to 0.986) |
+| MaxACDC | default switches | 5 | 5 | 0.977 (0.968 to 0.989) |
+| WMaxACDC | without switches | 6 | 6 | 0.955 (0.915 to 0.978) |
+| WMaxACDC | default switches | 6 | 6 | 0.932 (0.858 to 0.981) |
+
+- **The same search.** All 22 pairs agree line for line: the same conflicts, solutions and lower bounds. Three kinds of line that are not the search are left out: the debug build's own check of the model at the end (20 outputs), the warning that this check prints when it rereads a file (2), and the statistics line of a hardening solver that stops in simplification (10 in each build). That solver's counters are set only in `initialization()`, so the release build prints whatever the memory holds there, as C44's check found.
+- **The release build is 4.2% faster** (0.958 over the 22 pairs): MaxACDC 2.3% in both configurations, WMaxACDC 4.5% without switches and 6.8% with them. So the debug build cost WMaxACDC about 2.4% more than WMaxCDCL, and its ratios to WMaxCDCL so far are about 2.4% too high (0.48 in C44's two-hour runs would be about 0.47; an estimate from these six instances). The audit's estimate was 1 to 3%.
+- **Peak memory** is the same in both builds, within 2 MiB.
+- **From now on** timed runs use release binaries. The gate keeps the debug build, whose asserts it needs. `tools/analysis/c19_dev.py` checks every printed model itself (C21), so the release build's missing self-check loses nothing.
+
+## C46, step 1: the encoders' memory fix, checked (22 November)
+
+**The question** (the user: "The memory issue the audit found is important, we should strive for a memory efficient solver. A small increase over MaxCDCL's memory is acceptable but not this 5 to 10 times memory usage increase. This is very important and we should always check the memory usage from now"). Each long term of a constraint is now the index of its soft clause instead of a copy, in both encoders (`core/AcdcEncode.cc`; PLAN.md, C46). Does that remove the blowup without changing the clauses, and how far from the baseline's memory are we then? `tools/analysis/c46_check.py`.
+
+**Gate passed** (`results/raw/c46_check/gate.log`, 17:00 to 17:08): both solvers, both draws, seeds 1 and 2, 1,000 instances each, no failure; the encoder tests of both solvers; the unit tests. The unit-weight comparison of WMaxACDC with MaxACDC (`c41_encoder_check.py maxacdc`) needs a MaxACDC with the same orientation, so it runs twice: against the current MaxACDC, and against the frozen `40a3860d429f` with `-acdc-orient-short`. Each finds 0 differences over 790 compared formulas. C43's gate script ran it against the frozen MaxACDC alone, whose orientation is older, and reported 286 differences, then as now. `results/raw/c46_check/gate.sh` now runs both.
+
+**The same clauses** (`identity`; debug builds before and after, `-acdc-encode-dump`, seed 1, 3 s, 16:57 to 17:29): all 560 files of C35's encoder check (set covering 55, kbtree 54, drmx-atmostk 36, drmx-cryptogen 40, qcp 25, mpe 350) give the same encoder lines before and after: the same formula, the same constraints, and every written clause in the same order (up to 83,970 clauses, on set covering). Five set-covering runs first differed in the summary's `sbsm_skipped`, a counter of the search: a run that the 3-s limit stops goes further when its encoder is faster (0.76 against 0.25 s on `scpnre2`), so the check leaves the search's counters out.
+
+**Memory** (`memory`; release builds, seed 1, 20 s, 6 at a time, 17:09 to 17:20): the baseline (no switches), and the default switches before and after C46, on all 55 set-covering files and the two largest files of each other family of C35's encoder check.
+
+| class | files | baseline, median MiB | before C46 / baseline: median (largest) | after C46 / baseline: median (largest) |
+|---|---:|---:|---|---|
+| set-covering `scp` | 25 | 132 | 0.87 (1.01) | 0.85 (1.00) |
+| set-covering `scpclr` | 4 | 264 | 0.97 (5.72) | 0.89 (1.10) |
+| set-covering `scpcyc` | 6 | 37 | 1.17 (1.45) | 1.17 (1.35) |
+| set-covering `scpnre` | 5 | 137 | 9.13 (9.59) | 1.14 (1.21) |
+| set-covering `scpnrf` | 5 | 212 | 20.37 (21.01) | 1.21 (1.31) |
+| set-covering `scpnrg` | 5 | 93 | 5.06 (5.48) | 1.34 (1.42) |
+| set-covering `scpnrh` | 5 | 141 | 17.36 (18.19) | 1.74 (1.83) |
+| kbtree | 2 | 9 | 1.03 (1.03) | 0.98 (1.00) |
+| drmx-atmostk (weighted) | 2 | 37 | 1.00 (1.09) | 1.02 (1.12) |
+| drmx-cryptogen (weighted) | 2 | 70 | 1.20 (1.27) | 1.25 (1.30) |
+| qcp (weighted) | 2 | 22 | 0.82 (0.87) | 0.82 (0.88) |
+| mpe (weighted) | 2 | 38 | 18.21 (27.38) | 18.05 (27.21) |
+
+- **The blowup on set covering is gone.** Before C46 our configuration needed up to 21 times the baseline's peak (4,446 MiB against 212 on `scpnrf5`); after it, at most 1.83 times (247 against 135 MiB on `scpnrh1`), with a median of 0.99 over the 55 files. On the random classes `scpnre` to `scpnrh` the encoder's own time falls from 0.6 to 2.1 s to 0.15 to 0.35 s.
+- **What is left on set covering** is 1.1 to 1.8 times on the random classes `scpnre` to `scpnrh`. There our clauses hold about 7 times the formula's literals (`scpnrh1`: 3.7 million against 0.5 million; `scpnre1`: 1.8 million against 0.25 million), since the budgets count clauses (up to twice the formula's for each kind of constraint), not literals, and the term clauses of set covering are long. The encoder's working copies of the formula add to the startup's peak (not measured apart). On the other set-covering classes our clauses hold 1.1 to 4.3 times the formula's literals and the peak is 0.7 to 1.35 times the baseline's.
+- **The running time is kept** (the user: "And you verified that we preserve approximately the same running time after the memory savings?"; from the same runs, no new ones). The clauses are the same, so the search is the same: the 8 runs that both binaries solve within 20 s (kbtree, drmx, qcp) have the same conflicts, and CPU times within 1.3% (0.2 to 5.9 s). On the 57 runs that the 20-s limit stops, the conflicts reached in the same CPU time measure the speed: after C46 1.019 times as many (geometric mean; 0.987 to 1.156), 1.10 on `scpnrf` and 1.08 on `scpnrh`, where the encoder saved up to 1.7 s, and 0.995 to 1.011 on the other classes, within the noise of runs 6 at a time.
+- **mpe is not touched by this step:** 1,031 MiB against 38 on `random-net-50-5_network-2` after 20 s (27 times; 5 times after two hours, when the baseline's own memory has grown). Its cause is WMaxACDC's pair search (`findAMOs`), C46's step 2.
+- The other families stay within 0.8 to 1.3 times the baseline.
+
+## C46: the memory census of all our runs, and the designs for the pair search (22 November)
+
+**The question** (the user: "we should strive for a memory efficient solver"). Where does either solver use clearly more memory than its baseline, why, and how can the pair search's lists be bounded? A read-only workflow of four readers, each followed by an independent verifier who re-derived the numbers (no runs). The full output is in `results/raw/c46_check/census_workflow.json`; the readers' tables are in the session's scratchpad (`memwf/`).
+
+**The census** (59 result files with peak memory; 9,859 runs paired with the baseline run of the same instance and seed; 8,469 comparable, i.e. CPU times within a factor of 2):
+- **MaxACDC before C46:** median ratio 1.04; 82% of the pairs at 1.2 or below. The only large case was random set covering (`scpnr`, 2.7 to 8.5 times over 300 s; `scpclr13` 4.3), caused by the encoder's term copies. The estimate 2 × Σ|C|(|C| − 1) × 4 B covers 0.96 to 1.29 of the measured excess. C46's step 1 removed it (above).
+- **WMaxACDC:** median 1.47. Dense mpe networks reach 5.2 times (`random-net-50-5_network-2`: 1,261 against 260 MiB over two hours, 27 times after 20 s), and the Ising chains 1.5 to 2.1 times. The cause is the pair lists of `findAMOs`. Over 430 weighted runs, peak memory ≈ 9.4 B per counted pair + the learnt clauses + 48 MiB (R² 0.92).
+- **Historical:** the encoders of C18 reached 10.7 times among comparable pairs and 121 times on `ram_k5_n19` (4,340 against 36 MiB). The budgets and the delay gate of C19 to C21 brought the share of pairs at 1.5 times or more from 25% down to 2 to 4%.
+
+**The search itself:** with the default switches, our code allocates nothing during the search beyond 1 byte per auxiliary variable and per saved clause. Our clauses are ordinary permanent clauses, kept twice as MaxCDCL keeps every hard clause (in the clause arena, and in the copy it rebuilds from after a failed bound): at most 1.2 MiB on mpe, Max-Cut and Ising, and 8 to 17 MiB on set covering. The encoder's buffers are freed before the search, but the startup peak stays in the reported peak. One effect is WMaxCDCL's own: on the Ising chains of 200 spins (route A), its memory grows by 34 to 132 MiB over the hour with our clauses, against 11 to 41 MiB without. With our clauses it keeps 2 to 6 times more learnt clauses per conflict while it tests a bound. The final peak hides the search's growth under startup peaks, so memory should also be read at two limits per instance.
+
+**Corrections to what we knew:**
+- `addPBConstraints` runs whenever the bound UB changes, also after each refuted target of the search from the bottom, not only when the best cost improves.
+- A PB constraint is added on the Ising chains of 100 spins (at UB 2 to 18), on the chains of power 2.5 and 150 spins (at UB 2), on the tori, on qcp, on drmx-atmostk, and on 52 of the 348 small mpe files of C35's encoder check. It is never added on the dense mpe networks or on the large chains, where the pairs number in the tens of millions (inferred from the logs and the weights).
+- `c mutexes` is the sum of the soft literals that each probe sets, so a pair found from both sides counts twice.
+- The probing pass of `findAMOs` changes the search even when no pair is stored. It fixes failed literals, and the order of the watch lists it leaves persists. So it must run as it does.
+
+**Designs for the pair lists** (the groups need not use every pair: any set of true pairs gives valid groups, in which every two members are a pair, only perhaps smaller ones):
+- **Exact with little memory:** not possible at today's time cost. It needs every list in full and in insertion order, since `partitionAMO` sorts with an unstable sort. A replay in batches would be exact, but much slower.
+- **(b) A budget on the stored entries, with `-acdc-encode` only** (the readers' recommendation): stop recording pairs once the lists hold B entries, keep probing to the end, and partition the partial lists. The search is identical wherever B is not reached. B = 16 × the formula's literals (without our clauses) is about 4 million entries on `random-net-50-5_network-2`: an estimated 60 to 80 MiB at 20 s (1.6 to 2.2 times) and about 1.1 times on long runs. B = 16 × L would also cut below WMaxCDCL's own lists on every chain (26 to 66 pairs per literal), so the PB constraints of the chains of 100 and 150 spins could change. An absolute B = 2²² entries changes fewer searches (none of the 52 small mpe files).
+- **A symmetric cap per literal:** drop a pair when either list is full. Sound, and it spreads the budget over all soft literals instead of starving those probed last.
+- **A bit matrix of pairs:** n²/8 bytes, 12 to 23 MB on `random-net-50-5_network-2`, but about 595 MB on the largest chain, and not in insertion order.
+- **Small and exact:** `findAMOs` keeps the independent-set step's positive-literal lists allocated (`Solver.cc` 5285 to 5288, `clear()` without freeing). Freeing them first lowers the peak without changing any result (not measured).
+- **Fairness:** C44's mark fix runs only with our switch, so WMaxCDCL keeps its scans (up to about 5 s on the largest chain). The paper should say so.
+
+## C46, step 2: the hybrid pair sets, checked (22 November)
+
+**The question** (the user: "OK, implement the hybrid with lists sorted by id and let's see if the memory usage drops enough"). With `-acdc-encode`, WMaxACDC's `findAMOs` keeps each soft literal's partners as an array of positions while that takes no more bytes than a bitmap over all positions, and as the bitmap from then on; the grouping reads each set in the order of the positions (PLAN.md, C46; `wmaxacdc/FORK.md`). How much memory does it save, and which searches change? `tools/analysis/c46_pairs_check.py`: the release binaries before (`dd94a748f925`) and after (`173424e9c77b`), seed 1, 6 at a time, 21:13 to 21:18.
+
+**Gate passed** (`results/raw/c46s2/gate.log`, binary `e466fa6976ab`): WMaxACDC, both draws, seeds 1 and 2, 1,000 instances each, no failure; its encoder checks (48 of 48 Ising instances identical, 0 differences against `acdcw.py` and against MaxACDC); the unit tests.
+
+**Memory** (20 s; peak MiB):
+
+| instance | baseline | before | after | before / baseline | after / baseline | pair sets after |
+|---|---:|---:|---:|---:|---:|---|
+| `random-net-50-5_network-1` | 31 | 123 | 43 | 3.97 | 1.38 | 10.5 M entries, 4.8 MB |
+| `random-net-50-5_network-2` | 39 | 1,031 | 94 | 26.61 | 2.42 | 90.4 M entries, 23.2 MB |
+| `random-net-50-5_network-3` | 36 | 214 | 58 | 5.89 | 1.59 | 21.6 M, 9.6 MB |
+| `random-net-50-5_network-5` | 37 | 299 | 71 | 8.05 | 1.90 | 27.6 M, 13.8 MB |
+| `random-net-50-5_network-6` | 37 | 266 | 60 | 7.17 | 1.63 | 23.7 M, 11.0 MB |
+| `random-net-50-5_network-8` | 37 | 338 | 76 | 9.07 | 2.05 | 38.1 M, 20.0 MB |
+| `random-net-40-5_network-7` | 35 | 333 | 73 | 9.48 | 2.08 | 35.9 M, 13.2 MB |
+| `ising2.5-300_6666` | 385 | 754 | 740 | 1.96 | 1.92 | 91.4 M, 442 MB (1,340 bitmaps of 69,478 sets) |
+| `ising2.5-150_5555` | 105 | 172 | 144 | 1.64 | 1.37 | 17.5 M, 55 MB |
+| `ising3.0-100_7777` | 43 | 67 | 57 | 1.56 | 1.34 | 4.1 M, 10 MB |
+| `t2g20_7777`, `t3g6_5555` | 55, 43 | 60, 46 | 60, 44 | 1.10, 1.08 | 1.10, 1.04 | 0.03 M |
+| qcp (2 files) | 24, 21 | 19, 17 | 19, 18 | 0.82, 0.80 | 0.79, 0.82 | 0.2 M |
+| drmx-atmostk (2 files) | 40, 36 | 35, 39 | 35, 40 | 0.88, 1.08 | 0.88, 1.11 | 0 |
+
+- **On the dense mpe networks the pair lists shrink 10 to 40 times:** the peak falls from 4 to 27 times the baseline's to 1.4 to 2.4 times (`network-2`: 1,031 MiB to 94, against 39). Their sets are bitmaps (13,522 of 13,637 on `network-2`). The ratio is high at 20 s because WMaxCDCL itself holds only 31 to 39 MiB then; after two hours it holds 260 MiB on `network-2`, so the same 55 MiB extra would be about 1.2 times (an estimate). Of that extra, the bitmaps are 23 MB; the rest is likely the arrays freed when sets turn into bitmaps, which the peak still counts (not measured apart).
+- **On the Ising chains it saves little:** their sets are sparse (on `ising2.5-300_6666` about 1,300 partners of 69,478 positions), so 98% stay arrays of 4 bytes per entry, as before. 754 MiB falls to 740; the smaller chains gain more (1.64 to 1.37, 1.56 to 1.34). Sparse sets need a denser code (gaps between sorted positions, about 1 byte per entry: an estimated 442 MB to about 110 MB on that chain).
+- **Speed is unchanged:** in the same 20 s the runs reach 0.999 to 1.013 times the conflicts on the mpe networks and tori, the same counts on the chains (their bound search at the start) and on drmx.
+
+**The search** (300 s, instances that both versions solve):
+- **Identical on 14 of 18:** the four mpe networks of C45's check, the four small mpe files that get a PB constraint (`random-net-20-5_network-8`, `20-6_network-2`, `20-6_network-6`, `40-3_network-8`; the same 20 or 40 groups), both tori (the same 453 and 299 groups), both drmx-atmostk files; the CPU times within 1%. Without switches (WMaxCDCL's code path) both binaries give identical outputs (2 of 2).
+- **Different on 4, through the ties of the grouping:**
+  - `ising3.0-100_7777`: 2,985 groups instead of 2,980; 1,863 conflicts instead of 1,340, 144.5 s instead of 112.8.
+  - `ising2.5-100_6666`: 3,283 groups instead of 3,276; 4,117 conflicts instead of 3,224, 200.1 s instead of 174.9.
+  - qcp: 213 groups instead of 204 and 188 instead of 189; both solved in 0.2 to 0.3 s either way.
+  - On the two chains the new groups are slightly more (a slightly weaker cover) and the runs slower (1.14 and 1.28 times). One seed; equivalent inputs vary by 0.75 to 1.69 times per instance on these chains (C41's screen), so this is not yet a measured loss.
+
+## C46, step 2b: the sparse pair sets as gaps, checked (22 November)
+
+**The question** (the user, on the Ising chains left at about 1.9 times WMaxCDCL's memory by the hybrid sets: "OK, then implement it", after asking whether it would cost time). A set that is not a bitmap is now the gaps between its sorted positions, one to five bytes each, in two streams (the merge at the literal's own probe, and the positions added since, which arrive in increasing order); sets are read in increasing order as before (`wmaxacdc/FORK.md`). How much memory does it save, what does it cost at startup, and does the search stay that of the hybrid sets? `tools/analysis/c46_gaps_check.py`: the release binaries of the hybrid sets (`173424e9c77b`, "before") and of the gaps (`fb341ee55b29`, "after"), seed 1, 6 at a time, 21:40 to 21:45.
+
+**Gate passed** (`results/raw/c46s3/gate.log`, binary `359671bc2657`): WMaxACDC, both draws, seeds 1 and 2, 1,000 instances each, no failure; its encoder checks (48 of 48 Ising instances identical, 0 differences against `acdcw.py` and MaxACDC); the unit tests.
+
+**Memory** (20 s; peak MiB; the time before the first lower bound marks the end of the startup):
+
+| instance | baseline | hybrid sets | gaps | hybrid / baseline | gaps / baseline | first lower bound, s: hybrid / gaps |
+|---|---:|---:|---:|---:|---:|---|
+| `ising2.5-300_6666` | 398 | 748 | 300 | 1.88 | 0.75 | 5.94 / 6.28 |
+| `ising2.5-150_5555` | 102 | 146 | 83 | 1.43 | 0.81 | 1.14 / 1.26 |
+| `ising3.0-100_7777` | 47 | 56 | 40 | 1.20 | 0.87 | 0.43 / 0.45 |
+| `random-net-50-5_network-1` | 31 | 41 | 43 | 1.32 | 1.37 | 0.32 / 0.40 |
+| `random-net-50-5_network-2` | 38 | 94 | 109 | 2.44 | 2.85 | 2.41 / 2.99 |
+| `random-net-50-5_network-3` | 37 | 58 | 60 | 1.57 | 1.62 | 0.63 / 0.81 |
+| `random-net-50-5_network-5` | 36 | 73 | 76 | 2.01 | 2.10 | 0.87 / 1.10 |
+| `random-net-50-5_network-6` | 37 | 64 | 69 | 1.72 | 1.84 | 0.74 / 0.93 |
+| `random-net-50-5_network-8` | 40 | 77 | 82 | 1.93 | 2.06 | 1.09 / 1.37 |
+| `random-net-40-5_network-7` | 36 | 74 | 77 | 2.07 | 2.14 | 0.97 / 1.25 |
+| tori, qcp, drmx-atmostk (6 files) | 22 to 54 | | | 0.77 to 1.09 | 0.74 to 1.10 | within 0.01 |
+
+- **The Ising chains now need less memory than WMaxCDCL:** 0.75 to 0.87 times (on `ising2.5-300_6666` 300 MiB against 398; with the hybrid sets 748). Our 91 million entries take 117 MB as gaps (1.3 bytes each), while WMaxCDCL keeps its own 32 million pairs as plain lists.
+- **On the dense mpe networks the peak is a little higher than with the hybrid sets:** 1.37 to 2.85 times the baseline at 20 s, against 1.32 to 2.44 (`network-2`: 109 MiB against 94, the baseline 38). The sets themselves are as large as before (23 MB on `network-2`); the difference is likely the gap streams' growth before they turn into bitmaps, which the peak still counts (not measured apart). The baseline holds only 31 to 40 MiB at 20 s; WMaxCDCL's own memory on `network-2` reaches 260 MiB in two hours, above our startup peak (an estimate of the long-run ratio: about 1).
+- **Startup:** 0.02 to 0.6 s more before the first lower bound (`network-2` 2.41 to 2.99 s, the largest chain 5.94 to 6.28 s). The search's speed is unchanged.
+
+**The search** (300 s): identical to the hybrid sets' on all 18 instances (the same groups, conflicts and outputs), with CPU times within 2% (the largest gap, `ising3.0-100_7777`, 146.2 against 149.0 s, is not in the startup: 0.43 against 0.45 s). Without switches both binaries give identical outputs (2 of 2).
+
+## C46, step 2c: the bitmap at 1/32 again, checked (22 November)
+
+**The question** (the user, on step 2b, which raised the peak on `random-net-50-5_network-2` from 94 to 109 MiB: "This is actually a worse result, we simply want to stay close to WMaxCDCL's memory usage, not to improve it"). Step 2c turns a set into a bitmap once it holds more than 2 × amoWords positions (about 1/32 of them), where step 2's arrays turned, and keeps the gaps only for sparser sets. `tools/analysis/c46_gaps2_check.py`: the release binaries of step 2 (`173424e9c77b`, "before") and step 2c (`9228c375072b`, "after"), seed 1, 6 at a time, 21:59 to 22:04. Gate passed (`results/raw/c46s3b/gate.log`, binary `dbf7b617d32e`; the same steps and results as step 2b's).
+
+| instance | baseline | step 2 | step 2b | step 2c | step 2c / baseline |
+|---|---:|---:|---:|---:|---:|
+| `random-net-50-5_network-2` | 38 | 95 | 109 | 72 | 1.90 |
+| `random-net-50-5_network-8` | 38 | 77 | 82 | 65 | 1.72 |
+| `random-net-40-5_network-7` | 34 | 73 | 77 | 62 | 1.79 |
+| `random-net-50-5_network-5` | 37 | 71 | 76 | 58 | 1.55 |
+| `random-net-50-5_network-6` | 34 | 64 | 69 | 50 | 1.49 |
+| `random-net-50-5_network-3` | 37 | 56 | 60 | 52 | 1.39 |
+| `random-net-50-5_network-1` | 33 | 42 | 43 | 40 | 1.21 |
+| `ising2.5-300_6666` | 386 | 744 | 300 | 301 | 0.78 |
+| `ising2.5-150_5555` | 105 | 144 | 83 | 107 | 1.01 |
+| `ising3.0-100_7777` | 44 | 55 | 40 | 48 | 1.08 |
+| tori, qcp, drmx-atmostk (6 files) | 22 to 55 | | | | 0.75 to 1.09 |
+
+Peak MiB at 20 s; step 2b's from `results/c46_gaps_check.csv` (its own baseline runs within a few MiB of these).
+
+- **The dense mpe networks are now below step 2 on all seven:** 1.21 to 1.90 times the baseline at 20 s (`network-2`: 72 MiB against 95 with step 2, 109 with step 2b, and 1,031 before step 2). The sets are the same 23 MB of bitmaps on `network-2`; what fell is the memory the growing sets left behind, since a dense set now grows as gaps (about 1 byte per entry) only up to 1/32 instead of as an array (4 bytes) up to 1/32 or as gaps up to 1/8.
+- **The Ising chains stay near WMaxCDCL:** 1.01 and 1.08 times on the chains of 150 and 100 spins, whose sets pass 1/32 and become bitmaps again; 0.78 on the chain of 300 spins, whose sets stay sparse gaps.
+- **Startup:** 0.1 to 0.5 s more before the first lower bound than step 2 (`network-2` 2.46 to 2.97 s, the largest chain 5.70 to 6.10 s), as with step 2b.
+- **The search:** identical to step 2's on all 18 instances, CPU times within 2.3%; without switches identical (2 of 2).
+- What is left on `network-2` (72 MiB against 38 at 20 s) is mostly the bitmaps' 23 MB, n²/8 bits for a pair graph in which about half of all pairs are present. Storing each pair once instead of twice would halve them (not done).

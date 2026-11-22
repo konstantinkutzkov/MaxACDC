@@ -473,10 +473,16 @@ static EncForm encChooseForm(const std::vector<int>& wDesc, int b) {
 struct Solver::EncC {
   Lit pref;
   int bound;
-  std::vector<std::pair<Lit, int>> lits;     // one-literal terms, with weights
-  std::vector<std::vector<Lit>> conj, disj;  // [D = 0] (every literal of D false), [E = 1] (one true)
-  std::vector<int> esc;                      // the hard clauses (-pref v R)
-  bool ns = false;  // C33: the non-strict constraint of the non-preferred literal (pref is then -l_v)
+  std::vector<std::pair<Lit, int>> lits;  // one-literal terms, with weights
+  // C46 (22 Nov): the long terms as indices into encInit's soft clauses S: conj holds the soft clauses with
+  // pref, each giving the term [D = 0] (every literal of D false) for D = S[i] without pref; disj those with
+  // -pref, each giving [E = 1] (one literal true) for E = S[i] without -pref. Until C46 each term was a copy
+  // of D or E, once per variable of the clause and copied twice more: 4.2 to 5.0 GiB on set covering's
+  // scpnrf against 0.6 to 0.8 GiB for MaxCDCL (the C44 audit). The readers go through S in its order and
+  // skip the one literal, so they see the literals of D and E in the same order as before.
+  std::vector<int> conj, disj;
+  std::vector<int> esc;  // the hard clauses (-pref v R)
+  bool ns = false;       // C33: the non-strict constraint of the non-preferred literal (pref is then -l_v)
 };
 
 void Solver::encInit() {
@@ -569,10 +575,12 @@ void Solver::encInit() {
     d2.assign(2 * (size_t)n, 0);
     for (auto& s : S) {
       if (s.size() == 1) d1[toInt(s[0])]++;
-      if (s.size() == 2) {
-        d2[toInt(s[0])]++;
-        d2[toInt(s[1])]++;
-      }
+      // C43 (21 Nov): every soft clause of two or more literals counts in d2, so that the orientation below
+      // compares the two literals' bounds d(-l) - d1(l) - 1 over all soft clauses; MaxACDC's rule until then
+      // (made for Max-Cut and Max 2-SAT) counted the binary ones only, so a variable in longer soft clauses
+      // alone tied and took its positive literal (-acdc-orient-short keeps that rule)
+      if (s.size() == 2 || (s.size() > 2 && !encOrientShort))
+        for (Lit l : s) d2[toInt(l)]++;
     }
     cs.clear();
     ns.clear();  // C33
@@ -594,6 +602,7 @@ void Solver::encInit() {
         continue;
       }
       Lit x = mkLit(v);
+      // the bound of l is d(-l) - d1(l) - 1, so l = x has the smaller (or equal) bound exactly when g >= 0
       int g = d2[toInt(x)] - d2[toInt(~x)] + 2 * (d1[toInt(x)] - d1[toInt(~x)]);
       const Lit pl = g >= 0 ? x : ~x;  // the preferred literal l_v
       // C33 (19 Nov): pass 0 builds Lemma 2.4''s constraint of l_v (strict: the bound d(-l) - d1(l) - 1).
@@ -614,24 +623,16 @@ void Solver::encInit() {
             d1pos++;
           else if (s.size() == 2)
             w[toInt(~(s[0] == c.pref ? s[1] : s[0]))]++;  // [D = 0] for D = (u) is the literal -u
-          else {
-            std::vector<Lit> D;
-            for (Lit l : s)
-              if (l != c.pref) D.push_back(l);
-            c.conj.push_back(D);
-          }
+          else
+            c.conj.push_back(i);  // C46: D = S[i] without pref
         }
         for (int i : socc[toInt(~c.pref)]) {
           const std::vector<Lit>& s = S[i];
           dneg++;
           if (s.size() == 2)
             w[toInt(s[0] == ~c.pref ? s[1] : s[0])]++;  // [E = 1] for E = (e) is the literal e
-          else if (s.size() > 2) {
-            std::vector<Lit> E;
-            for (Lit l : s)
-              if (l != ~c.pref) E.push_back(l);
-            c.disj.push_back(E);
-          }
+          else if (s.size() > 2)
+            c.disj.push_back(i);  // C46: E = S[i] without -pref
         }
         int bound = dneg - d1pos - (nonstrict ? 0 : 1);  // C33: the non-strict bound is one higher
         for (auto& kv : w) {  // u and -u: one of the two always counts, so the pair lowers the bound by 1
@@ -723,7 +724,7 @@ void Solver::encInit() {
                    bound);
           dumpLines += line;
         }
-        (nonstrict ? ns : cs).push_back(c);
+        (nonstrict ? ns : cs).push_back(std::move(c));  // C46: moved, not copied
       }
     }
     if (encDormant()) {  // C39, step 1: no literal is set at level 0; the round's units stay dormant
@@ -770,13 +771,15 @@ void Solver::encInit() {
   encFormulaSoft = S.size();
   std::vector<int> dummyLens;  // C20 (debug, -acdc-dummy-long): the lengths of the gated-out one-clause constraints
   if (encBudget > 0 || encMaxDelay >= 0)  // C20, steps 3 and 4: the delay gate, then the budget
-    encSelect(cs, H, S.size(), n, dummyLens, encBudget, false);
+    encSelect(cs, H, S, n, dummyLens, encBudget, false);
   if (encNs) {  // C33: the non-strict constraints, by the same gate and order, within a budget of their own
     encNsBuilt = ns.size();
     std::vector<int> none;  // -acdc-dummy-long applies to Lemma 2.4''s constraints only
-    if (encNsBudget > 0 || encMaxDelay >= 0) encSelect(ns, H, S.size(), n, none, encNsBudget, true);
+    if (encNsBudget > 0 || encMaxDelay >= 0) encSelect(ns, H, S, n, none, encNsBudget, true);
     encNsKept = ns.size();
-    cs.insert(cs.end(), ns.begin(), ns.end());  // written as the others: the record's literal satisfies it
+    // written as the others: the record's literal satisfies it (C46: moved, not copied)
+    cs.insert(cs.end(), std::make_move_iterator(ns.begin()), std::make_move_iterator(ns.end()));
+    std::vector<EncC>().swap(ns);
   }
   if (encDormant()) {  // C39, step 2: the definitions of the dormant constraints, for the conflict check
     for (const EncC& c : cs) {
@@ -784,8 +787,18 @@ void Solver::encInit() {
       t.pref = c.pref;
       t.bound = c.bound;
       t.lits = c.lits;
-      t.conj = c.conj;
-      t.disj = c.disj;
+      for (int i : c.conj) {  // C46: the terms' literals from S, as EncC held them until C46
+        std::vector<Lit> D;
+        for (Lit l : S[i])
+          if (l != c.pref) D.push_back(l);
+        t.conj.push_back(D);
+      }
+      for (int i : c.disj) {
+        std::vector<Lit> E;
+        for (Lit l : S[i])
+          if (l != ~c.pref) E.push_back(l);
+        t.disj.push_back(E);
+      }
       for (int i : c.esc) {
         std::vector<Lit> R;
         for (Lit l : H[i])
@@ -958,19 +971,21 @@ void Solver::encInit() {
     }
     encCounting++;
     std::vector<std::pair<Lit, int>> in(c.lits.begin(), c.lits.end());
-    for (auto& D : c.conj) {  // t, true once every literal of D is false
+    for (int i : c.conj) {  // t, true once every literal of D is false (C46: D = S[i] without pref)
       Lit t = encNewAux(false, 't');  // term: upward
       encTermAux++;
       vec<Lit> ps;
       ps.push(t);
-      for (Lit d : D) ps.push(d);
+      for (Lit d : S[i])
+        if (d != c.pref) ps.push(d);
       encAddClause(ps);
       in.push_back(std::make_pair(t, 1));
     }
-    for (auto& E : c.disj) {  // t, true once a literal of E is true
+    for (int i : c.disj) {  // t, true once a literal of E is true (C46: E = S[i] without -pref)
       Lit t = encNewAux(false, 't');  // term: upward
       encTermAux++;
-      for (Lit e : E) {
+      for (Lit e : S[i]) {
+        if (e == ~c.pref) continue;
         vec<Lit> ps;
         ps.push(~e);
         ps.push(t);
@@ -1103,8 +1118,10 @@ void Solver::encInit() {
 // receives the length of each one-clause constraint the gate leaves out (-acdc-dummy-long). C33 (19 Nov):
 // budget is -acdc-budget for Lemma 2.4''s constraints and -acdc-nonstrict-budget for the non-strict ones
 // (ns: their counters, and no dummies); the two lists are selected apart.
-void Solver::encSelect(std::vector<EncC>& cs, const std::vector<std::vector<Lit>>& H, size_t nSoft, int n,
-                       std::vector<int>& dummyLens, double budget, bool ns) {
+void Solver::encSelect(std::vector<EncC>& cs, const std::vector<std::vector<Lit>>& H,
+                       const std::vector<std::vector<Lit>>& S, int n, std::vector<int>& dummyLens, double budget,
+                       bool ns) {
+  const size_t nSoft = S.size();  // C46: S itself, since the long terms are indices into it
   // The estimated size of a constraint's encoding: one clause, or the form encChooseForm chooses, as
   // the writer in encInit does; plus the terms' variables and clauses, and the long escapes as pairs.
   auto estimate = [&](const EncC& c) -> uint64_t {
@@ -1119,8 +1136,8 @@ void Solver::encSelect(std::vector<EncC>& cs, const std::vector<std::vector<Lit>
       terms += 2;  // a variable and its clause
       w.push_back(1);
     }
-    for (auto& E : c.disj) {
-      terms += 1 + E.size();  // a variable and one clause per literal of E
+    for (int i : c.disj) {
+      terms += 1 + (S[i].size() - 1);  // a variable and one clause per literal of E (C46: S[i] without -pref)
       w.push_back(1);
     }
     int gd = 0;
@@ -1141,14 +1158,20 @@ void Solver::encSelect(std::vector<EncC>& cs, const std::vector<std::vector<Lit>
   const bool gateOn = !(encGateHardOnly && H.empty());  // C20, step 6: without hard clauses, no gate
   if (!gateOn) encDelayBound = -1;
   std::vector<double> hdeg;  // C20, step 5: the weighted degree of each variable in the short hard clauses
+  bool hdegAny = false;      // C46: some hard clause has 2 or 3 literals, so some degree is not 0
   if (encOrderDegree != 0) {
     hdeg.assign(nVars(), 0.0);
     for (auto& h : H)
-      if (h.size() == 2 || h.size() == 3)
+      if (h.size() == 2 || h.size() == 3) {
+        hdegAny = true;
         for (Lit l : h) hdeg[var(l)] += 1.0 / (double)(h.size() - 1);
+      }
   }
   auto degreeKey = [&](const EncC& c) -> int64_t {  // the mean over l_v and the terms' literals, as a key
     if (encOrderDegree == 0) return 0;
+    // C46 (22 Nov): with every degree 0 the mean is 0 (the loops below only add zeros: about 10^9 additions on
+    // set covering, the C44 audit), so the key is 0 as before
+    if (!hdegAny) return 0;
     double s = 0;
     int k = 0;
     auto add = [&](Lit l) {
@@ -1157,10 +1180,12 @@ void Solver::encSelect(std::vector<EncC>& cs, const std::vector<std::vector<Lit>
     };
     add(c.pref);
     for (auto& t : c.lits) add(t.first);
-    for (auto& D : c.conj)
-      for (Lit l : D) add(l);
-    for (auto& E : c.disj)
-      for (Lit l : E) add(l);
+    for (int i : c.conj)  // C46: D = S[i] without pref, in S's order as before
+      for (Lit l : S[i])
+        if (l != c.pref) add(l);
+    for (int i : c.disj)  // E = S[i] without -pref
+      for (Lit l : S[i])
+        if (l != ~c.pref) add(l);
     const int64_t v = (int64_t)llround(1000.0 * s / k);
     return encOrderDegree > 0 ? -v : v;
   };
@@ -1191,7 +1216,7 @@ void Solver::encSelect(std::vector<EncC>& cs, const std::vector<std::vector<Lit>
   }
   std::vector<EncC> kept;
   for (size_t i = 0; i < cs.size(); i++)
-    if (keep[i]) kept.push_back(cs[i]);
+    if (keep[i]) kept.push_back(std::move(cs[i]));  // C46: moved, not copied
   if (ns) {
     encNsUsed = used;
   } else {
@@ -1653,7 +1678,7 @@ void Solver::encPrint() {
          ", \"rounds\": %" PRIu64 ", \"esc_tests\": %" PRIu64 ", \"esc_dead\": %" PRIu64 ", \"esc_units\": %" PRIu64
          ", \"budget\": %.3f, \"budget_kept\": %" PRIu64 ", \"budget_dropped\": %" PRIu64 ", \"budget_used\": %" PRIu64
          ", \"max_delay\": %d, \"order_delay\": %d, \"gate_dropped\": %" PRIu64 ", \"order_degree\": %d"
-         ", \"delay_bound\": %d, \"dummies\": %" PRIu64
+         ", \"delay_bound\": %d, \"dummies\": %" PRIu64 ", \"orient_short\": %d"
          ", \"nonstrict\": %d, \"ns_budget\": %.3f, \"ns_built\": %" PRIu64 ", \"ns_void\": %" PRIu64
          ", \"ns_units\": %" PRIu64 ", \"ns_kept\": %" PRIu64 ", \"ns_dropped\": %" PRIu64 ", \"ns_used\": %" PRIu64
          ", \"ns_gate_dropped\": %" PRIu64
@@ -1664,7 +1689,7 @@ void Solver::encPrint() {
          encUnitClauses, encCompDecisions, encCompConflicts, encCompMissed, encSbsmSkipped, encElimSkipped,
          encInlineEsc, encInlineChain, encInlineTerm, encInlineCounter, encRounds, encEscTests, encEscDead,
          encEscUnits, encBudget, encBudgetKept, encBudgetDropped, encBudgetUsed, encMaxDelay, (int)encOrderDelay, encGateDropped,
-         encOrderDegree, encDelayBound, encDummies, (int)encNs, encNsBudget, encNsBuilt, encNsVoid, encNsUnits,
+         encOrderDegree, encDelayBound, encDummies, (int)encOrientShort, (int)encNs, encNsBudget, encNsBuilt, encNsVoid, encNsUnits,
          encNsKept, encNsDropped, encNsUsed, encNsGateDropped, encTrial, encDormClauses.size(), encDormUnits.size(),
          encTime);
   fflush(stdout);

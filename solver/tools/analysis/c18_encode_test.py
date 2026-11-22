@@ -143,7 +143,8 @@ def same_kind(v, c, entry, what):
 def test_one(inst_text, tmp, ns=False):
     path = Path(tmp) / "inst.wcnf"
     path.write_text(inst_text)
-    out = subprocess.run([str(FORK), "-acdc-encode"] + (["-acdc-nonstrict"] if ns else []) + ["-acdc-encode-dump",
+    out = subprocess.run([str(FORK), "-acdc-encode"] + (["-acdc-nonstrict"] if ns else [])
+                         + (["-acdc-orient-short"] if inv.ORIENT_SHORT else []) + ["-acdc-encode-dump",
                          str(path)], capture_output=True, text=True, timeout=60).stdout
     d = parse_dump(out)
     stats = [line for line in out.splitlines() if line.startswith("c acdc-encode {")]
@@ -206,7 +207,10 @@ def main(argv):
     ap.add_argument("--max-vars", type=int, default=8)
     ap.add_argument("--long", action="store_true")
     ap.add_argument("--nonstrict", action="store_true", help="C33: with -acdc-nonstrict, both kinds of constraint")
+    ap.add_argument("--orient-short", action="store_true",
+                    help="C43: with -acdc-orient-short, the orientation by unit and binary soft clauses only")
     a = ap.parse_args(argv[1:])
+    inv.ORIENT_SHORT = a.orient_short  # C43
     status, kinds, assignments = Counter(), Counter(), 0
     with tempfile.TemporaryDirectory() as tmp:
         for i in range(a.count):

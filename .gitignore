@@ -32,3 +32,8 @@ solver/external/*
 # objects
 solver/maxacdc/code/simp/maxacdc
 solver/maxacdc/code/simp/maxacdc_*
+
+# Build files of the WMaxACDC fork (C41); the fork's own .gitignore covers the
+# objects
+solver/wmaxacdc/code/simp/wmaxacdc
+solver/wmaxacdc/code/simp/wmaxacdc_*

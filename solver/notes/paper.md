@@ -110,8 +110,38 @@ their best value. The bound is a worst case.
    - the Biq Mac library (`data/biqmac`: the rudy Max-Cut sets such as `pm1s`, `pm1d` and `g05`, and its Ising set);
    - the rest of the evaluation's `maxcut` family.
 
-   First a scan, MaxCDCL against MaxACDC, to find where the gains show. The new optima need an independent check:
-   54 on `reg4-190_s2` by MaxCDCL's default with a much longer limit, or by another exact solver.
+   First a scan, MaxCDCL against MaxACDC, to find where the gains show. New optima of known instances need an
+   independent check, by MaxCDCL's default with a much longer limit or by another exact solver.
+
+   **Only known public instances count as evidence here and in part 3** (20 Nov; the user: "Synthetic graphs should
+   only be used for the analysis of the approach, when constraints help and when they don't. We first have to make
+   sure there are enough many graphs where our approach yields benefits. We should not write a paper by inventing
+   datasets on which our approach would work."). Our generated graphs (`reg4`, `sbm`, `random_support`, `gnp`; all
+   five of C24's design instances, `reg4-190_s2` with its optimum 54 included) belong to part 2. MaxACDC's default was
+   chosen on those five, so its settings were tuned on generated graphs; parts 1 and 3 are where they are judged.
+
+   **Extended and adapted benchmarks** (20 Nov; the user: "Instances that are more than 10 years old are clearly not
+   relevant. Yet, the applications behind these instances should be still relevant. And for well-established families
+   of random instances, we can generate larger ... It seems that many of the benchmarks are not really relevant today
+   and we need to extend or adapt them. Here, some kind of semi-synthetic data generation approach can be used").
+   Proposed rules, so that such instances are not datasets made for MaxACDC:
+   - The model comes from the application behind a known family, or it is an established random model, and it is
+     cited. Its parameters come from the application or the literature, not from where MaxACDC gains.
+   - The sizes are swept up to where MaxCDCL stops, and every generated instance is reported.
+   - Each sweep includes controls where the theory predicts no gain (odd degree, dense graphs).
+   - Models, parameters, seeds and the comparison are fixed before the runs. The generators and instances are published.
+
+   Candidate families (ticket C40), proposed for the user's choice:
+   - ±1 spin glasses on 2D and 3D tori, at sizes between the known ones (3D: 125 to 216 vertices; 2D: up to Gset's
+     800-vertex grids);
+   - random d-regular Max-Cut, d = 3 to 8: quantum and quantum-inspired heuristics use it as their standard test, and
+     exact optima are their reference;
+   - Borchers' uniform random Max 2-SAT at 100 to 300 variables;
+   - global routing on grids, the application behind `routing`: the PB'05 model read off its files, or regions cut
+     from the ISPD 2007 and 2008 global routing benchmarks.
+
+   For part 4: maximum independent set on unit-disk graphs, the test problem of neutral-atom quantum optimization
+   (Ebadi et al. 2022). A summary on the standard evaluation sets stays, since reviewers expect one.
 2. **Classes where the constraints matter, with the theorem (C36).** Synthetic families:
    - random d-regular graphs (d = 3 to 8) up to the sizes where MaxCDCL stops within the hour;
    - their ±1 signed versions;
@@ -121,6 +151,19 @@ their best value. The bound is a worst case.
 
    Measured: solved, the time against MaxCDCL, the share of conflicts in branches the constraints cut (C20's screen),
    and on small graphs the models left against the bound (section 1).
+
+   **How our generated instances are made** (`tools/gen.py`, written in T03 on 2 Nov; the user asked on 20 Nov):
+   - The graphs come from standard models: G(n, p) (Erdős–Rényi, Gilbert 1959); random d-regular graphs by the
+     pairing model with rejection and restarts, close to Steger and Wormald (1999) and nearly uniform; a stochastic
+     block model with two blocks (Holland, Laskey and Leinhardt 1983). Max-Cut uses unit weights, two clauses per edge.
+   - `gnp` is Max 2-SAT with one clause of random signs per edge of G(n, p): the usual random 2-SAT construction,
+     with at most one clause per pair of variables.
+   - `unbiased`, `biased` and `random_support` are the models of the paper's random-model section
+     (`scripts/verify_dense_max2sat_random_models.py`, copied from the paper repository). They are not standard
+     models of the literature.
+   - Our own choices: which classes, sizes, degrees and seeds, made during development, partly where MaxACDC gained;
+     and the block model's parameters (0.05 inside a block, 0.2 across, which plants a large cut).
+   - Borchers' instances, which we downloaded, come from `mwff.c`, the classic random k-SAT generator.
 3. **Classes where they don't help, with little harm (C37).** The unweighted families of the MaxSAT Evaluation on disk
    (`drmx-atmostk`, `drmx-cryptogen`, `frb`, `kbtree`, `logic-synthesis`, `max-realizability`, `maxclique`,
    `maxone`, `ramsey`, `routing`, `wqueens`, and the rest of `maxcut`): MaxACDC against MaxCDCL, instances solved and
