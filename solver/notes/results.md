@@ -3275,3 +3275,26 @@ Same search: the same conflicts and outcome as the old run (the old run of `t3g6
 
 - The encoder is 18 times faster on `circuit-debugging` and 40 times faster on `ramsey-numbers`. The weighted `ramsey-numbers` file also gains, so its time was in the same counts, not in the weighted enumeration of the plain family.
 - `SeanSafarpour` (23 s before, the same kind of formula) was not timed.
+
+## C51: the crash on `shifted-sphere` is WMaxCDCL's (24 November)
+
+**Why** (the user: "Yes, start with the three items"; item 1). WMaxACDC stopped with a segmentation fault on one solved weighted instance, `shifted-sphere` (hash `fa6650178bd1`, 62 MiB, a BMO instance with 41 layers), in all three long tests, about 61 s into its hardening of the lexicographic layers, before the encoder runs (the encoder does not run in the hardening stages).
+
+**Runs** (120 s each, at the same time; outputs in the session's scratchpad):
+- WMaxACDC's release build without switches, and with the default switches: the same segmentation fault at 61 s, at the start of layer 2. The macOS crash report puts it in `vec<Watcher>::push`, from `attachClause` in `simplifyOriginalClauses`, in the preprocessing of the solver that hardens layer 2 (`checkOrCreateBLOInstance` → `simpleSolve`).
+- The original WMaxCDCL 2026 (`external/wmaxcdcl-2026/.../bin/wmaxcdcl`, a build with assertions): "INTERRUPTED" at 64 s, at the same layer. Under the debugger this is an assertion: `level(var(binConfl[0])) > 0` fails in `simpleAnalyze` (Solver.cc, line 656) after layer 2's eliminations. Its handler for SIGABRT prints "INTERRUPTED", so the earlier runs showed no crash.
+- An AddressSanitizer build of WMaxACDC reached only layer 1 within its 400-s limit.
+
+**Result:** the fault is WMaxCDCL's own and comes with the fork. With assertions, WMaxCDCL stops on a binary conflict with a literal at level 0; without them, the release builds go on from that state and crash. The fork's changes on this path are the encoder's hooks, which do not run in the hardening stages. It is the only crash among the 707 instances of C49's lists, and WMaxCDCL fails there too, so both solvers fail on it alike: as in C19, MaxCDCL's yardstick is the fork without switches.
+
+## C51: the final builds end to end, and the gate's real files (24 November)
+
+**End to end** (the user: "Yes, start with the three items"; item 2; `tools/analysis/c51_e2e.py`, `results/c51_e2e.csv`). The release builds of commit `ebbc27f` (MaxACDC `c4bbe4bb24d6`, WMaxACDC `36d723fe2cfc`, frozen in `results/raw/c51_e2e/`), with the default switches and seed 1. They ran on the instances that the yield version's long test solved and whose optimum the evaluations know, one per family and kind, the one that took longest: 92 instances (46 unweighted, 46 weighted, 92 families and kinds), each with a limit of three times its earlier time (30 to 300 s).
+- **92 of 92 pass:** each ends with the optimum, the cost of its last `o` line equals the known optimum, and its model satisfies the hard clauses.
+- Three of the instances first failed to start: the script decompressed every file, and these three are uncompressed on disk. They were run again (`--retry`) and pass.
+
+**The gate's real files** (item 3; `tools/analysis/c51_realgate.py`, in the tracked `tools/gate.sh`). The debug builds of `ebbc27f` are the first reference (`results/raw/gate_ref/`: MaxACDC `c89e673e4e52`, WMaxACDC `c28519c042ba`).
+- **All 102 files OK:**
+  - 60 multi-round files: the encoder's lines as the reference's, and every escape left out under a small net refuted by unit propagation;
+  - 35 chain files and 7 counting-heavy files: the encoder's lines as the reference's.
+- From now on a change that alters the encoding shows there, and `accept` takes the new builds once the change is checked.
