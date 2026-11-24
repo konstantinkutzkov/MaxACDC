@@ -1,0 +1,15 @@
+{
+ "seed": 1,
+ "solved_per_family": 3,
+ "rows": 707,
+ "counts": {
+  "solved": 450,
+  "frontier": 192,
+  "control": 65
+ },
+ "inputs": {
+  "meta.db": "e2d69b9a5fdeb9cb29e331ef9222025b",
+  "base.db": "4cca35f45429c8c431b1b2cf92555c0d",
+  "c35_census.csv": "188a23fa755e69ccabe29caec334800d"
+ }
+}

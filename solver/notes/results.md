@@ -2903,3 +2903,375 @@ Peak MiB at 20 s; step 2b's from `results/c46_gaps_check.csv` (its own baseline 
 - **Startup:** 0.1 to 0.5 s more before the first lower bound than step 2 (`network-2` 2.46 to 2.97 s, the largest chain 5.70 to 6.10 s), as with step 2b.
 - **The search:** identical to step 2's on all 18 instances, CPU times within 2.3%; without switches identical (2 of 2).
 - What is left on `network-2` (72 MiB against 38 at 20 s) is mostly the bitmaps' 23 MB, n²/8 bits for a pair graph in which about half of all pairs are present. Storing each pair once instead of twice would halve them (not done).
+
+## C49, step 1: the instance lists (23 November)
+
+**The rule** (PLAN.md, C49; the user: "We should maybe select a sample of already solved instances such that the different classes are represented, and focus on unsolved instances where we can ideally show our solver's worth"). From the census of the exact tracks of 2019 to 2026 (C35): up to 3 solved instances per family, drawn at random; every open instance of the families of groups A to C (long soft clauses, where the constraints count terms); one open instance, drawn at random, of each family of group D with open instances. The metadata only, never a solver's result. `tools/analysis/c49_lists.py`, seed 1, one generator per family and list; rows in `results/c49_lists.csv`, the inputs' checksums in `results/c49_lists.json`.
+
+| list | instances | families | on disk |
+|---|---:|---:|---:|
+| solved sample | 450 | 154 | 16 |
+| frontier (groups A to C, open) | 192 | 15 | 100 |
+| controls (group D, open) | 65 | 65 | 0 |
+| all | 707 | | 116 |
+
+- **The names:** the metadata names each instance by GBD's hash, the MD5 of the file's numbers (digits and '-' outside comment and `p` lines) joined by single spaces, the file as distributed, with the hard clauses' top weight. It matches the files on disk of `generalized-ising`, `set-covering`, `frb` and `drmx-atmostk`. The files on disk of `kbtree` and `maxclique` (the MaxSAT Lib's master set of April 2020) match no hash: they are other versions of these instances.
+- **On disk** (`results/c49_local.csv`, 1,315 files hashed): 57 of the 66 unweighted frontier instances of group A (`max-cut`, `ramsey-numbers`), the 21 of `generalized-ising-model` and the 22 of `set-covering`; of the solved sample 16.
+- **The other 591**, from 152 families: the MaxSAT Lib lists 51 unweighted and 41 weighted families (its master set), so it lacks the families added since 2020 and has other versions of some. The evaluations' collection on Zenodo (record 21283148, version 2026; its `meta.db` and `base.db` are ours, by MD5) stores every instance under its hash, one zip per submission year. The 591 lie in 14 zips, 54.8 GiB in all: 2019 (28 instances, 10.8 GiB), 2020 (55, 17.4 GiB), 2021 (19, 3.6 GiB), 2026 (86, 16.9 GiB), and 10 smaller zips with 403 instances in 6.2 GiB (163 of them in `unknown.zip`, 1.4 GiB). The disk has 1.0 TiB free.
+
+## C47, step 1: the budget's measure against what the encoder writes (23 November)
+
+**What was done** (PLAN.md, C47; the user: "Yes, start C47's first step"). No solver runs. `tools/analysis/c47_measure.py` is a copy of both encoders in Python (MaxACDC's and WMaxACDC's `encInit`, `encSelect`, `encInline` and `encFlush`). It reads the dumps of C46's identity check (`results/raw/c46_check/identity/`: the default switches of C35's encoder check, 560 files in six families). From each dump's formula it builds the constraints, selects them by the delay gate and the budget, writes them and inlines the auxiliary variables. On all 560 files it gives the dump's constraints, the encoder's counters and every clause written, in the same order (`check`). Only then are its numbers per constraint used. Results: `results/c47_measures_<family>.csv` (one row per file, measure and budget) and `.json` (the default run's constraints by list and form).
+
+**The current measure.** The budget keeps a constraint while the sum of the estimates fits in 2 times the formula's clauses, separately for Lemma 2.4′'s constraints (strict) and the non-strict ones (ns). The estimate counts the chosen form's clauses and auxiliary variables, each term's definition (2 for [D = 0], 1 + |E| for [E = 1]) and each long escape (m literals), all before the inlining.
+
+| family | list | form | constraints | estimate | clauses written | literals written | estimate / clauses | literals per clause |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| set-covering | ns | plain | 4,936 | 386,100 | 345,040 | 972,481 | 1.12 | 2.8 |
+| set-covering | strict | plain | 19,305 | 557,688 | 185,896 | 54,408,652 | 3.00 | 292.7 |
+| kbtree | ns | plain | 120 | 2,943 | 2,134 | 9,995 | 1.38 | 4.7 |
+| kbtree | strict | gte | 134 | 15,635 | 9,743 | 35,641 | 1.60 | 3.7 |
+| kbtree | strict | one | 2,518 | 7,023 | 5,221 | 12,820 | 1.35 | 2.5 |
+| kbtree | strict | plain | 621 | 22,034 | 12,829 | 57,826 | 1.72 | 4.5 |
+| kbtree | strict | seq | 717 | 62,997 | 35,289 | 150,248 | 1.79 | 4.3 |
+| qcp (w) | ns | plain | 2 | 2 | 2 | 12 | 1.00 | 6.0 |
+| qcp (w) | strict | one | 8,325 | 80,810 | 30,480 | 60,960 | 2.65 | 2.0 |
+| qcp (w) | strict | plain | 296 | 70,237 | 26,607 | 75,029 | 2.64 | 2.8 |
+| drmx-atmostk (w) | strict | one | 4,549 | 50,821 | 37,097 | 123,907 | 1.37 | 3.3 |
+| drmx-cryptogen (w) | strict | one | 9,540 | 63,310 | 46,220 | 177,040 | 1.37 | 3.8 |
+| mpe (w) | strict | one | 85,537 | 323,626 | 190,084 | 380,168 | 1.70 | 2.0 |
+
+The constraints kept by the default run, all files of each family; written: after the inlining, in the run.
+
+- **The estimate is 1.35 to 3.0 times the clauses written** for the strict constraints (1.0 to 1.4 for the non-strict ones), since the inlining removes most of the term and escape variables it counts. So budget 2 keeps less than 2 times the formula's clauses.
+- **On set covering, 98% of the literals written are copies of the soft coverage clauses.** A set's strict constraint has bound 0 and one term [D = 0] for each of its elements; after the inlining it writes (l, D) for each element, which is that element's coverage clause. So each coverage clause is written once for every set it holds: 293 literals per clause, 55.4 million literals on the 55 files. Written once each, they would be 8.6 million. The duplicates add nothing to what the constraints say.
+- **Where the budget binds:** set covering (55 of 55 files), kbtree (36 of 54), qcp (25 of 25), drmx-atmostk (24 of 36). On mpe and drmx-cryptogen it keeps every candidate (the delay gate decides on drmx-cryptogen), and no measure changes the encoding.
+
+**Each measure, simulated.** The copy writes each candidate alone and inlines it. Alone, a constraint writes what it writes in the run, except where several escapes share a hard clause's chains (qcp, drmx-atmostk): there alone is larger. The budget then selects in its order (delay, degree, size, index) with first fit, by each measure, and the copy writes the kept constraints together, so the sizes below are what the encoder would write.
+- `now`: the current estimate, against the formula's clauses.
+- `clauses`: the clauses written after the inlining, against the formula's clauses.
+- `literals`: the literals written after the inlining, against the formula's literals.
+- `both`: the literals and the clauses, each within its budget (in the order of the literals).
+
+| family | measure | budget | clauses / formula | literals / formula | max literals / formula | constraints kept |
+|---|---|---:|---:|---:|---:|---:|
+| set-covering | now | 2 | 2.47 | 6.77 | 7.29 | 24,241 |
+| set-covering | clauses | 2 | 3.93 | 18.33 | 21.72 | 55,909 |
+| set-covering | literals | 2 | 6.84 | 3.98 | 4.00 | 26,225 |
+| set-covering | both | 2 | 2.22 | 2.56 | 3.98 | 24,354 |
+| set-covering | both | 1 | 1.08 | 1.25 | 1.99 | 12,519 |
+| kbtree | now | 2 | 1.12 | 1.56 | 2.47 | 4,110 |
+| kbtree | clauses | 2 | 1.49 | 2.22 | 3.57 | 4,450 |
+| kbtree | literals | 2 | 1.27 | 1.96 | 2.69 | 4,229 |
+| kbtree | both | 2 | 1.27 | 1.96 | 2.69 | 4,229 |
+| kbtree | both | 1 | 0.71 | 0.99 | 1.69 | 3,647 |
+| qcp (w) | now | 2 | 0.87 | 0.79 | 1.02 | 8,623 |
+| qcp (w) | clauses | 2 | 1.10 | 1.04 | 1.26 | 8,726 |
+| qcp (w) | literals | 2 | 1.10 | 1.04 | 1.26 | 8,726 |
+| qcp (w) | both | 2 | 1.10 | 1.04 | 1.26 | 8,726 |
+| qcp (w) | both | 1 | 0.70 | 0.59 | 0.84 | 8,516 |
+| drmx-atmostk (w) | now | 2 | 1.39 | 1.33 | 1.72 | 4,549 |
+| drmx-atmostk (w) | clauses | 2 | 1.74 | 1.62 | 2.37 | 5,247 |
+| drmx-atmostk (w) | literals | 2 | 1.66 | 1.86 | 2.00 | 5,348 |
+| drmx-atmostk (w) | both | 2 | 1.66 | 1.61 | 2.00 | 5,183 |
+| drmx-atmostk (w) | both | 1 | 0.92 | 0.89 | 1.00 | 3,524 |
+
+Medians over the files; max: the largest ratio of a file; constraints kept: both lists, all files. The budget applies to each list, so a measure allows up to 2 times its budget in all.
+
+- **`clauses` alone lets in more copies:** set covering's literals rise from 6.8 to 18.3 times the formula's.
+- **`literals` alone lets in short clauses:** set covering's clauses rise to 6.8 times the formula's (13 to 61 times on scpnre to scpnrh), from the non-strict constraints' definitions of two literals.
+- **`both` at budget 2** writes 2.22 times set covering's clauses and 2.56 times its literals (6.77 now), with as many constraints in all (24,354 against 24,241). On kbtree, qcp and drmx-atmostk it keeps 3%, 1% (every candidate) and 14% more constraints than now, with at most 2.69 times the formula's literals. Budget 1 about halves these sizes.
+
+| set covering | files | now: literals / formula, clauses / formula, kept | both, budget 2 | both, budget 1 |
+|---|---:|---|---|---|
+| scpnre to scpnrh | 20 | 7.23, 1.30, 5,042 | 2.03, 0.82, 1,655 | 0.98, 0.09, 872 |
+| scp4, scp5, scp6 | 25 | 4.31, 2.55, 10,724 | 3.06, 2.25, 6,483 | 1.52, 1.12, 3,542 |
+| scpcyc | 6 | 2.31, 2.12, 8,449 | 3.94, 3.48, 16,176 | 1.97, 1.74, 8,086 |
+| scpclr | 4 | 1.27, 0.62, 26 | 1.94, 0.97, 40 | 0.93, 0.49, 19 |
+
+- On scpnre to scpnrh (where C46 found 1.1 to 1.8 times MaxCDCL's peak memory) `both` at budget 2 writes 2.03 times the formula's literals instead of 7.23, with a third of the constraints. On scpcyc, whose coverage clauses have 4 literals, it keeps about twice as many as now: the current estimate's definitions made the budget stricter there than intended.
+
+**How the candidates were sized.** On set covering's 20 largest files (5,000 or 10,000 candidates per list) writing each candidate alone would take hours in Python, so:
+- a constraint with bound 0 and no escape (every strict constraint of set covering) writes, after the inlining, (l, D) for each [D = 0], the |E| clauses (l, −e) for each [E = 1] and (l, −u) for each one-literal term: each term variable has one negative clause and is inlined in round 1. This is a formula.
+- A non-strict constraint of set covering's shape with 23 or more terms has one plain clause; a second formula gives its size: none of its term variables is inlined in round 1, the first one is inlined in round 2 when its resolvents have at most 200 literals, and then no other one.
+- For the others a lower bound orders the candidates (valid for set covering's shape: no hard clause, long soft clauses all positive, soft units all negative, so no resolvent is a tautology), and one is written alone only when it comes first. First fit within a group of equal keys stops at the first candidate that does not fit in the measure that orders.
+- The formulas and the bound were checked against the candidates written alone: all 77,054 candidates of set covering's 32 smaller files, kbtree's 4,682, and a sample of 88 on six large files. Of set covering's 411,252 candidates, 165,201 were sized by formula and 90,055 alone; the others came after the first that did not fit.
+
+**What set covering's constraints prune** (the user, on the proposal: "But then we will store much less constraints, i.e., we will lose pruning power?"; `c47_measure.py hardened`). On set covering, Lemma 2.4′'s constraint of a set says: if the set is not taken, each of its elements is covered by another set. After the inlining these are exactly the elements' coverage clauses, written as hard clauses. So these constraints together make the coverage clauses hard, and a constraint whose elements' clauses another kept constraint has already written prunes nothing more.
+
+| set covering | files | Lemma 2.4′ constraints kept now | coverage clauses hard now | their literals now / formula | all constraints, each clause once: literals / formula |
+|---|---:|---|---|---:|---:|
+| scpnre to scpnrh | 20 | 4,964 of 150,000 | 14,982 of 15,000 | 7.13 | 0.98 |
+| scp4, scp5, scp6 | 25 | 9,430 of 33,524 | 4,942 of 5,000 | 4.59 | 0.83 |
+| scpcyc | 6 | 4,885 of 20,352 | 18,384 of 46,992 | 0.86 | 0.90 |
+| scpclr | 4 | 26 of 1,750 | 1,889 of 7,676 | 1.13 | 1.00 |
+
+- On scpnre to scpnrh the 3% of constraints that the budget keeps already make 99.9% of the coverage clauses hard, and write them 7.1 times over in literals. All 150,000 constraints, with each identical clause written once, cost 0.98 times the formula's literals and make every coverage clause hard.
+- On scpcyc and scpclr the budget keeps constraints that harden 39% and 25% of the coverage clauses; all of them, each clause once, cost 0.90 and 1.00 times the formula's literals.
+- The non-strict constraints (a taken set covers at least one element that no other taken set covers) write clauses of their own, each different. `both` at budget 2 keeps 6,327 of them on set covering, against 4,936 now.
+- **The revised proposal:** write each identical clause once, and let the budget count what a constraint adds: its clauses and literals after the inlining that are not written yet, each within 2 times the formula's. Then all of set covering's Lemma 2.4′ constraints fit. With `both` at budget 2 as simulated (duplicates counted), qcp, drmx-atmostk, drmx-cryptogen and mpe keep at least as many constraints as now in every file, and kbtree keeps 1 to 4 fewer on 8 of its 54 files (965 against 987 there), where the encoding has 2.1 to 2.5 times the formula's literals now; counting only what a constraint adds can only keep more.
+- **The other families write duplicates too** (the dumps): mpe writes every clause twice (95,042 of its 190,084 clauses are repeats: the clause (−x, −y) of an at-most-one pair comes from the constraint of x and from that of y), drmx-cryptogen 17% repeats, qcp 14%, kbtree 3%, drmx-atmostk 3%.
+
+## C49, step 2: the instances on disk (23 November)
+
+**The download** (PLAN.md, C49; the user: "Yes, download the 14 zips"). `data/fetch_collection.sh` fetched the 14 zips of the evaluations' collection on Zenodo (record 21283148, version 2026), 58,888,821,962 bytes, from 11:39 to 14:20. Each matched the MD5 sum Zenodo gives (`data/mse/collection/download.log`: 0 failed).
+
+**The files.** `tools/analysis/c49_lists.py unpack` took the chosen instances out of the zips (the zip's CRC checks each file) into `data/mse/collection/files/`: 588 files `<hash>.wcnf.xz` (normalized WCNF), 3.0 GB, each passing `xz -t`. All 707 rows of `results/c49_lists.csv` now name a file on disk.
+
+| list | instances | on disk |
+|---|---:|---:|
+| solved sample | 450 | 450 |
+| frontier (groups A to C, open) | 192 | 192 |
+| controls (group D, open) | 65 | 65 |
+| all | 707 | 707 |
+
+- **704 files for 707 rows:** 3 instances are in both the unweighted and the weighted track (`rna-alignment`, solved; `railway-transport`, solved and control), drawn in both kinds. Each is a row of its own and is run by the solver of each kind.
+- **The zips stay** in `data/mse/collection/` (54.8 GiB; the disk has 1.0 TiB free).
+
+## C47, step 2: the new budget and identical clauses written once, in both solvers, checked (23 November)
+
+**The code** (PLAN.md, C47 step 2; the user: "Yes, start C47 step 2 with the code and checks"). Both encoders (`maxacdc/code/core/AcdcEncode.cc`, `wmaxacdc/code/core/AcdcEncode.cc`), two switches with `-acdc-encode`, off by default (FORK.md of each fork):
+- `-acdc-budget-measure=1`: each candidate the delay gate keeps is sized after the inlining, by formula (bound 0 after the gcd and no escape; in MaxACDC also set covering's non-strict shape with 23 or more terms) or written alone into the buffer, inlined on its own clauses and removed again; the candidates go by delay, degree and then their literals; each is kept while the clauses and literals it adds fit in 2 times the formula's clauses and literals (each list apart, as before), and a clause without auxiliary variables that a kept constraint has already written adds nothing. A kept constraint with bound 0 and no escape is written in its inlined form, each clause once.
+- `-acdc-dedup`: each identical clause is written once.
+- **Found while checking, and fixed:** written as before, every kept constraint first wrote its term definitions, each with a copy of its soft clause. With all of set covering's Lemma 2.4′ constraints kept, the buffer then held about 500 million literals on `scpnrf1` before the inlining (counted from the term definitions), for 0.5 million written. Written in their inlined form, the encoder's peak on `scpnrf1` is 145 MiB, against 206 MiB with the current default (debug build, 8 s run, `/usr/bin/time -l`).
+
+**The check** (`tools/analysis/c47_check.py`; outputs in `results/raw/c47_check/`). The debug builds run every file of C35's encoder check (560) once in each of three modes with the default switches and `-acdc-encode-dump`: `old` (the default), `dedup` (`-acdc-dedup`), `new` (`-acdc-budget-measure=1 -acdc-dedup`); every encoder finished within 3 s of CPU.
+- `old` gives, on all 560 files, the dump of C46's identity check, line for line: the code's reorganization changed nothing in the default.
+- All 1,680 dumps equal what the Python copy computes from their formulas (`c47_measure.py`, which follows the new switches): the constraints, the counters (the new ones too) and every clause, in order.
+- **The gate** (`results/raw/c47_check/gate.sh`, `gate.log`): C46's gate with three new fuzzer configurations per solver (the default with `-acdc-dedup`; with `-acdc-budget-measure=1 -acdc-dedup`; budgets of 0.3 with the new measure), the encoder test with `-acdc-dedup`, and WMaxACDC's brute-force check of its kept constraints under the new budget: 0 failures (MaxACDC: 36 regressions and 1,000 random instances per seed and draw, 18 configurations; WMaxACDC: 5 and 1,000, 14 configurations; 128 unit tests).
+
+| family | mode | constraints kept | clauses / formula | literals / formula | max literals / formula | identical clauses skipped | encoder s, max |
+|---|---|---:|---:|---:|---:|---:|---:|
+| set-covering | old | 24,241 | 2.47 | 6.77 | 7.29 | 0 | 0.54 |
+| set-covering | dedup | 24,241 | 1.97 | 1.45 | 1.96 | 145,699 | 0.50 |
+| set-covering | new | 211,953 | 2.07 | 1.47 | 2.84 | 8,064,067 | 1.31 |
+| kbtree | old | 4,110 | 1.12 | 1.56 | 2.47 | 0 | 0.00 |
+| kbtree | dedup | 4,110 | 1.10 | 1.54 | 2.33 | 1,871 | 0.00 |
+| kbtree | new | 4,257 | 1.25 | 1.96 | 2.69 | 2,072 | 0.00 |
+| qcp (w) | old | 8,623 | 0.87 | 0.79 | 1.02 | 0 | 0.01 |
+| qcp (w) | dedup | 8,623 | 0.74 | 0.68 | 0.74 | 9,790 | 0.01 |
+| qcp (w) | new | 8,726 | 0.97 | 0.94 | 0.98 | 9,790 | 0.01 |
+| drmx-atmostk (w) | old | 4,549 | 1.39 | 1.33 | 1.72 | 0 | 0.01 |
+| drmx-atmostk (w) | dedup | 4,549 | 1.34 | 1.28 | 1.71 | 958 | 0.01 |
+| drmx-atmostk (w) | new | 5,210 | 1.65 | 1.61 | 2.00 | 1,142 | 0.01 |
+| drmx-cryptogen (w) | old | 9,540 | 0.11 | 0.11 | 0.32 | 0 | 0.05 |
+| drmx-cryptogen (w) | dedup | 9,540 | 0.11 | 0.11 | 0.24 | 8,000 | 0.05 |
+| drmx-cryptogen (w) | new | 9,540 | 0.11 | 0.11 | 0.24 | 8,000 | 0.05 |
+| mpe (w) | old | 85,537 | 0.31 | 0.22 | 0.65 | 0 | 0.01 |
+| mpe (w) | dedup | 85,537 | 0.15 | 0.11 | 0.33 | 95,042 | 0.01 |
+| mpe (w) | new | 85,537 | 0.15 | 0.11 | 0.33 | 95,042 | 0.01 |
+
+Medians over the files of what is written after the inlining against the formula the constraints are computed from; constraints kept: both lists, all files; encoder seconds: debug build.
+
+- **Set covering:** the new mode keeps 8.7 times as many constraints (all its Lemma 2.4′ constraints, and more non-strict ones) and writes 1.47 times the formula's literals instead of 6.77. Writing identical clauses once alone gives 1.45 with today's constraints.
+- **mpe writes half its clauses** with `-acdc-dedup` (the at-most-one clause (−x, −y) came from the constraints of x and of y); drmx-cryptogen 17% fewer.
+- **kbtree, qcp, drmx-atmostk:** the new measure keeps 4%, 1% and 15% more constraints, at most 2.69 times the formula's literals.
+- The search is not measured here: time, pruning and peak memory during the search need timed runs of the release builds.
+
+
+## C47, step 2, part 3: the timed runs, stopped (23 November)
+
+**Run** (the user: "Yes, start the timed runs"; `tools/analysis/c47_runs.py`): 216 instances (set covering 55, kbtree 54, qcp 25, drmx-atmostk 36, drmx-cryptogen 40, C35's six mpe networks), the release builds without switches, with the default and with `-acdc-budget-measure=1 -acdc-dedup`, 300 s, seed 1, 6 at a time, from 18:47. **Stopped by the user at 19:21** after 36 runs, 12 set-covering files in all three configurations (`results/c47_runs.csv`): "I made again the mistake to allow you a longer run without asking for a justification first. I shouldn't trust you so much."
+
+- **Set covering could not show the switches' effect.** On all 12 files every configuration proved the lower bound 16 within 0.06 s, did not raise it in the remaining 299 s, and found no solution, as C46's 20-s runs had shown on 53 of the 55 files.
+- **The rest of the batch could show it on 46 instances only:** kbtree 28, drmx-cryptogen 10, mpe 6, drmx-atmostk 2, where the switches change the encoding and the default does not solve within 3 s. qcp and drmx-atmostk are solved within 3 s; on 36 files the switches write the default's clauses.
+- **Memory in the 36 runs:** 0.80 to 0.91 times MaxCDCL's with the default, 0.87 to 1.13 with both switches.
+
+## C49: the old gains with the current code (23 November)
+
+**The question** (the user: "Create a sample first that will take something like 1-2 hours", then "Run the sample only for (W)MaxACDC if we indeed have time and memory for (W)MaxCDCL"). On the known instances where the constraints gained, does the current code (C43 to C47 came after those runs) still take about the old time, and does its peak memory stay close to (W)MaxCDCL's over whole runs?
+
+**Run** (`tools/analysis/c49_gains.py`; `results/c49_gains.csv`, outputs in `results/raw/c49_gains/out/`). The instances of three earlier batches that one of the two solvers solved, one of them in more than 5 s, losses included: MaxACDC on the 6-regular spin glasses of C35's screen (11), WMaxACDC on Biq Mac's Ising set in C41's screen (13) and on the mpe networks it solved in C43's 20-minute runs (33). The release builds of C47's runs (MaxACDC `3fa7877a05ad`, WMaxACDC `9d500a33d81d`), the default switches (those of the old runs), seed 1, a limit of twice the old time (at least 60 s), 6 at a time; 23 Nov, 20:19 to 20:41. (W)MaxCDCL was not run: its code path is unchanged, and its time and peak memory come from the old runs (on 10 instances from its longer runs, where it did not finish within the batch's limit).
+
+| set | instances | solved: old, now | same search as the old run | time / (W)MaxCDCL where both solve: old, now | peak memory / (W)MaxCDCL: old median, largest; now median, largest |
+|---|---:|---|---|---|---|
+| MaxACDC, spin glasses | 11 | 11, 11 | 11 of 11 | 0.59, 0.58 | 0.86, 1.43; 0.96, 1.26 |
+| WMaxACDC, Ising set | 13 | 12, 13 | 9 of 12 | 0.66 (12), 0.70 (13) | 1.03, 1.29; 0.95, 1.35 |
+| WMaxACDC, mpe | 33 | 33, 33 | 33 of 33 | 0.58, 0.50 | 1.42, 5.20; 0.86, 1.48 |
+
+Same search: the same conflicts and outcome as the old run (the old run of `t3g6_5555` was stopped by its limit, so it does not compare). Time ratios: geometric means.
+
+- **The search is the old one on 53 of 56 instances, so those gains stand.** The times are 1 to 3% lower (the release build); on the dense mpe networks up to 46% lower (`30-6_network-4`: 153 to 82 s; `50-5_network-2`: 680 to 473 s), from C44's faster pair search before the first lower bound.
+- **Three of the six Ising chains of 100 spins search differently** (C46's pair search; its check had found two): `ising2.5-100_5555` 316 s against 299, `ising2.5-100_6666` 198 against 179, `ising3.0-100_7777` 143 against 119; still 0.49 to 0.77 of WMaxCDCL's time. In the terms of C41's 5-minute screen, `ising2.5-100_5555` now misses the 300 s, so the screen would count 17 of 48 solved instead of 18 (WMaxCDCL 15).
+- **`t3g6_5555` stays a loss:** solved in 342 s (not in C41's 300 s), against WMaxCDCL's 274 s.
+- **Peak memory to solve is now close to (W)MaxCDCL's:** medians 0.86 to 0.96, largest 1.48 (`50-5_network-10`, 168 MiB against 113), against up to 5.20 before C46 (`50-5_network-2`: 1,178 MiB, now 252, WMaxCDCL 227). Part of the lower ratios comes from the shorter runs: at equal times, C46's 20-s runs gave 1.21 to 1.90 on the dense mpe networks.
+- One seed; the memory of runs of 5 to 50 MiB varies by a few MiB between builds (C45).
+
+## C49, step 4: the encoder check on the 674 smaller instances (23 November)
+
+**Run** (the user: "OK, you can run the encoder on all 707 instances"; `tools/analysis/c49_enccheck.py`; `results/c49_enccheck.csv`, outputs in `results/raw/c49_enccheck/out/`). The 674 instances of C49's lists with at most 200 MiB of text (the 33 larger wait for a go), the release builds of C47's runs (MaxACDC on the unweighted lists, WMaxACDC on the weighted ones), the default switches, seed 1; 3 s of CPU, repeated with 30 and 120 s where the encoder had not run; 6 at a time; 21:01 to 21:58 (the 62 runs that never reached the encoder took most of the hour: three runs each).
+
+| list | kind | instances | encoder ran | wrote clauses | counting constraints | crashes | encoder s: median, largest | peak MiB: median, largest |
+|---|---|---:|---:|---:|---:|---:|---|---|
+| solved | unweighted | 209 | 193 | 159 | 14 | 0 | 0.03, 122.6 | 39, 3,578 |
+| solved | weighted | 217 | 194 | 168 | 11 | 1 | 0.06, 88.5 | 85, 7,185 |
+| frontier | unweighted | 124 | 111 | 108 | 83 | 0 | 0.00, 56.5 | 34, 5,963 |
+| frontier | weighted | 65 | 65 | 25 | 40 | 0 | 0.02, 10.8 | 94, 521 |
+| control | unweighted | 31 | 26 | 23 | 0 | 0 | 3.89, 53.1 | 214, 1,791 |
+| control | weighted | 28 | 23 | 22 | 1 | 0 | 1.74, 49.7 | 273, 2,516 |
+
+- **The encoder is slow on formulas with many hard clauses.** It took more than 5 s on 99 instances, more than 30 s on 27 and more than 60 s on 7 (`jobshop` 122.6 s, `highschool-timetabling` 88.5 s, `fault-diagnosis` 75.9 s). These formulas have a median of 503,000 hard clauses and 607 soft ones, against 6,346 and 1,200 where the encoder takes at most 5 s, and the encoder writes few clauses there (a median of 3,952; on `protein-ins` 58 s and none). Its time counts in our CPU time, and (W)MaxCDCL does not spend it.
+- **On 62 instances the solver did not reach the search within 120 s** ("outside the search"): 10 of `optimizing-bdds`, 5 of `planning-bnn`, 4 of `program-disambiguation`, 4 of `railway-transport`, and others; 13 of them frontier instances; files of 6 to 194 MiB of text. MaxACDC printed nothing before the interruption, WMaxACDC its first lines up to the initial bounds. Whether the time went to (W)MaxCDCL's own start or to our encoder, which runs before the search, needs (W)MaxCDCL's runs on the same files: the encoder's slow cases above reach 122 s.
+- **One crash:** WMaxACDC on `shifted-sphere` (a solved weighted instance, BMO with 41 layers) stopped with a segmentation fault (exit -11) in the 120-s run, while WMaxCDCL's code hardened layer 2 of the BMO instance; no line of our encoder was printed. Whether WMaxCDCL crashes there too needs its own run.
+- **The largest peaks** are 7,185 MiB (`relational-inference`, 56 MiB of text, the encoder not reached), 5,963 MiB (`SeanSafarpour`, a frontier instance, 87 MiB of text) and 4,852 MiB (`program-disambiguation`, frontier, the encoder not reached). (W)MaxCDCL's memory on these files is not known yet.
+- **The frontier:** of the 189 frontier instances run, the encoder wrote counting constraints on 123 (83 unweighted, 40 weighted).
+
+## C51: the escape tests that can change the encoding, checked (23 November)
+
+**The change** (the user, after the discussion: "Yes, replace it with that rule"; both encoders, `core/AcdcEncode.cc`; `maxacdc/FORK.md`, `wmaxacdc/FORK.md`). The two-literal escapes are tested first, since a refuted one gives a unit. A longer escape is tested only if its result can change what is written: when the delay without the escapes plus the two-literal escapes left already passes `-acdc-max-delay`, the gate drops the constraint whatever the longer ones give. The ticks bound stays as a safety net at 10^9 (`-acdc-esc-ticks`). A first version that bounded the tests by ticks alone (10^8), in the order of the tests, was coded before the discussion and replaced.
+
+**Checks** (`tools/analysis/c51_check.py`, label `c51_rule_check`; `results/c51_rule_check.csv`; the gate in `results/raw/c51_rule_check/gate.log`):
+
+| family | files | units, constraints and clauses as before | files with tests left out by the rule | largest test work (ticks) |
+|---|---:|---:|---:|---:|
+| set-covering | 55 | 55 | 0 | 0 |
+| kbtree | 54 | 54 | 54 | 5,990 |
+| drmx-atmostk | 36 | 36 | 0 | 539,952 |
+| drmx-cryptogen | 40 | 40 | 0 | 3,601,360 |
+| qcp | 25 | 25 | 0 | 6,960 |
+| mpe | 350 | 350 | 0 | 1,329 |
+
+- **The encoding is the same on all 560 files.** The comparison leaves out the dump's "dead" lines and the counters of the tests; on the 54 kbtree files the tests left out had refuted nothing before.
+- **On mpe the rule leaves no test out** and the tests' work is the same as before, so its search should be too; a run has to show it.
+- **The safety net was never reached** (at most 3.6 million ticks against 10^9).
+- **The gate passed** with 0 failures: both fuzzers with their 20 and 16 configurations, two of which reach the safety net early (`-acdc-esc-ticks=1` and `=300`), the encoder tests, WMaxACDC's brute-force checks and the unit tests.
+
+## C51: the long test of the gate rule with the 10^9-tick net (23 and 24 November)
+
+**Run** (the user: "Why not try to fix something and then run a long test again?"; `tools/analysis/c51_enccheck.py`; `results/c51_enccheck.csv`, outputs in `results/raw/c51_enccheck/out/`). C49's encoder check with the release builds of the gate rule and the net (MaxACDC `c7785b8b4ea0`, WMaxACDC `7e6e1e86b88b`) on all 707 instances of C49's lists: the 674 files of at most 200 MiB of text 6 at a time, the 27 up to 1 GiB 3 at a time, the 6 largest alone, a guard at 28,000 MiB; 23 Nov 23:32 to 24 Nov 00:46.
+
+| list | kind | instances | encoder ran | wrote clauses | counting constraints | crashes | encoder s: median, largest | peak MiB: median, largest |
+|---|---|---:|---:|---:|---:|---:|---|---|
+| solved | unweighted | 219 | 213 | 179 | 16 | 0 | 0.08, 45.1 | 46, 12,737 |
+| solved | weighted | 231 | 214 | 185 | 11 | 1 | 0.08, 17.3 | 107, 20,775 |
+| frontier | unweighted | 127 | 125 | 122 | 86 | 0 | 0.01, 22.7 | 36, 11,060 |
+| frontier | weighted | 65 | 65 | 25 | 40 | 0 | 0.02, 8.6 | 96, 534 |
+| control | unweighted | 34 | 33 | 30 | 0 | 0 | 2.84, 18.7 | 221, 5,906 |
+| control | weighted | 31 | 28 | 27 | 1 | 0 | 2.39, 19.3 | 375, 20,822 |
+
+- **Against C49's check, on the 674 files in both:** the encoder ran on 658 (612 before); it took more than 5 s on 69 (99), more than 30 s on 1 (27).
+- **The net decided on 157 instances**, where 10^9 ticks took 10 to 19 s (50 to 100 million ticks per second on these formulas, against the 1 to 3 s I had assumed), and it cut tests in the order of the variables. What it cost where the tests had found something: `fault-diagnosis` 23 units instead of 100,078, `highschool-timetabling` 844 instead of 9,547; the constraints kept changed too (`jobshop` 577 instead of 1,505, `quadratic-assignment` 592 instead of 1,148), since untested escapes keep constraints longer. On 58 of the 98 formulas slow before the fix the tests had found no unit (`protein-ins`: 5.3 million tests, nothing).
+- **29 runs did not reach the search within 120 s**, 13 of them among the 33 larger files (`bnn-verification` 4, `minimum-weight-dominating-set`, `phylogenetic-trees`, `exploit-synthesis`, `decision-trees`); the others include `planning-bnn` (3), `shifted-rosenbrock-function` (3), `oblique-decision-trees` (3).
+- **The crash on `shifted-sphere` remains** (segmentation fault while WMaxCDCL's code hardens a BMO layer).
+- **Memory:** no run reached the guard; the largest peaks are 20.8 GB (`bnn-verification`, not reaching the encoder) and 17.5 GB on the largest file (`university-course-timetabling`, 302 million clauses), which WMaxACDC solved in 99 s.
+- These results led to the yield prediction (C51, 24 Nov): the tests in a random order, a phase stopped when its yield is predicted too low.
+
+## C51: the long test of the random order with the yield stop (24 November)
+
+**Run** (the user: "You choose the seed and run the simpler version"; `tools/analysis/c51_enccheck.py --label c51_yield_enccheck`; `results/c51_yield_enccheck.csv`). C49's encoder check with the release builds of the yield version (MaxACDC `6ebdaaa20922`, WMaxACDC `b64226c6a657`; seed 1, a phase stopped when the upper 95% bound on its yield falls below one result per 10^7 ticks, the 10^9-tick net kept) on all 707 instances, as the previous long test; 01:03 to 02:22.
+
+| version (all 707) | encoder ran | encoder > 1 s | > 5 s | > 20 s | encoder time, total | units found | escapes refuted | net reached | phases stopped |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| gate rule + net | 678 | 234 | 82 | 4 | 1,227 s | 252,291 | 1,561,744 | 157 | — |
+| random order + yield stop | 679 | 198 | 126 | 22 | 2,026 s | 706,235 | 1,165,900 | 107 | 95 |
+
+- **Where the tests find nothing, the phases stop:** `protein-ins` 0.3 s (5.1 s with the gate rule and the net, 57.8 s before C51), `rna-alignment` 0.2 s (5.0, 58.8), `inductive-logic-programming` 1.4 s (17.3, 74.9).
+- **Where they find units, the units are kept:** `fault-diagnosis` 100,035 units in 4.0 s (23 with the net in the order of the variables, 100,078 with every test made in 75.9 s); `program-disambiguation` 117,756 units (1,417; C49's run never reached its encoder). In all 2.8 times the units of the previous version.
+- **The net costs more time now:** on the 107 instances where it decides, the encoder takes a median 12.5 s (at most 47.1 s): 10^9 ticks take about four times as long as in the order of the variables (`highschool-timetabling` 20.2 s against 5.3 s with the same net), presumably because consecutive tests in a random order touch distant memory. (Corrected 24 Nov: over the 92 instances where both versions ran to the net, the median is 2.5 times, quartiles 1.7 and 3.5; see the section on the switch below.) Hence 126 instances above 5 s against 82, and 2,026 s of encoder time against 1,227 s.
+- **28 runs did not reach the search within 120 s** (29 before), 13 of them among the larger files; the crash on `shifted-sphere` remains; the largest peak is 21.5 GB (`bnn-verification`), no run reached the 28,000-MiB guard.
+- Against C49's check, on its 674 files: the encoder ran on 659 (612); more than 5 s on 110 (99), more than 30 s on 2 (27).
+
+## C51: the gains' mpe networks with the yield version (24 November)
+
+**Run** (the user: "Yes"; `tools/analysis/c49_gains.py run --label c51_gains_mpe --current --sets mpe`; `results/c51_gains_mpe.csv`). The 33 mpe networks of the gains sample with the yield version's release builds (WMaxACDC `b64226c6a657`), as `c49_gains.py` (seed 1, twice the old time as the limit, 6 at a time), right after the long test; 02:22 to 02:40. (The chain's log shows its two echo times as 02:11, when the script was written: `$(date)` was expanded then.)
+
+| set | instances | solved: old, now | same search as the old run | time / WMaxCDCL where both solve: old, now (geometric means) | memory / WMaxCDCL: old median, largest; now median, largest |
+|---|---:|---|---|---|---|
+| mpe | 33 | 33, 33 | 0 of 33 | 0.58, 0.49 | 1.42, 5.20; 0.77, 1.47 |
+
+- **The search changed on all 33 networks**, as expected: the tests' random order changes the order of the propagations and with it the solver's watch lists.
+- **The gain holds:** 0.49 of WMaxCDCL's time (0.58 in the old runs, 0.50 with C47's builds and the old order). Per network the time moves both ways, as with another seed: `random-net-100-2_network-4` 0.84 of WMaxCDCL's time against 0.53, `random-net-40-5_network-4` 0.25 against 0.77. Every network stays faster than WMaxCDCL except `random-net-30-5_network-10`, which was already a loss (1.25 against 1.83).
+- **Memory to solve** is a median 0.77 of WMaxCDCL's, at most 1.47.
+
+## C51: the switch to the list's order and the records of refuted escapes (24 November)
+
+**Why** (the user: "Can we just switch back the order after our trial that decided that we should continue?", then "Yes, implement both"; `PLAN.md`, C51). From the two long tests above: where both versions ran to the net (92 instances), 10^9 ticks took a median 12.2 s in the random order against 4.6 s in the variables' order (2.5 times; quartiles 1.7 and 3.5; about the same at every file size: 2.2 below 10 MiB of text, 2.6 up to 50, 2.9 up to 200, 2.0 above). And the net counts the ticks of all rounds while each round tests its escapes again: when it ran out before the last round, the escapes removed in the earlier rounds came back (14 of the 107 instances where it decided showed no result in their last round; the records show that on 11 of them the tests had found escapes in earlier rounds). The change (both solvers; `maxacdc/FORK.md`): a phase's random order is a trial that switches to the list's order once even the lower 95% bound on its yield is above one result per 10^7 ticks (`esc_switches`); the escapes refuted in a round are kept as records and left out in the later rounds without a test (`esc_carried`).
+
+**Checks:**
+- **60 real files** with two rounds or more and escapes removed in the last round, smallest first (`tools/analysis/c51_switch_check.py`, `results/c51_switch_check.csv`), since the fuzzers' small formulas reach neither change: 58 encodings equal the yield version's, the removed escapes included; 2 not compared, where the new version stopped a phase (the records take the escapes found before out of the later rounds' samples). A phase switched on all 60 (142 switches), and escapes were carried on all 60 (285,342). With the net at a third of the yield version's ticks, so that it runs out early, escapes were carried on 57 (215,201), and all 123,616 escapes left out are refuted by unit propagation over the dumped hard clauses.
+- **The gate** (`results/raw/c51_switch_identity/gate.log`): 0 failures. **The 560 files** (`results/c51_switch_identity.csv`): 560 encodings as C47's.
+- **The encoder check on the 107 instances where the yield version's net decided** (`tools/analysis/c51_enccheck.py --label c51_switch_enccheck --only-net-of c51_yield_enccheck`, `results/c51_switch_enccheck.csv`; release builds MaxACDC `47a5cd9080b8`, WMaxACDC `2394a24e8c7c`; 11:36 to 12:00, on AC power throughout: the laptop ran on battery from 11:27:45 to 11:28:53, during the gate):
+
+| version (the 107) | encoder s: median, total | > 5 s | > 30 s | s per 10^9 ticks, median | units found | escapes removed (last round) | escapes carried | net reached | phases stopped |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| random order + yield stop | 12.5, 1,516 | 102 | 4 | 12.5 | 522,479 | 602,982 | — | 107 | 94 |
+| + switch + records | 4.9, 730 | 53 | 1 | 6.1 | 569,984 | 3,411,120 | 29,919,827 | 82 | 116 |
+
+- **The order was the main cause of the slowdown:** 10^9 ticks take a median 6.1 s, against 12.4 s in the random order and 4.6 s with every test in the variables' order (the gate rule's version), on the same 105 instances. The rest, 1.17 times (quartiles 1.08 and 1.37), is the random trial. The encoder takes a median 4.9 s on these instances, against 12.5 s.
+- **The removed escapes stay:** 3.41 million in the last round against 0.60 million; 11 of the 14 instances that showed no result now show removed escapes (64,185 in all, a median 2,289). The other 3 (`maximum-colorful-subtree`, 23 to 211 rounds) found nothing: each round's phases stop after about 3.6×10^7 ticks without a result (25 or 26 phases stopped), and these trials, repeated over the rounds, reach the net; their encoder takes 12 to 24 s, as before. 9% more units.
+- **The net decides less often:** on 82 of the 107, against all of them, since the records spare the tests repeated in each round.
+- **Memory:** the peak is a median 1.01 times the yield version's (third quartile 1.05; at most 1.58, `discrete-event-system-diagnosis`, 147 against 233 MiB). These peaks include up to 120 s of search, which differs between the versions. The largest is `exploit-synthesis`: 15.1 GB (12.4 GB before) on a file of 217 MiB, with no records; its encoder takes 43.3 s (47.1 s before). (W)MaxCDCL's own peak there is not stored.
+- **What these checks cannot show:** whether the tests pay off in the search, since each run stops once the encoder has finished (the user: "If we spend more time on the encoder but also force more unit variables, then we don't know if this is better or worse"). No solve time is stored for the 107; 80 of them have a known optimum.
+- **The size of the checks:** the user, while it ran: "Why do we need to check on all files if the encoder wrote exactly what it wrote before???? Why not on a representative sample? The same with the slowdown analysis, why on all 107 files???" The first 39 runs already showed both effects (6.2 s against 14.6 s per 10^9 ticks; 1.03 million removed escapes against 69,000).
+
+## C51: memory on the 217 MiB `exploit-synthesis` file, MaxCDCL against MaxACDC (24 November)
+
+**Run** (the user: "Yes, we must first understand if we created the memory issue or it is a special case in MaxCDCL"; `tools/analysis/c51_memory.py`, `results/c51_memory.csv`, timelines in `results/raw/c51_memory/`). The file with the largest peak among the 107 (hash `5519da`, 2.9 million variables, 10.1 million hard clauses, 1,024 soft; 15.1 GB in the encoder check, 12.4 and 12.7 GB with the two earlier versions). One run each, 120 s of CPU, seed 1, one at a time, the resident memory sampled every half second: the original MaxCDCL 2026 (`external/maxcdcl-2026/.../bin/maxcdcl`) and MaxACDC's release build with the default switches, which now logs the process's memory when the encoder starts and ends (`c acdc-mem` lines; logging only). 14:31 to 14:36 (the script waited from 13:20 for the load to fall under 4).
+
+| solver | peak | memory at 20 s | at the encoder's start | at its end | during the search (60 to 120 s) | first solution |
+|---|---:|---:|---:|---:|---:|---:|
+| MaxCDCL | 2,754 MiB | 2,165 MiB | — | — | 2,039 to 2,319 MiB | 103.5 s |
+| MaxACDC | 9,366 MiB | 2,129 MiB | 2,363 MiB (23.9 s) | 4,638 MiB (52.4 s) | 5,146 to 6,733 MiB | none |
+
+- **We created it.** Up to the encoder both solvers hold the same memory (about 2.1 GB at 20 s). Inside the encoder MaxACDC's memory rises from 2.4 GB to its peak, 9.4 GB (8.1 GB sampled at 40 s), and falls to 4.6 GB at its end; the heap in use grows from 1.8 to 3.3 GB. The search then holds 5.1 to 6.7 GB, 2.5 to 3 times MaxCDCL's.
+- What the encoder writes on this file (the encoder check's summary): 11,649 constraints, as 2.3 million clauses with 4.6 million literals; 3.5 million longer escapes left untested by the gate rule, and 1,874 tests took the whole 10^9-tick net (534,000 ticks per test).
+- Which of the encoder's structures make the 7 GB rise is not known yet; the peak of this run (9.4 GB) is below the encoder check's (15.1 GB) on the same file.
+
+## C51: the escape chains written in their inlined form (24 November)
+
+**Change** (the user: "Yes please", on `notes/c51_encoder_memory.md`, approaches 1 and 2; both solvers; `maxacdc/FORK.md`). `encWriteEscapes` writes a chain as `encInline`'s first round leaves it, making only the links that round keeps. `encEscLit` holds an entry only for the clauses with escapes and is freed once the constraints are written.
+
+**Checks:**
+- **The same encodings** on one file per family whose encodings use chains: 35 families, the smallest file of each, 1,883 chain-encoded clauses (`tools/analysis/c51_chain_check.py`, `results/c51_chain_check.csv`). On all 35 the debug builds before and after write the same clauses (compared as sorted lists), every other dump line in the same order, and the same summary except the search's counters.
+- **The gate** (`results/raw/c51_chain_check/gate.log`, 15:22 to 15:33): 0 failures. Its long-clause encoder tests use chains: 200 chain-encoded clauses in MaxACDC's, and 25 in WMaxACDC's brute-force check, whose counts (338 auxiliary variables kept, 1,831 inlined) equal the previous version's.
+- **Memory on the 217 MiB `exploit-synthesis` file** (`tools/analysis/c51_memory.py`, 15:33 to 15:35; MaxCDCL's run of 14:31 stands):
+
+| solver | peak | encoder start | encoder end | encoder (wall) | heap at the encoder's end | during the search (60 to 120 s) |
+|---|---:|---:|---:|---:|---:|---:|
+| MaxCDCL | 2,754 MiB | — | — | — | — | 2,039 to 2,319 MiB |
+| MaxACDC before | 9,366 MiB | 2,363 MiB | 4,638 MiB | 28.5 s | 3,344 MiB | 5,146 to 6,733 MiB |
+| MaxACDC now | 3,917 MiB | 2,355 MiB | 3,767 MiB | 9.6 s | 2,986 MiB | 3,360 to 3,896 MiB |
+
+- **The 5.5 GB rise is gone**, and the encoder takes 9.6 s instead of 28.5 s.
+- **What remains above MaxCDCL:**
+  - the peak, 1.2 GB higher: the encoder's first step, the copies of the clauses and the candidates (approach 3 of the analysis);
+  - the heap after the encoder, 1.2 GB above its start, of which the clauses written explain 0.1 to 0.3 GB;
+  - the search, 1.3 to 1.6 GB above MaxCDCL's.
+- This run printed no encoder summary: the limit stopped it outside the search, where the summary is not printed. So the counts on this file are not compared.
+- The first MaxACDC run's timeline file was overwritten by this one; the script now puts the binary's checksum in its file names. That run's samples every 10 s, from 10 to 120 s, were 1,658, 2,129, 3,639, 8,125, 7,362, 5,913, 6,281, 6,733, 6,481, 5,146, 5,414 and 5,449 MiB.
+
+## C51: where the encoder's time goes, stage by stage (24 November)
+
+**Run** (the user: "Yes, add the timings and run the four files"; `tools/analysis/c51_stage_times.py`, `results/c51_stage_times.csv`). Both encoders now print, when they end, the CPU time of each stage summed over the rounds (`c acdc-time`; logging only). One file per kind of slow encoder in the yield version's long test, each with its solver's release build (MaxACDC `ef050698c174` and WMaxACDC builds of 16:02), the default switches and seed 1, stopped as soon as the encoder had printed its times; 16:03 to 16:05.
+
+| file | rounds | wall s before the encoder | copies | candidates | tests | finish | select | rest | total (CPU s) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `circuit-debugging` (15 MiB, no hard clauses) | 8 | 0.3 | 0.17 | 0.61 | 0.01 | 0.02 | **38.37** | 0.56 | 39.75 |
+| `phylogenetic-trees` (552 MiB) | 2 | 34.3 | 1.69 | 0.16 | 3.98 | **8.01** | 0.33 | 0.26 | 14.42 |
+| `ramsey-numbers` (tiny, weighted) | 1 | 0.3 | 0.00 | 0.00 | 0.00 | 0.00 | **2.95** | 0.00 | 2.95 |
+| `maximum-colorful-subtree` (211 rounds) | 211 | 2.1 | 2.83 | 1.18 | **9.15** | 1.31 | 0.00 | 0.00 | 14.47 |
+
+(rest: the units between rounds, the escape writer, the constraints, the inlining, the flush and the last units.)
+
+- **The selection** takes almost all of the time on the counting-heavy formulas: 38.4 of 39.8 s on `circuit-debugging` (264,000 counting constraints) and all 2.95 s on `ramsey-numbers` (40 constraints). There every candidate's form is chosen (`encChooseForm`): the plain form's size by a count over the bound, and the totalizer's size with maps.
+- **Finishing the constraints** (pass 3) takes 8.0 of 14.4 s on `phylogenetic-trees`; the tests take 4.0 s there, although they spend fewer than 10^8 ticks. In pass 3 the costly part is the check for an at-least-one clause that makes a constraint void: one hash set per constraint, and a scan of the hard clauses holding its preferred literal.
+- **The rounds** cost on `maximum-colorful-subtree`: the tests 9.2 s (each round's phases start their trial again and stop, which adds up to the 10^9-tick net), and copying and building again in each of the 211 rounds 5.3 s.
+- **Not the copies:** on `phylogenetic-trees` the copies of the clauses take 1.7 s, so the earlier estimate that they made most of its time was wrong.
+- On `phylogenetic-trees` MaxCDCL's own reading and preprocessing take 34.3 s of wall clock before the encoder starts.
+
+## C51: the form choice without walking the pairs of values (24 November)
+
+**Change** (the user: "Yes, implement it", on `notes/c51_form_choice.md`; both solvers; `maxacdc/FORK.md`): the totalizer's size is counted from its children's numbers of values, and the plain family of unit weights as C(n, b + 1). The same numbers, which the debug builds check against the old counts on every constraint.
+
+**Checks:**
+- **The gate** (`results/raw/c51_form_check/gate.log`, 16:49 to 17:00): 0 failures, so no assertion failed. The fuzzers and encoder tests choose plain, sequential-counter and totalizer forms in both solvers.
+- **The same encodings** on seven counting-heavy files, one per kind (`tools/analysis/c51_form_check.py`, `results/c51_form_check.csv`): on all seven, the debug builds before (saved at 16:44) and after write the same clauses, the same other dump lines and the same summary. The files: `circuit-debugging` (216,131 plain), `SeanSafarpour` (46,682 plain, 24 sequential counters, 47 totalizers), `random-maxcut`, `kbtree`, `ramsey-numbers`, `highschool-timetabling` and `relational-inference`.
+- **The time** (`tools/analysis/c51_stage_times.py`, release builds, 17:04):
+
+| file | selection before | selection now | encoder before | encoder now |
+|---|---:|---:|---:|---:|
+| `circuit-debugging` (15 MiB, 8 rounds) | 38.37 s | 0.82 s | 39.75 s | 2.22 s |
+| `ramsey-numbers` (tiny, weighted) | 2.95 s | 0.07 s | 2.95 s | 0.07 s |
+
+- The encoder is 18 times faster on `circuit-debugging` and 40 times faster on `ramsey-numbers`. The weighted `ramsey-numbers` file also gains, so its time was in the same counts, not in the weighted enumeration of the plain family.
+- `SeanSafarpour` (23 s before, the same kind of formula) was not timed.

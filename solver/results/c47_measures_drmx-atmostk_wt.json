@@ -1,0 +1,26 @@
+{
+ "sized": {
+  "drmx-atmostk_wt alone": 6335
+ },
+ "budgets": [
+  1.0,
+  2.0
+ ],
+ "constraints": [
+  {
+   "family": "drmx-atmostk_wt",
+   "list": "strict",
+   "form": "one",
+   "n": 4549,
+   "est": 50821,
+   "t_cl": 37491,
+   "t_lits": 124931,
+   "w_cl": 37097,
+   "w_lits": 123907,
+   "conj": 0,
+   "disj": 0,
+   "lits": 0,
+   "esc": 15175
+  }
+ ]
+}

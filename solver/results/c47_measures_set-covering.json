@@ -1,0 +1,42 @@
+{
+ "sized": {
+  "set-covering formula": 165201,
+  "set-covering alone": 90055
+ },
+ "budgets": [
+  1.0,
+  2.0
+ ],
+ "constraints": [
+  {
+   "family": "set-covering",
+   "list": "ns",
+   "form": "plain",
+   "n": 4936,
+   "est": 386100,
+   "t_cl": 345040,
+   "t_lits": 972481,
+   "w_cl": 345040,
+   "w_lits": 972481,
+   "conj": 0,
+   "disj": 36124,
+   "lits": 0,
+   "esc": 0
+  },
+  {
+   "family": "set-covering",
+   "list": "strict",
+   "form": "plain",
+   "n": 19305,
+   "est": 557688,
+   "t_cl": 185896,
+   "t_lits": 54408652,
+   "w_cl": 185896,
+   "w_lits": 54408652,
+   "conj": 185896,
+   "disj": 0,
+   "lits": 0,
+   "esc": 0
+  }
+ ]
+}

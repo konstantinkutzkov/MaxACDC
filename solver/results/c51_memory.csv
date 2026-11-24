@@ -1,0 +1,4 @@
+hash,family,kind,text_mib,config,binary_sha,limit,exit_code,status,user,real,peak_mib,sampled_peak_mib,enc_start_s,enc_start_rss,enc_end_s,enc_end_rss,enc_end_peak,first_o_s,o_lines,guard
+5519dad38f00a12df094cbaf8e3af3b1,exploit-synthesis,unweighted,217,maxcdcl,56b592d7bd8a,120,1,timeout,119.48,120.75,2754,2752,,,,,,103.5,1,0
+5519dad38f00a12df094cbaf8e3af3b1,exploit-synthesis,unweighted,217,maxacdc,b128a33312ef,120,1,timeout,120.27,125.30,9366,9287,23.9,2363,52.4,4638,9366,,0,0
+5519dad38f00a12df094cbaf8e3af3b1,exploit-synthesis,unweighted,217,maxacdc,ef050698c174,120,1,timeout,129.09,130.82,3917,3918,22.1,2355,31.7,3767,3767,,0,0

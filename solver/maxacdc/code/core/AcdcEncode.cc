@@ -32,11 +32,16 @@
 #include <map>
 #include <string>
 #include <tuple>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
 
 #include <sys/resource.h>  // C39, step 3: the copies' CPU time
+#ifdef __APPLE__  // C51 (24 Nov): encMemLine
+#include <mach/mach.h>
+#include <malloc/malloc.h>
+#endif
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -45,6 +50,54 @@
 #include "utils/System.h"
 
 using namespace Minisat;
+
+// C47 step 2 (23 Nov): a hash of a clause's literals, for the identical clauses of -acdc-dedup and for the
+// clauses without auxiliary variables that -acdc-budget-measure=1 counts once.
+static uint64_t encHashLits(const Lit* p, uint32_t n) {
+  uint64_t h = 1469598103934665603ULL ^ (uint64_t)n;
+  for (uint32_t i = 0; i < n; i++) {
+    h ^= (uint64_t)toInt(p[i]) + 0x9e3779b97f4a7c15ULL;
+    h *= 1099511628211ULL;
+    h ^= h >> 29;
+  }
+  return h;
+}
+
+// C47 step 2: the clauses without auxiliary variables that the kept constraints write (both lists), or one
+// candidate's new ones; by hash, each entry with its literals and, for a copy of a soft clause, its index.
+struct Solver::EncWritten {
+  std::unordered_map<uint64_t, std::vector<uint32_t>> idx;
+  std::vector<Lit> lits;
+  std::vector<uint64_t> beg, hash;
+  std::vector<uint32_t> len;
+  std::vector<int> soft;
+  bool has(const Lit* p, uint32_t n, uint64_t h, int sf) const {
+    auto it = idx.find(h);
+    if (it == idx.end()) return false;
+    for (uint32_t e : it->second)
+      if ((sf >= 0 && soft[e] == sf) || (len[e] == n && std::equal(p, p + n, lits.begin() + beg[e]))) return true;
+    return false;
+  }
+  void add(const Lit* p, uint32_t n, uint64_t h, int sf) {
+    idx[h].push_back((uint32_t)len.size());
+    beg.push_back(lits.size());
+    hash.push_back(h);
+    len.push_back(n);
+    soft.push_back(sf);
+    lits.insert(lits.end(), p, p + n);
+  }
+  void addAll(const EncWritten& o) {
+    for (size_t e = 0; e < o.len.size(); e++) add(&o.lits[o.beg[e]], o.len[e], o.hash[e], o.soft[e]);
+  }
+  void clear() {
+    idx.clear();
+    lits.clear();
+    beg.clear();
+    hash.clear();
+    len.clear();
+    soft.clear();
+  }
+};
 
 bool Solver::encGone(Var v) {
   // Eliminated or substituted by MaxCDCL's simplification: the search does not
@@ -76,7 +129,7 @@ Lit Solver::encNewAux(bool roleTrue, char kind) {
   return mkLit(v);
 }
 
-void Solver::encInline(uint64_t otherClauses, uint64_t otherVars) {
+void Solver::encInline(uint64_t otherClauses, uint64_t otherVars, size_t c0, size_t a0) {
   // C18, step 7b (15 Nov; the user's idea): MaxCDCL's elimination by resolution (eliminate(),
   // buildElimHeap(), eliminateVar() in EliminateVars.cc) applied to our auxiliary variables before
   // they exist, on the buffer of encInit, without MaxCDCL's propagation and its budget. A variable
@@ -90,10 +143,13 @@ void Solver::encInline(uint64_t otherClauses, uint64_t otherVars) {
   // (Davis and Putnam), so the written clauses allow the same assignments of the other variables.
   // MaxCDCL also shortens some resolvents by propagation; each such clause follows from the clauses
   // already present (solver/PLAN.md, C18, step 7b).
-  const int A = (int)encVirtRole.size();
-  encVirtGone.assign(A, 0);
+  // C47 step 2: only the buffer's clauses from c0 and the auxiliary variables from a0 (a candidate written
+  // alone by encTrialSize, whose clauses hold no other auxiliary variable); encInit's call takes all.
+  const int A = (int)(encVirtRole.size() - a0);
+  encVirtGone.resize(encVirtRole.size());
+  std::fill(encVirtGone.begin() + a0, encVirtGone.end(), 0);
   if (A == 0) return;
-  const Var lo = encAuxLo;
+  const Var lo = encAuxLo + (Var)a0;
   auto isAux = [&](Lit l) { return var(l) >= lo; };  // the original variables are below encAuxLo
   auto oidx = [&](Lit l) { return 2 * (size_t)(var(l) - lo) + (sign(l) ? 1 : 0); };
   std::vector<std::vector<uint32_t>> occ(2 * (size_t)A);
@@ -117,7 +173,7 @@ void Solver::encInline(uint64_t otherClauses, uint64_t otherVars) {
     }
     live--;
   };
-  for (uint32_t c = 0; c < (uint32_t)encBufLen.size(); c++) attach(c);
+  for (uint32_t c = (uint32_t)c0; c < (uint32_t)encBufLen.size(); c++) attach(c);
   auto collect = [&](size_t o, std::vector<uint32_t>& out) {  // the live clauses of a literal
     out.clear();
     std::vector<uint32_t>& L = occ[o];
@@ -136,12 +192,15 @@ void Solver::encInline(uint64_t otherClauses, uint64_t otherVars) {
   std::vector<std::vector<Lit>> resolvents;
   std::vector<int> resOwner;  // C20: the owner of each resolvent (C21: with -acdc-use only, as encBufOwner)
   const int grows[3] = {-2, 0, 2};
-  const bool limited = otherVars + A > 0 && (otherClauses + live) / (otherVars + A) > 20;
+  // C51 (24 Nov): with the chain links that encWriteEscapes no longer makes, as before (encChainExtraClauses)
+  const uint64_t ratioCl = otherClauses + live + (uint64_t)encChainExtraClauses;
+  const uint64_t ratioVars = otherVars + (uint64_t)A + (uint64_t)encChainExtraVars;
+  const bool limited = ratioVars > 0 && ratioCl / ratioVars > 20;
   for (int r = 0; r < (limited ? 1 : 3); r++) {
     const int grow = grows[r];
     std::vector<int> cand;
     for (int k = 0; k < A; k++)
-      if (!encVirtGone[k] && (nocc[2 * k] > 0 || nocc[2 * k + 1] > 0) && (nocc[2 * k] < 50 || nocc[2 * k + 1] < 50))
+      if (!encVirtGone[a0 + k] && (nocc[2 * k] > 0 || nocc[2 * k + 1] > 0) && (nocc[2 * k] < 50 || nocc[2 * k + 1] < 50))
         cand.push_back(k);
     for (int k : cand) {
       collect(2 * (size_t)k, P);
@@ -215,8 +274,8 @@ void Solver::encInline(uint64_t otherClauses, uint64_t otherVars) {
         for (Lit l : rc) encBufLits.push_back(l);
         attach((uint32_t)encBufLen.size() - 1);
       }
-      encVirtGone[k] = 1;
-      switch (encVirtKind[k]) {
+      encVirtGone[a0 + k] = 1;
+      switch (encVirtKind[a0 + k]) {  // the counters (encTrialSize puts them back)
         case 'e': encInlineEsc++; break;
         case 'c': encInlineChain++; break;
         case 't': encInlineTerm++; break;
@@ -246,9 +305,44 @@ void Solver::encFlush() {
     encAux++;
     real[k] = v;
   }
+  // C47 step 2, -acdc-dedup: a clause identical to one written before is skipped. The buffer's clauses are
+  // sorted and the renumbering keeps the order of the variables, so two written clauses are identical exactly
+  // when their buffer literals are: a table of the clauses' hashes (open addressing) finds them.
+  std::vector<uint32_t> seen;
+  std::vector<uint64_t> seenHash;
+  size_t mask = 0;
+  if (encDedup) {
+    size_t live = 0;
+    for (size_t c = 0; c < encBufLen.size(); c++) live += !encBufDead[c];
+    size_t cap = 16;
+    while (cap < 2 * live) cap <<= 1;
+    seen.assign(cap, 0);
+    mask = cap - 1;
+    seenHash.assign(encBufLen.size(), 0);
+  }
   vec<Lit> ps;
   for (size_t c = 0; c < encBufLen.size(); c++) {
     if (encBufDead[c]) continue;
+    if (encDedup) {
+      const Lit* q = &encBufLits[encBufBeg[c]];
+      const uint64_t h = encHashLits(q, encBufLen[c]);
+      size_t at = h & mask;
+      bool dup = false;
+      while (seen[at]) {
+        const uint32_t d = seen[at] - 1;
+        if (seenHash[d] == h && encBufLen[d] == encBufLen[c] && std::equal(q, q + encBufLen[c], &encBufLits[encBufBeg[d]])) {
+          dup = true;
+          break;
+        }
+        at = (at + 1) & mask;
+      }
+      if (dup) {
+        encDupSkipped++;
+        continue;
+      }
+      seen[at] = (uint32_t)c + 1;
+      seenHash[c] = h;
+    }
     ps.clear();
     for (uint32_t i = 0; i < encBufLen[c]; i++) {
       Lit l = encBufLits[encBufBeg[c] + i];
@@ -404,6 +498,7 @@ static int encGcd(int a, int b) {
 // same pairs of child values (0 included, the pair 0, 0 left out), the same cut at K and, at the root,
 // only the output K; one variable per new output value and one clause per pair. encChooseForm adds the
 // guard clause.
+#ifndef NDEBUG  // C51 (24 Nov): the counts until C51, against which the debug builds check encGteCount
 static std::map<int, int> encGteNode(const std::vector<int>& w, int K, int lo, int hi, bool root, uint64_t& ncl,
                                      uint64_t& naux) {
   std::map<int, int> out;
@@ -429,6 +524,156 @@ static std::map<int, int> encGteNode(const std::vector<int>& w, int K, int lo, i
     }
   return out;
 }
+#endif
+
+// C51 (24 Nov; the user: "Yes, implement it"; notes/c51_form_choice.md): the counts of the form choice without walking
+// the pairs of values. encGteNode (above; since C51 only in the debug builds, which check the new counts against it)
+// counts at each node of the totalizer one clause for every pair (a, c) of its children's values, 0 included and the
+// pair 0, 0 left out, one variable for every new value min(a + c, K), and at the root only the pairs reaching K. It
+// walked the pairs with a std::map lookup each: about n^2/2 map operations for n terms of unit weight, 38 of the
+// encoder's 40 s on circuit-debugging. The same numbers here: a node other than the root has (alpha + 1)(gamma + 1) - 1
+// clauses, alpha and gamma being its children's numbers of values; the root's clauses are the pairs reaching K,
+// counted in one pass over the two sorted lists; the new variables are the distinct sums. With unit weights the values
+// below a node are 1, ..., min(leaves, K), so a node adds min(alpha + gamma, K) of them; with other weights the sums
+// go into a bitset over 0..K, by shifts of the larger list or pair by pair, whichever costs less (a sorted list of the
+// sums when K passes 2^26). And the plain family of unit weights: every set of b + 1 terms exceeds the bound and no
+// smaller one does, so it has C(n, b + 1) sets (encBinomSat), where encPlainCount filled a table of b + 1 counters per
+// term.
+
+// min(C(n, k), sat): C(n - k + i, i) for i = 1, ..., k is an integer at every step and does not decrease
+static uint64_t encBinomSat(uint64_t n, uint64_t k, uint64_t sat) {
+  if (k > n) return 0;
+  if (k > n - k) k = n - k;
+  unsigned __int128 r = 1;
+  for (uint64_t i = 1; i <= k; i++) {
+    r = r * (unsigned __int128)(n - k + i) / i;
+    if (r >= sat) return sat;
+  }
+  return (uint64_t)r;
+}
+
+// the pairs (a, c) with a + c >= K, a in {0} + A and c in {0} + C, both lists ascending
+template <typename T>
+static uint64_t encReach(const std::vector<T>& A, const std::vector<T>& C, T K) {
+  uint64_t reach = 0;
+  size_t p = A.size();  // A[p], A[p + 1], ... reach the need
+  for (size_t j = 0; j <= C.size(); j++) {
+    const T need = K - (j ? C[j - 1] : 0);  // falls as c rises
+    while (p > 0 && A[p - 1] >= need) p--;
+    reach += (uint64_t)(A.size() - p) + (need <= 0 ? 1 : 0);
+  }
+  return reach;
+}
+
+// the distinct min(a + c, K) > 0, a in {0} + A and c in {0} + C, ascending (A and C ascending, values in [1, K])
+template <typename T>
+static void encSumset(const std::vector<T>& A, const std::vector<T>& C, T K, std::vector<T>& out) {
+  out.clear();
+  const std::vector<T>& big = A.size() >= C.size() ? A : C;
+  const std::vector<T>& small = A.size() >= C.size() ? C : A;
+  const uint64_t pairs = (uint64_t)(big.size() + 1) * (uint64_t)(small.size() + 1);
+  if (K > ((T)1 << 26)) {
+    std::vector<T> s;
+    s.reserve(pairs);
+    for (size_t i = 0; i <= big.size(); i++)
+      for (size_t j = 0; j <= small.size(); j++) {
+        const int64_t v = (int64_t)(i ? big[i - 1] : 0) + (int64_t)(j ? small[j - 1] : 0);
+        if (v > 0) s.push_back(v < (int64_t)K ? (T)v : K);
+      }
+    std::sort(s.begin(), s.end());
+    s.erase(std::unique(s.begin(), s.end()), s.end());
+    out.swap(s);
+    return;
+  }
+  const size_t words = ((size_t)K >> 6) + 1;  // bits 0..K
+  std::vector<uint64_t> acc(words, 0);
+  if (pairs <= (uint64_t)(small.size() + 1) * words) {
+    for (size_t i = 0; i <= big.size(); i++)
+      for (size_t j = 0; j <= small.size(); j++) {
+        const T s = (i ? big[i - 1] : 0) + (j ? small[j - 1] : 0);
+        const size_t v = (size_t)(s < K ? s : K);
+        acc[v >> 6] |= 1ULL << (v & 63);
+      }
+  } else {
+    std::vector<uint64_t> base(words, 0);
+    base[0] |= 1;  // a = 0
+    for (T a : big) base[(size_t)a >> 6] |= 1ULL << ((size_t)a & 63);
+    const T maxBig = big.empty() ? 0 : big.back();
+    for (size_t j = 0; j <= small.size(); j++) {
+      const T c = j ? small[j - 1] : 0;
+      if (maxBig + c >= K) acc[(size_t)K >> 6] |= 1ULL << ((size_t)K & 63);  // a sum reaching K, folded into K
+      const size_t ws = (size_t)c >> 6, bs = (size_t)c & 63;
+      for (size_t i = words; i-- > ws;) {  // acc |= base << c, the bits past the last word dropped
+        uint64_t v = base[i - ws] << bs;
+        if (bs && i > ws) v |= base[i - ws - 1] >> (64 - bs);
+        acc[i] |= v;
+      }
+    }
+  }
+  const size_t last = (size_t)K & 63;  // the bits past K are sums folded into K; 0 only from the pair 0, 0
+  if (last < 63) acc[words - 1] &= (2ULL << last) - 1;
+  acc[0] &= ~1ULL;
+  for (size_t i = 0; i < words; i++)
+    for (uint64_t x = acc[i]; x; x &= x - 1) out.push_back((T)(i * 64 + (size_t)__builtin_ctzll(x)));
+}
+
+// the number of values of a node of unit weights (1, ..., that number)
+static uint64_t encGteUnit(int64_t K, int lo, int hi, bool root, uint64_t& ncl, uint64_t& naux) {
+  if (hi - lo == 1) return 1;  // min(1, K), K >= 1
+  const int mid = (lo + hi) / 2;
+  const uint64_t a = encGteUnit(K, lo, mid, false, ncl, naux);
+  const uint64_t c = encGteUnit(K, mid, hi, false, ncl, naux);
+  if (root) {
+    uint64_t reach = 0;  // the pairs (x, y), x <= a, y <= c, with x + y >= K
+    for (uint64_t y = 0; y <= c; y++) {
+      const int64_t need = std::max<int64_t>(0, K - (int64_t)y);
+      if (need <= (int64_t)a) reach += a - (uint64_t)need + 1;
+    }
+    ncl += reach;
+    naux += reach > 0 ? 1 : 0;
+    return reach > 0 ? 1 : 0;
+  }
+  ncl += (a + 1) * (c + 1) - 1;
+  const uint64_t m = std::min<uint64_t>(a + c, (uint64_t)K);
+  naux += m;
+  return m;
+}
+
+// a node's values, ascending, for weights other than unit
+static void encGteVals(const std::vector<int>& w, int K, int lo, int hi, bool root, uint64_t& ncl, uint64_t& naux,
+                       std::vector<int>& out) {
+  out.clear();
+  if (hi - lo == 1) {
+    out.push_back(std::min(w[lo], K));
+    return;
+  }
+  const int mid = (lo + hi) / 2;
+  std::vector<int> A, C;
+  encGteVals(w, K, lo, mid, false, ncl, naux, A);
+  encGteVals(w, K, mid, hi, false, ncl, naux, C);
+  if (root) {
+    const uint64_t reach = encReach(A, C, K);
+    ncl += reach;
+    if (reach > 0) {
+      naux++;
+      out.push_back(K);
+    }
+    return;
+  }
+  ncl += (uint64_t)(A.size() + 1) * (uint64_t)(C.size() + 1) - 1;
+  encSumset(A, C, K, out);
+  naux += out.size();
+}
+
+// encGteNode's counts over the terms w (at least one), cut at K
+static void encGteCount(const std::vector<int>& w, int K, bool unit, uint64_t& ncl, uint64_t& naux) {
+  if (unit) {
+    encGteUnit(K, 0, (int)w.size(), true, ncl, naux);
+    return;
+  }
+  std::vector<int> out;
+  encGteVals(w, K, 0, (int)w.size(), true, ncl, naux, out);
+}
 
 // The cap of the plain family: a constraint with more minimal sets does not take that form
 // (encPlainCount saturates at PLAIN_CAP + 1, and encCovers keeps at most PLAIN_CAP sets).
@@ -450,9 +695,19 @@ static EncForm encChooseForm(const std::vector<int>& wDesc, int b) {
   bool unit = true;
   for (int x : wDesc) unit = unit && x == 1;
   const long nIn = (long)wDesc.size();
-  const uint64_t plain = encPlainCount(wDesc, b, PLAIN_CAP);
+  // C51 (24 Nov): the plain family of unit weights as a binomial, the totalizer's counts without walking the pairs
+  const uint64_t plain =
+      unit && b >= 0 ? encBinomSat((uint64_t)nIn, (uint64_t)b + 1, PLAIN_CAP + 1) : encPlainCount(wDesc, b, PLAIN_CAP);
   uint64_t gcl = 1, gaux = 0;  // the guard clause
-  encGteNode(wDesc, b + 1, 0, (int)wDesc.size(), true, gcl, gaux);
+  encGteCount(wDesc, b + 1, unit, gcl, gaux);
+#ifndef NDEBUG
+  {  // the counts until C51 must be the same
+    uint64_t ocl = 1, oaux = 0;
+    encGteNode(wDesc, b + 1, 0, (int)wDesc.size(), true, ocl, oaux);
+    assert(ocl == gcl && oaux == gaux && "C51: the totalizer's counts");
+    assert(encPlainCount(wDesc, b, PLAIN_CAP) == plain && "C51: the plain family's count");
+  }
+#endif
   const bool seqOk = unit && b >= 1;
   const uint64_t scl = seqOk ? (uint64_t)(2 * nIn * b + nIn - 3L * b - 1) : 0;
   const uint64_t saux = seqOk ? (uint64_t)b * (uint64_t)(nIn - 1) : 0;
@@ -485,12 +740,48 @@ struct Solver::EncC {
   bool ns = false;       // C33: the non-strict constraint of the non-preferred literal (pref is then -l_v)
 };
 
+// C51 (24 Nov; the user: "we must first understand if we created the memory issue or it is a special case in
+// MaxCDCL"): the process's memory when the encoder starts and when it ends, flushed at once: resident (rss), the heap
+// in use (malloc, macOS only) and the peak resident set so far, with the process's CPU time.
+static void encMemLine(const char* when, double cpu) {
+  double rss = -1, heap = -1, peak = -1;
+  struct rusage ru;
+#ifdef __APPLE__
+  if (getrusage(RUSAGE_SELF, &ru) == 0) peak = (double)ru.ru_maxrss / 1048576.0;  // bytes on macOS
+  mach_task_basic_info_data_t info;
+  mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
+  if (task_info(mach_task_self(), MACH_TASK_BASIC_INFO, (task_info_t)&info, &count) == KERN_SUCCESS)
+    rss = (double)info.resident_size / 1048576.0;
+  malloc_statistics_t mst;
+  malloc_zone_statistics(NULL, &mst);
+  heap = (double)mst.size_in_use / 1048576.0;
+#else
+  if (getrusage(RUSAGE_SELF, &ru) == 0) peak = (double)ru.ru_maxrss / 1024.0;  // KiB on Linux
+#endif
+  printf("c acdc-mem encoder %s: rss %.0f MiB, heap %.0f MiB, peak rss %.0f MiB, cpu %.1f s\n", when, rss, heap, peak,
+         cpu);
+  fflush(stdout);
+}
+
 void Solver::encInit() {
   // Called in addHardClausesForSoftClauses before MaxCDCL turns the soft clauses into soft literals,
   // after its preprocessing: clauses holds the hard clauses left, softClauses the soft clauses. The
   // constraints follow tools/analysis/c17_inventory.py (build, classify_void): Lemma 2.4' in the
   // fork's orientation, for the clauses under the level-0 assignment.
   const double t0 = cpuTime();
+  encMemLine("start", t0);
+  // C51 (24 Nov; the user: "Yes, add the timings and run the four files"): the CPU time of each stage, summed over the
+  // rounds and printed when the encoder ends (c acdc-time): the copies (H, S, the occurrence lists, d1/d2), the
+  // candidates (pass 1), the tests (the records and both phases), finishing (pass 3), the units between rounds, the
+  // selection (with the dump of the formula), the escape writer, the constraints, the inlining (with -acdc-dummy-long's
+  // clauses), the flush and the rest (the last units)
+  double tLap = t0;
+  double tStage[11] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+  auto lap = [&](int k) {
+    const double t = cpuTime();
+    tStage[k] += t - tLap;
+    tLap = t;
+  };
   const int n = nVars();
   encAuxLo = n;  // C18, step 6: the auxiliary variables are n, n + 1, ... (encNewAux)
   // C18, step 7c (15 Nov; the user: "1. Simplify the formula for unit propagation, pure literals, unit
@@ -531,6 +822,18 @@ void Solver::encInit() {
     // MaxCDCL's. An escape that this test would refute stays in the constraint: it can never hold, so
     // the constraint is the same, only longer.
     if (encDormant()) return false;
+    // C51 (23 Nov): on formulas with many hard clauses these tests took up to 2 minutes (C49's encoder check:
+    // millions of tests per round, each a propagation over the hard clauses). The loop below leaves out the
+    // tests that cannot change what is written; as a safety net the work is also counted in propagation
+    // ticks (s_ticks), as the solver bounds each of its own simplifications by 10^9 (simplifyTicksLimit):
+    // past -acdc-esc-ticks no test starts and the escape stays in its constraint, which is sound (the
+    // constraint is only longer).
+    if (encEscTicksMax > 0 && encEscTicks >= encEscTicksMax) {
+      encEscSkipped++;
+      return false;
+    }
+    encEscTests++;
+    const uint64_t ticks0 = s_ticks;
     trailRecord = trail.size();
     falseLitsRecord = falseLits.size();
     bool confl = false;
@@ -549,6 +852,7 @@ void Solver::encInit() {
     }
     cancelUntilRecord(trailRecord);
     softConflictFlag = false;
+    encEscTicks += s_ticks - ticks0;
     return confl;
   };
 
@@ -556,6 +860,103 @@ void Solver::encInit() {
   std::vector<EncC> ns;    // C33: the non-strict constraints of the round (-acdc-nonstrict)
   std::vector<Lit> units;  // C18, step 7c: the fixed literals are set during the rounds; empty here
   std::string dumpLines;   // the last round's constraint lines for -acdc-encode-dump
+  // C51 (24 Nov): pass 1's output, in the order of the variables: a dump line (a variable gone, a constraint void by
+  // its count) or a constraint, finished in pass 3 after the tests (res: per escape, 1 when refuted)
+  struct EncItem {
+    bool isCons = false;
+    Var v = 0;
+    bool nonstrict = false;
+    std::string text;
+    EncC c;
+    std::vector<char> res;
+  };
+  // C51 (24 Nov; the user: "You choose the seed and run the simpler version"): one phase of escape tests, in a random
+  // order fixed by -acdc-esc-seed, the round and the phase (Fisher-Yates with splitmix64, the same on every platform).
+  // After every 256 tests the phase stops when its yield is predicted too low: with s results in its W ticks so far,
+  // the upper 95% bound on its rate, (s + 2 + 1.645 sqrt(s + 1)) / W (above the exact Poisson bound, which is 3 / W
+  // for s = 0), below one result per -acdc-esc-yield ticks, once W reaches that many. The tests left are not made
+  // (esc_stopped), so their escapes stay in their constraints, which is sound. A random order makes the tests made so
+  // far a uniform sample of the phase, so their yield predicts the rest without the bias of the variables' order.
+  // C51 (24 Nov; the user: "Can we just switch back the order after our trial that decided that we should
+  // continue?"): the random order serves the prediction alone, and it costs time: where the gate rule's version and
+  // this one both ran to the net (92 instances in C51's long tests), 10^9 ticks took a median 4.6 s in the
+  // variables' order and 12.2 s in the random one, most likely as consecutive tests in the variables' order start
+  // next to each other and find their clauses in the cache. So the random order is a trial: at the same checks the
+  // phase switches when even the lower 95% bound on its rate, (s - 1.645 sqrt(s)) / W, is above one result per
+  // -acdc-esc-yield ticks; the tests left are then made in the order of the list (the variables'), without further
+  // checks since they are no longer a uniform sample (esc_switches), and the net bounds them as before. A phase made
+  // to its end gives the same results in any order. With -acdc-esc-yield=0 nothing is predicted: the list's order.
+  auto escPhase = [&](size_t count, uint64_t phase, auto&& test) {
+    if (encEscYield == 0) {
+      for (size_t k = 0; k < count; k++) test(k);
+      return;
+    }
+    std::vector<uint32_t> perm(count);
+    for (size_t k = 0; k < count; k++) perm[k] = (uint32_t)k;
+    uint64_t st = encEscSeed * 0x9E3779B97F4A7C15ULL ^ ((uint64_t)encRounds << 8) ^ phase;
+    auto next = [&st]() {
+      uint64_t z = (st += 0x9E3779B97F4A7C15ULL);
+      z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+      z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+      return z ^ (z >> 31);
+    };
+    for (size_t k = count; k > 1; k--) std::swap(perm[k - 1], perm[(size_t)(next() % k)]);
+    const uint64_t t0 = encEscTicks;
+    uint64_t s = 0;
+    for (size_t k = 0; k < count; k++) {
+      if (k > 0 && k % 256 == 0) {
+        const double w = (double)(encEscTicks - t0), y = (double)encEscYield, sd = (double)s;
+        if (w >= y && (sd + 2.0 + 1.645 * std::sqrt(sd + 1.0)) * y < w) {
+          encEscStopped += count - k;
+          encEscStops++;
+          return;
+        }
+        if ((sd - 1.645 * std::sqrt(sd)) * y > w) {  // the switch: the rest in the list's order
+          encEscSwitches++;
+          std::sort(perm.begin() + (std::ptrdiff_t)k, perm.end());
+          for (; k < count; k++) test((size_t)perm[k]);
+          return;
+        }
+      }
+      if (test((size_t)perm[k])) s++;
+    }
+  };
+  // C51 (24 Nov; the user: "Yes, implement both"): the escapes refuted in a round are kept for the later rounds.
+  // Each round builds its constraints again and tests their escapes again, while the net counts the ticks of all
+  // rounds: when it ran out before the last round, that round made no test and the escapes left out in the earlier
+  // rounds came back into the constraints (C51's long test of the yield version: 14 of the 107 instances where the
+  // net decided show no result; on 11 the tests had found escapes before). A refuted escape stays refuted: the later
+  // rounds only set more literals at level 0, so the same assignments still give the conflict, and the escape's
+  // clause, while not satisfied, is the same clause without the literals set false. A record keeps the clause as its
+  // round saw it (sorted and without duplicates, as reduced() writes it) with the preferred literal. At the start of
+  // pass 2 the records drop the literals set false since; a record goes when its clause is satisfied or its variable
+  // is set; an escape equal to a record is left out without a test (esc_carried), and a record left with two
+  // literals, (-pref v r), gives the unit r as a refuted two-literal escape does.
+  struct CarryRec {
+    uint64_t h;    // carryHash of the clause and pref
+    uint64_t off;  // the clause in carryLits
+    uint32_t len;
+    Lit pref;
+  };
+  std::vector<Lit> carryLits;
+  std::vector<CarryRec> carry;
+  size_t carrySorted = 0;  // carry[0, carrySorted) is sorted by h for the lookups; the round's new records follow
+  auto carryHash = [](const Lit* p, size_t len, Lit pref) {
+    uint64_t h = 0xCBF29CE484222325ULL ^ (uint64_t)toInt(pref);
+    for (size_t j = 0; j < len; j++) h = (h ^ (uint64_t)toInt(p[j])) * 0x100000001B3ULL;
+    return h;
+  };
+  auto carried = [&](const std::vector<Lit>& h, Lit pref) {
+    if (carrySorted == 0) return false;
+    const uint64_t key = carryHash(h.data(), h.size(), pref);
+    auto end = carry.begin() + (std::ptrdiff_t)carrySorted;
+    auto it = std::lower_bound(carry.begin(), end, key, [](const CarryRec& r, uint64_t k) { return r.h < k; });
+    for (; it != end && it->h == key; ++it)
+      if (it->pref == pref && it->len == h.size() &&
+          std::equal(h.begin(), h.end(), carryLits.begin() + (std::ptrdiff_t)it->off))
+        return true;
+    return false;
+  };
   char line[128];
   for (;;) {
     encRounds++;
@@ -582,12 +983,21 @@ void Solver::encInit() {
       if (s.size() == 2 || (s.size() > 2 && !encOrientShort))
         for (Lit l : s) d2[toInt(l)]++;
     }
+    lap(0);
     cs.clear();
     ns.clear();  // C33
     dumpLines.clear();
     encSkipFixed = encSkipGone = encVoidCount = encVoidAlo = encNsVoid = 0;
     uint64_t deadRound = 0;
     std::vector<Lit> fix;  // the units of this round
+    // C51 (24 Nov; the user: "You choose the seed and run the simpler version"): the round in three passes. Pass 1
+    // builds the constraints in the order of the variables, as before. Pass 2 makes the escape tests in two phases,
+    // the two-literal escapes and then the longer ones that the gate rule still needs, each in a random order and
+    // stopped when its yield is predicted too low (escPhase). Pass 3 finishes the constraints in their order, so
+    // the units, the dump and the lists come in the order of the variables. Within a round no test changes the
+    // formula (the units are set after it), so the order decides which tests are made, never what they answer:
+    // where no phase stops, the encoding is the one written before.
+    std::vector<EncItem> items;
     for (Var v = 0; v < n; v++) {
       if (value(v) != l_Undef) {
         encSkipFixed++;
@@ -597,7 +1007,8 @@ void Solver::encInit() {
         encSkipGone++;
         if (encDump) {
           snprintf(line, sizeof line, "c acdc-enc var %d gone\n", v + 1);
-          dumpLines += line;
+          items.emplace_back();
+          items.back().text = line;
         }
         continue;
       }
@@ -654,79 +1065,204 @@ void Solver::encInit() {
           (nonstrict ? encNsVoid : encVoidCount)++;
           if (encDump) {
             snprintf(line, sizeof line, "c acdc-enc %s %d void_count\n", tag, v + 1);
+            items.emplace_back();
+            items.back().text = line;
+          }
+          continue;
+        }
+        items.emplace_back();  // finished in pass 3, after the tests
+        items.back().isCons = true;
+        items.back().v = v;
+        items.back().nonstrict = nonstrict;
+        items.back().c = std::move(c);
+      }
+    }
+    lap(1);
+    // C51 (24 Nov): the records of the earlier rounds under this round's level-0 assignment (above, carried)
+    if (!carry.empty()) {
+      std::vector<Lit> lits2;
+      std::vector<CarryRec> carry2;
+      lits2.reserve(carryLits.size());
+      carry2.reserve(carry.size());
+      for (const CarryRec& r : carry) {
+        if (value(r.pref) != l_Undef) continue;  // its variable is set: no constraint
+        const uint64_t off = lits2.size();
+        bool sat = false;
+        for (uint32_t j = 0; j < r.len && !sat; j++) {
+          const Lit l = carryLits[r.off + j];
+          if (value(l) == l_True)
+            sat = true;
+          else if (value(l) == l_Undef)
+            lits2.push_back(l);
+        }
+        const uint32_t len = (uint32_t)(lits2.size() - off);
+        if (sat || len < 2) {  // satisfied (fewer than two literals cannot occur after the level-0 propagation)
+          lits2.resize(off);
+          continue;
+        }
+        carry2.push_back(CarryRec{carryHash(lits2.data() + off, len, r.pref), off, len, r.pref});
+      }
+      std::sort(carry2.begin(), carry2.end(), [](const CarryRec& a, const CarryRec& b) { return a.h < b.h; });
+      carryLits.swap(lits2);
+      carry.swap(carry2);
+    }
+    carrySorted = carry.size();
+    // pass 2, phase 1: the two-literal escapes, one test per literal r (does -r fail? the same answer for every
+    // escape (-pref v r))
+    std::vector<char> binRes(2 * (size_t)n, 0);  // per literal r: 1 asked, 2 refuted
+    std::vector<Lit> binAsk;
+    if (carrySorted > 0)  // C51 (24 Nov): r follows from a record left with two literals (above, carried)
+      for (auto& it : items)
+        if (it.isCons)
+          for (int i : it.c.esc)
+            if (H[i].size() == 2) {
+              const Lit r = H[i][0] == ~it.c.pref ? H[i][1] : H[i][0];
+              if (binRes[toInt(r)] != 2 && carried(H[i], it.c.pref)) {
+                binRes[toInt(r)] = 2;
+                encEscCarried++;
+              }
+            }
+    for (auto& it : items)
+      if (it.isCons)
+        for (int i : it.c.esc)
+          if (H[i].size() == 2) {
+            const Lit r = H[i][0] == ~it.c.pref ? H[i][1] : H[i][0];
+            if (!binRes[toInt(r)]) {
+              binRes[toInt(r)] = 1;
+              binAsk.push_back(r);
+            }
+          }
+    escPhase(binAsk.size(), 1, [&](size_t k) {
+      const std::vector<Lit> h(1, binAsk[k]);
+      if (!refuted(h, lit_Undef)) return false;  // refuted counts the tests it makes (none in the dormant mode, C39)
+      binRes[toInt(binAsk[k])] = 2;
+      return true;
+    });
+    // phase 2: the longer escapes that the gate rule still needs (C51, 23 Nov: when the delay without the escapes
+    // plus the two-literal escapes left already passes the gate's bound, encSelect drops the constraint whatever
+    // the longer ones give, so they stay untested: esc_gated)
+    std::vector<std::pair<uint32_t, uint32_t>> longAsk;  // (item, escape)
+    for (size_t t = 0; t < items.size(); t++) {
+      EncItem& it = items[t];
+      if (!it.isCons) continue;
+      int64_t binLeft = 0;
+      bool anyLong = false;
+      for (int i : it.c.esc) {
+        if (H[i].size() != 2) {
+          anyLong = true;
+          continue;
+        }
+        if (binRes[toInt(H[i][0] == ~it.c.pref ? H[i][1] : H[i][0])] != 2) binLeft++;
+      }
+      if (!anyLong) continue;
+      const bool longNeeded = !(encMaxDelay >= 0 && encDelayBase(it.c) + binLeft > (int64_t)encMaxDelay);
+      it.res.assign(it.c.esc.size(), 0);
+      for (size_t q = 0; q < it.c.esc.size(); q++)
+        if (H[it.c.esc[q]].size() != 2) {
+          if (!longNeeded) {
+            if (!encDormant()) encEscGated++;
+          } else if (carried(H[it.c.esc[q]], it.c.pref)) {  // C51 (24 Nov): refuted in an earlier round
+            it.res[q] = 1;
+            encEscCarried++;
+          } else {
+            longAsk.push_back(std::make_pair((uint32_t)t, (uint32_t)q));
+          }
+        }
+    }
+    escPhase(longAsk.size(), 2, [&](size_t k) {
+      EncItem& it = items[longAsk[k].first];
+      const uint32_t q = longAsk[k].second;
+      const std::vector<Lit>& h = H[it.c.esc[q]];
+      if (!refuted(h, ~it.c.pref)) return false;
+      it.res[q] = 1;
+      carry.push_back(CarryRec{0, carryLits.size(), (uint32_t)h.size(), it.c.pref});  // C51: for the later rounds
+      carryLits.insert(carryLits.end(), h.begin(), h.end());
+      return true;
+    });
+    lap(2);
+    // pass 3: the constraints finished in the order of the variables
+    for (auto& it : items) {
+      if (!it.isCons) {
+        dumpLines += it.text;
+        continue;
+      }
+      EncC& c = it.c;
+      const Var v = it.v;
+      const bool nonstrict = it.nonstrict;
+      const char* tag = nonstrict ? "ns" : "var";
+      const int bound = c.bound;
+      if (!c.esc.empty()) {  // C18, step 7c: the escapes that unit propagation refutes are left out
+        std::vector<char> gone(c.esc.size(), 0);
+        for (size_t q = 0; q < c.esc.size(); q++) {  // the two-literal escapes
+          const int i = c.esc[q];
+          if (H[i].size() != 2) continue;
+          const Lit r = H[i][0] == ~c.pref ? H[i][1] : H[i][0];
+          if (binRes[toInt(r)] != 2) continue;
+          gone[q] = 1;  // (-pref v r): r follows from the hard clauses
+          fix.push_back(r);
+          encEscUnits++;
+        }
+        for (size_t q = 0; q < c.esc.size(); q++) {  // the longer ones
+          if (it.res.empty() || !it.res[q]) continue;
+          const int i = c.esc[q];
+          gone[q] = 1;
+          deadRound++;
+          if (encDump) {
+            snprintf(line, sizeof line, "c acdc-enc %s %d", nonstrict ? "nsdead" : "dead", v + 1);
+            dumpLines += line;
+            for (Lit l : H[i]) {
+              snprintf(line, sizeof line, " %d", dimacs(l));
+              dumpLines += line;
+            }
+            dumpLines += " 0\n";
+          }
+        }
+        size_t j = 0;
+        for (size_t q = 0; q < c.esc.size(); q++)
+          if (!gone[q]) c.esc[j++] = c.esc[q];
+        c.esc.resize(j);
+      }
+      const char* kind = bound < 0 ? (c.esc.empty() ? "fixed" : "preference") : "counting";
+      if (bound < 0 && c.esc.empty()) {  // l_v: the pure-literal and dominating-unit case
+        fix.push_back(c.pref);
+        (nonstrict ? encNsUnits : encUnits)++;
+        continue;
+      }
+      if (!c.esc.empty()) {  // void by an at-least-one clause: the exactly-one pattern
+        std::unordered_set<int> bin;  // r of the binary escapes (-pref v r)
+        for (int i : c.esc)
+          if (H[i].size() == 2) bin.insert(toInt(H[i][0] == ~c.pref ? H[i][1] : H[i][0]));
+        bool alo = false;
+        if (!bin.empty())
+          for (int i : hocc[toInt(c.pref)]) {
+            bool all = H[i].size() >= 2;
+            for (Lit q : H[i])
+              if (q != c.pref && !bin.count(toInt(~q))) {
+                all = false;
+                break;
+              }
+            if (all) {
+              alo = true;
+              break;
+            }
+          }
+        if (alo) {
+          (nonstrict ? encNsVoid : encVoidAlo)++;
+          if (encDump) {
+            snprintf(line, sizeof line, "c acdc-enc %s %d void_alo\n", tag, v + 1);
             dumpLines += line;
           }
           continue;
         }
-        // C18, step 7c: the escapes that unit propagation refutes are left out
-        if (!c.esc.empty()) {
-          size_t j = 0;
-          for (size_t q = 0; q < c.esc.size(); q++) {
-            const int i = c.esc[q];
-            if (!encDormant()) encEscTests++;  // C39: no test in the dormant mode (refuted)
-            if (!refuted(H[i], ~c.pref)) {
-              c.esc[j++] = i;
-              continue;
-            }
-            if (H[i].size() == 2) {  // (-pref v r): r follows from the hard clauses
-              fix.push_back(H[i][0] == ~c.pref ? H[i][1] : H[i][0]);
-              encEscUnits++;
-            } else {
-              deadRound++;
-              if (encDump) {
-                snprintf(line, sizeof line, "c acdc-enc %s %d", nonstrict ? "nsdead" : "dead", v + 1);
-                dumpLines += line;
-                for (Lit l : H[i]) {
-                  snprintf(line, sizeof line, " %d", dimacs(l));
-                  dumpLines += line;
-                }
-                dumpLines += " 0\n";
-              }
-            }
-          }
-          c.esc.resize(j);
-        }
-        const char* kind = bound < 0 ? (c.esc.empty() ? "fixed" : "preference") : "counting";
-        if (bound < 0 && c.esc.empty()) {  // l_v: the pure-literal and dominating-unit case
-          fix.push_back(c.pref);
-          (nonstrict ? encNsUnits : encUnits)++;
-          continue;
-        }
-        if (!c.esc.empty()) {  // void by an at-least-one clause: the exactly-one pattern
-          std::unordered_set<int> bin;  // r of the binary escapes (-pref v r)
-          for (int i : c.esc)
-            if (H[i].size() == 2) bin.insert(toInt(H[i][0] == ~c.pref ? H[i][1] : H[i][0]));
-          bool alo = false;
-          if (!bin.empty())
-            for (int i : hocc[toInt(c.pref)]) {
-              bool all = H[i].size() >= 2;
-              for (Lit q : H[i])
-                if (q != c.pref && !bin.count(toInt(~q))) {
-                  all = false;
-                  break;
-                }
-              if (all) {
-                alo = true;
-                break;
-              }
-            }
-          if (alo) {
-            (nonstrict ? encNsVoid : encVoidAlo)++;
-            if (encDump) {
-              snprintf(line, sizeof line, "c acdc-enc %s %d void_alo\n", tag, v + 1);
-              dumpLines += line;
-            }
-            continue;
-          }
-        }
-        if (encDump) {
-          snprintf(line, sizeof line, "c acdc-enc %s %d %s pref %d bound %d\n", tag, v + 1, kind, dimacs(c.pref),
-                   bound);
-          dumpLines += line;
-        }
-        (nonstrict ? ns : cs).push_back(std::move(c));  // C46: moved, not copied
       }
+      if (encDump) {
+        snprintf(line, sizeof line, "c acdc-enc %s %d %s pref %d bound %d\n", tag, v + 1, kind, dimacs(c.pref),
+                 bound);
+        dumpLines += line;
+      }
+      (nonstrict ? ns : cs).push_back(std::move(c));  // C46: moved, not copied
     }
+    lap(3);
     if (encDormant()) {  // C39, step 1: no literal is set at level 0; the round's units stay dormant
       encEscDead = deadRound;
       encDormUnits.insert(encDormUnits.end(), fix.begin(), fix.end());
@@ -752,6 +1288,7 @@ void Solver::encInit() {
       (void)confl;
       softConflictFlag = false;
     }
+    lap(4);
   }
   if (encDump) {  // the formula the constraints are computed from (tools/analysis/c18_encode_test.py)
     printf("c acdc-enc vars %d\n", n);
@@ -770,6 +1307,10 @@ void Solver::encInit() {
   encFormulaHard = H.size();  // C20
   encFormulaSoft = S.size();
   std::vector<int> dummyLens;  // C20 (debug, -acdc-dummy-long): the lengths of the gated-out one-clause constraints
+  if (encMeasure == 1) {  // C47 step 2: the escape writer's table for the candidates written alone, and the
+    encEscLit.clear();  // clauses without auxiliary variables already written (C51: only the clauses with escapes)
+    encWritten = new EncWritten();
+  }
   if (encBudget > 0 || encMaxDelay >= 0)  // C20, steps 3 and 4: the delay gate, then the budget
     encSelect(cs, H, S, n, dummyLens, encBudget, false);
   if (encNs) {  // C33: the non-strict constraints, by the same gate and order, within a budget of their own
@@ -781,6 +1322,8 @@ void Solver::encInit() {
     cs.insert(cs.end(), std::make_move_iterator(ns.begin()), std::make_move_iterator(ns.end()));
     std::vector<EncC>().swap(ns);
   }
+  delete encWritten;  // C47 step 2
+  encWritten = nullptr;
   if (encDormant()) {  // C39, step 2: the definitions of the dormant constraints, for the conflict check
     for (const EncC& c : cs) {
       EncT t;
@@ -811,102 +1354,240 @@ void Solver::encInit() {
     trialConsBroken.assign(encTrialCons.size(), 0);
     trialSaved.assign(64, 0);
   }
+  lap(5);
   encBuffering = true;  // C18, step 7b: the clauses go to a buffer until encInline and encFlush
 
-  // The escapes from hard clauses of three or more literals: "every literal of the clause but -l
-  // false", one auxiliary literal per pair, or through prefix and suffix chains shared by the
-  // clause, whichever is smaller for that clause (c18_sizes.py, chain_cost).
-  std::vector<std::vector<Lit>> escLit(H.size());
+  // C47 step 2 (23 Nov): the escapes and the constraints, by encWriteEscapes and encWriteOne, which a
+  // candidate written alone (encTrialSize) shares; with -acdc-budget-measure=1 the constraints with bound 0
+  // and no escape are written in their inlined form (encWriteDirect).
+  if (encMeasure == 1) {
+    encDirectSeen = new EncWritten();
+    encSoftHash.resize(S.size());
+    for (size_t i = 0; i < S.size(); i++) encSoftHash[i] = encHashLits(S[i].data(), (uint32_t)S[i].size());
+  }
+  encEscLit.clear();  // C51 (24 Nov): an entry only for the clauses with escapes, freed after the constraints
   {
-    std::vector<std::vector<int>> pos(H.size());
-    std::vector<std::vector<int>> ownerAt(H.size());  // C20: the constraint of each escape position (C21: -acdc-use)
-    for (auto& c : cs)
-      for (int i : c.esc)
-        if (H[i].size() >= 3) {
-          const int p = (int)(std::find(H[i].begin(), H[i].end(), ~c.pref) - H[i].begin());
-          pos[i].push_back(p);
-          if (useOn) {
-            if (ownerAt[i].empty()) ownerAt[i].assign(H[i].size(), -1);
-            ownerAt[i][p] = (int)(&c - &cs[0]);  // the index of c's record in encCons, below
-          }
-        }
-    for (size_t i = 0; i < H.size(); i++) {
-      if (pos[i].empty()) continue;
-      const std::vector<Lit>& h = H[i];
-      const int m = (int)h.size();
-      std::vector<int>& P = pos[i];
-      std::sort(P.begin(), P.end());
-      const int lo = P.front(), hi = P.back();
-      const long pairCost = (long)P.size() * m;  // per position: 1 variable, m - 1 clauses
-      const int pre = std::max(0, hi - 1), suf = std::max(0, m - 2 - lo);
-      long chainCost = 3L * (pre + suf) + (long)P.size();
-      for (int p : P) chainCost += (p >= 1) + (p <= m - 2);
-      escLit[i].assign(m, lit_Undef);
-      if (pairCost <= chainCost) {
-        encEscPair++;
-        for (int p : P) {
-          if (useOn) encCurOwner = ownerAt[i][p];  // C20
-          Lit u = encNewAux(true, 'e');  // escape: "R all false"
-          encEscAux++;
-          for (int j = 0; j < m; j++)
-            if (j != p) {
-              vec<Lit> ps;
-              ps.push(~u);
-              ps.push(~h[j]);
-              encAddClause(ps);
-            }
-          escLit[i][p] = u;
-        }
-      } else {
-        encEscChain++;
-        encCurOwner = -1;  // C20: the chains are shared by the clause's escapes
-        std::vector<Lit> Pre(m, lit_Undef), Suf(m, lit_Undef);
-        Pre[0] = h[0];  // Pre[j]: some of h[0..j] true (upward); Suf[j]: some of h[j..m-1] true
-        for (int j = 1; j < hi; j++) {
-          Pre[j] = encNewAux(false, 'c');  // chain: upward
-          encEscAux++;
-          vec<Lit> a, b;
-          a.push(~h[j]);
-          a.push(Pre[j]);
-          encAddClause(a);
-          b.push(~Pre[j - 1]);
-          b.push(Pre[j]);
-          encAddClause(b);
-        }
-        Suf[m - 1] = h[m - 1];
-        for (int j = m - 2; j > lo; j--) {
-          Suf[j] = encNewAux(false, 'c');  // chain: upward
-          encEscAux++;
-          vec<Lit> a, b;
-          a.push(~h[j]);
-          a.push(Suf[j]);
-          encAddClause(a);
-          b.push(~Suf[j + 1]);
-          b.push(Suf[j]);
-          encAddClause(b);
-        }
-        for (int p : P) {
-          if (useOn) encCurOwner = ownerAt[i][p];  // C20
-          Lit u = encNewAux(true, 'e');  // escape: "R all false"
-          encEscAux++;
-          if (p >= 1) {
-            vec<Lit> a;
-            a.push(~u);
-            a.push(~Pre[p - 1]);
-            encAddClause(a);
-          }
-          if (p <= m - 2) {
-            vec<Lit> a;
-            a.push(~u);
-            a.push(~Suf[p + 1]);
-            encAddClause(a);
-          }
-          escLit[i][p] = u;
-        }
-      }
+    std::vector<const EncC*> all;
+    for (auto& c : cs) all.push_back(&c);
+    encWriteEscapes(all, H);
+  }
+  lap(6);
+  // The constraints: a guard G = (l, escapes); then the one clause G, or a counting form with G.
+  for (auto& c : cs) {
+    if (useOn) {  // C20: the clauses written below belong to this constraint (C21: a record for -acdc-use only)
+      encCurOwner = (int)encCons.size();
+      encCons.push_back(EncCon{c.pref, c.bound, 0, 0, -1, (int)c.esc.size(), c.ns});
+    }
+    encWriteOne(c, H, S);
+  }
+  lap(7);
+  std::unordered_map<int, std::vector<Lit>>().swap(encEscLit);  // C51 (24 Nov): not read again
+  delete encDirectSeen;  // C47 step 2
+  encDirectSeen = nullptr;
+  std::vector<uint64_t>().swap(encSoftHash);
+
+  encCurOwner = -1;  // C20
+  if (encDummyLong && !dummyLens.empty())  // C20 (debug): inert clauses in place of the gated-out constraints
+    encWriteDummies(H, S, n, dummyLens);
+  // C18, step 7b (15 Nov): the auxiliary variables that MaxCDCL's elimination would remove are
+  // written out (encInline); the others become solver variables and the clauses go to MaxCDCL
+  // (encFlush). MaxCDCL's ratio of clauses to variables counts each soft clause of two or more
+  // literals as a clause and a soft literal.
+  encBuffering = false;
+  {
+    uint64_t softLong = 0;
+    for (auto& c : S) softLong += c.size() >= 2;
+    encInline((uint64_t)H.size() + softLong, (uint64_t)n + softLong);
+  }
+  lap(8);
+  encFlush();
+  lap(9);
+
+  // The units at level 0, propagated at once, as simplifyOriginalClauses propagates the units it
+  // finds: the fixed preferred literals and the unit clauses of the encodings. The optimal assignment
+  // of Lemma 3.1 satisfies them, the encodings and the hard clauses, so there is no conflict. The soft
+  // conflict that propagate() may report here is MaxCDCL's test of the bound, UB, which still holds the
+  // parser's total weight: it fires when there is no soft clause (UB = 0), means nothing before the
+  // soft literals exist, and is cleared.
+  units.insert(units.end(), encPendingUnits.begin(), encPendingUnits.end());
+  std::vector<Lit>().swap(encPendingUnits);  // C21 (the review's Q4.9): consumed, not read again
+  assert(!encDormant() || units.empty());  // C39: dormant units go to encDormUnits, nothing is set here
+  bool enq = false;
+  for (Lit u : units) {
+    if (value(u) == l_True) continue;
+    assert(value(u) == l_Undef && "C18: a unit of encInit is false at level 0");
+    if (value(u) == l_Undef) {
+      uncheckedEnqueue(u);
+      enq = true;
     }
   }
+  if (enq) {
+    CRef confl = propagate();
+    assert(confl == CRef_Undef);
+    (void)confl;
+    softConflictFlag = false;
+  }
+  lap(10);
+  printf("c acdc-time copies %.2f candidates %.2f tests %.2f finish %.2f units %.2f select %.2f escapes %.2f "
+         "constraints %.2f inline %.2f flush %.2f rest %.2f total %.2f rounds %" PRIu64 "\n",
+         tStage[0], tStage[1], tStage[2], tStage[3], tStage[4], tStage[5], tStage[6], tStage[7], tStage[8], tStage[9],
+         tStage[10], tLap - t0, encRounds);
+  fflush(stdout);
+  encMemLine("end", cpuTime());
+  encTime = cpuTime() - t0;
+  if (encDump) fflush(stdout);
+}
 
+// C47 step 2 (23 Nov): encInit's escape writer, a function of its own since a candidate written alone
+// (encTrialSize) shares it. The escapes from hard clauses of three or more literals: "every literal of the
+// clause but -l false", one auxiliary literal per pair, or through prefix and suffix chains shared by the
+// clause, whichever is smaller for that clause (c18_sizes.py, chain_cost); encEscLit[i][p] receives the
+// escape of hard clause i at position p. The hard clauses go in order, and each one's positions in order.
+void Solver::encWriteEscapes(const std::vector<const EncC*>& cs, const std::vector<std::vector<Lit>>& H) {
+  encChainExtraClauses = encChainExtraVars = 0;  // C51 (24 Nov): see the chains below
+  std::vector<std::tuple<int, int, int>> at;  // (hard clause, position, the constraint's index in cs)
+  for (size_t ci = 0; ci < cs.size(); ci++)
+    for (int i : cs[ci]->esc)
+      if (H[i].size() >= 3)
+        at.push_back(std::make_tuple(i, (int)(std::find(H[i].begin(), H[i].end(), ~cs[ci]->pref) - H[i].begin()),
+                                     (int)ci));
+  std::sort(at.begin(), at.end());
+  for (size_t a = 0; a < at.size();) {
+    size_t z = a;
+    while (z < at.size() && std::get<0>(at[z]) == std::get<0>(at[a])) z++;
+    const int i = std::get<0>(at[a]);
+    const std::vector<Lit>& h = H[i];
+    const int m = (int)h.size();
+    std::vector<int> P, owner;  // the positions, in order, and the constraint of each (C20: -acdc-use)
+    for (size_t q = a; q < z; q++) {
+      P.push_back(std::get<1>(at[q]));
+      owner.push_back(std::get<2>(at[q]));
+    }
+    a = z;
+    const int lo = P.front(), hi = P.back();
+    const long pairCost = (long)P.size() * m;  // per position: 1 variable, m - 1 clauses
+    const int pre = std::max(0, hi - 1), suf = std::max(0, m - 2 - lo);
+    long chainCost = 3L * (pre + suf) + (long)P.size();
+    for (int p : P) chainCost += (p >= 1) + (p <= m - 2);
+    encEscLit[i].assign(m, lit_Undef);
+    if (pairCost <= chainCost) {
+      encEscPair++;
+      for (size_t q = 0; q < P.size(); q++) {
+        const int p = P[q];
+        if (useOn) encCurOwner = owner[q];  // C20
+        Lit u = encNewAux(true, 'e');  // escape: "R all false"
+        encEscAux++;
+        for (int j = 0; j < m; j++)
+          if (j != p) {
+            vec<Lit> ps;
+            ps.push(~u);
+            ps.push(~h[j]);
+            encAddClause(ps);
+          }
+        encEscLit[i][p] = u;
+      }
+    } else {
+      encEscChain++;
+      encCurOwner = -1;  // C20: the chains are shared by the clause's escapes
+      // C51 (24 Nov; the user: "Yes please", on notes/c51_encoder_memory.md): the chains as encInline's first round
+      // leaves them. Until C51 every link was made (Pre[j]: some of h[0..j] true, j = 1, ..., hi - 1; Suf[j]: some of
+      // h[j..m-1] true, j = m - 2, ..., lo + 1; two clauses per link) and encInline took the links in the order made:
+      // a link with one negative occurrence (the next link) went, its j' + 1 positive clauses replaced by j' + 1
+      // resolvents, so a stretch of L links between two escapes appended about L^2 / 2 clauses that the next step
+      // killed again, all kept in the buffer until encFlush (a 217 MiB exploit-synthesis file, whose 1,025 longest hard
+      // clauses have 1,000 to 1,601 literals: about 120 million such clauses, 5.5 GB and about 10 s). The first round
+      // keeps a variable whose resolvents have more literals than its clauses; all are binary here, so a link stays
+      // exactly when it has two negative occurrences (the next link and an escape) and three or more positive ones.
+      // The walk below makes only those links and writes the clauses the first round ends with: for a link that stays,
+      // its positive clauses (x, Pre[j]) and its escape clause; for one that goes, its resolvents with its escape
+      // clause, (x, -u). x runs over the literals gathered since the last link that stayed (the -h of the stretch and
+      // that link), in the order the first round gathers them. The kept links stay variables in the order made before,
+      // the escape variables follow as before, and the links that go count as the first round counted them (esc_aux,
+      // inline_chain; and, for encInline's test of the ratio of clauses to variables, encChainExtraClauses and
+      // encChainExtraVars). So the clauses written in the end are the same set; only their order differs (the first
+      // round appended its resolvents after the constraints' clauses).
+      std::vector<int> qAt(m, -1);  // the escape at each position
+      for (size_t q = 0; q < P.size(); q++) qAt[P[q]] = (int)q;
+      const int nPre = std::max(0, hi - 1), nSuf = std::max(0, m - 2 - lo);
+      std::vector<char> keepPre(m, 0), keepSuf(m, 0);  // the links that stay, from the counts alone
+      int kept = 0;
+      for (int j = 1, xs = 2; j <= hi - 1; j++) {  // xs: the positive occurrences of Pre[j]
+        if ((j < hi - 1) + (qAt[j + 1] >= 0) == 2 && xs >= 3) {
+          keepPre[j] = 1;
+          kept++;
+          xs = 2;  // Pre[j + 1]: (-h[j+1], Pre[j+1]) and (-Pre[j], Pre[j+1])
+        } else
+          xs++;  // Pre[j + 1]: (-h[j+1], Pre[j+1]) and the resolvents (x, Pre[j+1])
+      }
+      for (int j = m - 2, xs = 2; j >= lo + 1; j--) {
+        if ((j > lo + 1) + (qAt[j - 1] >= 0) == 2 && xs >= 3) {
+          keepSuf[j] = 1;
+          kept++;
+          xs = 2;
+        } else
+          xs++;
+      }
+      std::vector<Lit> Pre(m, lit_Undef), Suf(m, lit_Undef), U(P.size(), lit_Undef);
+      for (int j = 1; j <= hi - 1; j++)
+        if (keepPre[j]) Pre[j] = encNewAux(false, 'c');  // chain: upward
+      for (int j = m - 2; j >= lo + 1; j--)
+        if (keepSuf[j]) Suf[j] = encNewAux(false, 'c');  // chain: upward
+      for (size_t q = 0; q < P.size(); q++) {
+        U[q] = encNewAux(true, 'e');  // escape: "R all false"
+        encEscLit[i][P[q]] = U[q];
+      }
+      encEscAux += (uint64_t)(nPre + nSuf) + P.size();
+      encInlineChain += (uint64_t)(nPre + nSuf - kept);
+      int64_t made = 0, before = 2 * (int64_t)(nPre + nSuf);
+      for (int p : P) before += (p >= 1) + (p <= m - 2);
+      auto put = [&](Lit a, Lit b, int q) {  // a clause of two literals; q: its escape, -1 for the chain's own
+        if (useOn) encCurOwner = q >= 0 ? owner[q] : -1;  // C20
+        vec<Lit> ps;
+        ps.push(a);
+        ps.push(b);
+        encAddClause(ps);
+        made++;
+      };
+      // X: the literals gathered since the last link that stayed, latest last (the first round's order is latest first)
+      std::vector<Lit> X;
+      if (hi - 1 >= 1) X = {~h[0], ~h[1]};
+      for (int j = 1; j <= hi - 1; j++) {
+        const int q = qAt[j + 1];
+        if (keepPre[j]) {
+          for (size_t k = X.size(); k-- > 0;) put(X[k], Pre[j], -1);
+          if (q >= 0) put(~U[q], ~Pre[j], q);
+          X = {~Pre[j], ~h[j + 1]};
+        } else {
+          if (q >= 0)
+            for (size_t k = X.size(); k-- > 0;) put(X[k], ~U[q], q);
+          if (j < hi - 1) X.push_back(~h[j + 1]);
+        }
+      }
+      X.clear();
+      if (m - 2 >= lo + 1) X = {~h[m - 1], ~h[m - 2]};
+      for (int j = m - 2; j >= lo + 1; j--) {
+        const int q = qAt[j - 1];
+        if (keepSuf[j]) {
+          for (size_t k = X.size(); k-- > 0;) put(X[k], Suf[j], -1);
+          if (q >= 0) put(~U[q], ~Suf[j], q);
+          X = {~Suf[j], ~h[j - 1]};
+        } else {
+          if (q >= 0)
+            for (size_t k = X.size(); k-- > 0;) put(X[k], ~U[q], q);
+          if (j > lo + 1) X.push_back(~h[j - 1]);
+        }
+      }
+      if (qAt[1] >= 0) put(~U[qAt[1]], ~h[0], qAt[1]);  // Pre[0] is h[0]
+      if (qAt[m - 2] >= 0) put(~U[qAt[m - 2]], ~h[m - 1], qAt[m - 2]);  // Suf[m-1] is h[m-1]
+      encChainExtraClauses += before - made;
+      encChainExtraVars += nPre + nSuf - kept;
+    }
+  }
+}
+
+// C47 step 2 (23 Nov): encInit's writer of one constraint, a function of its own since a candidate written alone
+// (encTrialSize) shares it: the guard G = (l, escapes); then the one clause G, or a counting form with G.
+void Solver::encWriteOne(const EncC& c, const std::vector<std::vector<Lit>>& H, const std::vector<std::vector<Lit>>& S) {
   // The generalized totalizer over (literal, weight) inputs, cut at K = b + 1, upward clauses only,
   // the root reduced to its output K (c18_sizes.py, gte_build): the auxiliary variables are created
   // and the clauses written, and the root's output is returned. C21 (17 Nov): encGteNode counts the
@@ -947,164 +1628,234 @@ void Solver::encInit() {
     return it == root.end() ? lit_Undef : it->second;
   };
 
-  // The constraints: a guard G = (l, escapes); then the one clause G, or a counting form with G.
-  for (auto& c : cs) {
-    if (useOn) {  // C20: the clauses written below belong to this constraint (C21: a record for -acdc-use only)
-      encCurOwner = (int)encCons.size();
-      encCons.push_back(EncCon{c.pref, c.bound, 0, 0, -1, (int)c.esc.size(), c.ns});
+  vec<Lit> G;
+  G.push(c.pref);
+  for (int i : c.esc) {
+    const std::vector<Lit>& h = H[i];
+    if (h.size() == 2)
+      G.push(h[0] == ~c.pref ? ~h[1] : ~h[0]);  // R = (r) all false: -r
+    else
+    {
+      auto e = encEscLit.find(i);  // C51: written by encWriteEscapes for every escape of three or more literals
+      assert(e != encEscLit.end());
+      G.push(e->second[std::find(h.begin(), h.end(), ~c.pref) - h.begin()]);
     }
-    vec<Lit> G;
-    G.push(c.pref);
-    for (int i : c.esc) {
-      const std::vector<Lit>& h = H[i];
-      if (h.size() == 2)
-        G.push(h[0] == ~c.pref ? ~h[1] : ~h[0]);  // R = (r) all false: -r
-      else
-        G.push(escLit[i][std::find(h.begin(), h.end(), ~c.pref) - h.begin()]);
-    }
-    if (c.bound < 0) {
-      encPref++;
-      vec<Lit> ps;
-      G.copyTo(ps);
-      encAddClause(ps);
-      continue;
-    }
-    encCounting++;
-    std::vector<std::pair<Lit, int>> in(c.lits.begin(), c.lits.end());
-    for (int i : c.conj) {  // t, true once every literal of D is false (C46: D = S[i] without pref)
-      Lit t = encNewAux(false, 't');  // term: upward
-      encTermAux++;
-      vec<Lit> ps;
-      ps.push(t);
-      for (Lit d : S[i])
-        if (d != c.pref) ps.push(d);
-      encAddClause(ps);
-      in.push_back(std::make_pair(t, 1));
-    }
-    for (int i : c.disj) {  // t, true once a literal of E is true (C46: E = S[i] without -pref)
-      Lit t = encNewAux(false, 't');  // term: upward
-      encTermAux++;
-      for (Lit e : S[i]) {
-        if (e == ~c.pref) continue;
-        vec<Lit> ps;
-        ps.push(~e);
-        ps.push(t);
-        encAddClause(ps);
-      }
-      in.push_back(std::make_pair(t, 1));
-    }
+  }
+  if (c.bound < 0) {
+    encPref++;
+    vec<Lit> ps;
+    G.copyTo(ps);
+    encAddClause(ps);
+    return;
+  }
+  if (encDirectSeen != nullptr && c.esc.empty()) {  // C47 step 2: bound 0 after the gcd, written inlined
     int gd = 0;
-    for (auto& t : in) gd = encGcd(gd, t.second);
-    for (auto& t : in) t.second /= gd;
-    const int b = c.bound / gd;
-    std::stable_sort(in.begin(), in.end(), [](const std::pair<Lit, int>& a, const std::pair<Lit, int>& q) {
-      return a.second > q.second;
-    });
-    std::vector<int> wd;
-    for (auto& t : in) wd.push_back(t.second);
-    const long nIn = (long)in.size();
-    const int form = encChooseForm(wd, b).form;  // 0 plain, 1 sequential counter, 2 totalizer
-    if (useOn) {  // C20
-      EncCon& k = encCons[encCurOwner];
-      k.bound = b;
-      k.nTerms = (int)nIn;
-      k.weight = 0;
-      for (int w : wd) k.weight += w;
-      k.form = form;
-    }
-    if (form == 0) {
+    for (auto& t : c.lits) gd = encGcd(gd, t.second);
+    if (!c.conj.empty() || !c.disj.empty()) gd = encGcd(gd, 1);
+    if (gd > 0 && c.bound / gd == 0) {
+      encCounting++;
       encFormPlain++;
-      std::vector<long> suffix(nIn + 1, 0);
-      for (long i = nIn - 1; i >= 0; i--) suffix[i] = suffix[i + 1] + wd[i];
-      std::vector<int> chosen;
-      std::vector<std::vector<int>> sets;
-      uint64_t count = 0;
-      encCovers(wd, suffix, b, 0, 0, chosen, sets, count, PLAIN_CAP);
-      for (auto& set : sets) {
-        vec<Lit> ps;
-        G.copyTo(ps);
-        for (int j : set) ps.push(~in[j].first);
-        encAddClause(ps);
+      if (useOn && !encInTrial) {  // C20
+        EncCon& k = encCons[encCurOwner];
+        k.bound = 0;
+        k.nTerms = (int)(c.lits.size() + c.conj.size() + c.disj.size());
+        k.weight = 0;
+        for (auto& t : c.lits) k.weight += t.second / gd;
+        k.weight += (int)(c.conj.size() + c.disj.size());
+        k.form = 0;
       }
-    } else if (form == 1) {  // Sinz's sequential counter; its overflow clauses carry the guard
-      encFormSeq++;
-      const int k = b;
-      std::vector<std::vector<Lit>> s(nIn - 1, std::vector<Lit>(k + 1, lit_Undef));
-      for (long i = 0; i + 1 < nIn; i++)
-        for (int j = 1; j <= k; j++) s[i][j] = encNewAux(false, 'k');  // counter: upward
-      auto cl = [&](std::initializer_list<Lit> lits, bool guard) {
-        vec<Lit> ps;
-        for (Lit l : lits) ps.push(l);
-        if (guard)
-          for (int t = 0; t < G.size(); t++) ps.push(G[t]);
-        encAddClause(ps);
-      };
-      std::vector<Lit> xs;
-      for (auto& t : in) xs.push_back(t.first);
-      cl({~xs[0], s[0][1]}, false);
-      for (int j = 2; j <= k; j++) cl({~s[0][j]}, false);
-      for (long i = 1; i + 1 < nIn; i++) {
-        cl({~xs[i], s[i][1]}, false);
-        cl({~s[i - 1][1], s[i][1]}, false);
-        for (int j = 2; j <= k; j++) {
-          cl({~xs[i], ~s[i - 1][j - 1], s[i][j]}, false);
-          cl({~s[i - 1][j], s[i][j]}, false);
-        }
-        cl({~xs[i], ~s[i - 1][k]}, true);
-      }
-      cl({~xs[nIn - 1], ~s[nIn - 2][k]}, true);
-    } else {
-      encFormGte++;
-      Lit o = gte(in, b);
-      assert(o != lit_Undef);
+      encWriteDirect(c, S);
+      return;
+    }
+  }
+  encCounting++;
+  std::vector<std::pair<Lit, int>> in(c.lits.begin(), c.lits.end());
+  for (int i : c.conj) {  // t, true once every literal of D is false (C46: D = S[i] without pref)
+    Lit t = encNewAux(false, 't');  // term: upward
+    encTermAux++;
+    vec<Lit> ps;
+    ps.push(t);
+    for (Lit d : S[i])
+      if (d != c.pref) ps.push(d);
+    encAddClause(ps);
+    in.push_back(std::make_pair(t, 1));
+  }
+  for (int i : c.disj) {  // t, true once a literal of E is true (C46: E = S[i] without -pref)
+    Lit t = encNewAux(false, 't');  // term: upward
+    encTermAux++;
+    for (Lit e : S[i]) {
+      if (e == ~c.pref) continue;
       vec<Lit> ps;
-      G.copyTo(ps);
-      ps.push(~o);
+      ps.push(~e);
+      ps.push(t);
       encAddClause(ps);
     }
+    in.push_back(std::make_pair(t, 1));
   }
-
-  encCurOwner = -1;  // C20
-  if (encDummyLong && !dummyLens.empty())  // C20 (debug): inert clauses in place of the gated-out constraints
-    encWriteDummies(H, S, n, dummyLens);
-  // C18, step 7b (15 Nov): the auxiliary variables that MaxCDCL's elimination would remove are
-  // written out (encInline); the others become solver variables and the clauses go to MaxCDCL
-  // (encFlush). MaxCDCL's ratio of clauses to variables counts each soft clause of two or more
-  // literals as a clause and a soft literal.
-  encBuffering = false;
-  {
-    uint64_t softLong = 0;
-    for (auto& c : S) softLong += c.size() >= 2;
-    encInline((uint64_t)H.size() + softLong, (uint64_t)n + softLong);
+  int gd = 0;
+  for (auto& t : in) gd = encGcd(gd, t.second);
+  for (auto& t : in) t.second /= gd;
+  const int b = c.bound / gd;
+  std::stable_sort(in.begin(), in.end(), [](const std::pair<Lit, int>& a, const std::pair<Lit, int>& q) {
+    return a.second > q.second;
+  });
+  std::vector<int> wd;
+  for (auto& t : in) wd.push_back(t.second);
+  const long nIn = (long)in.size();
+  const int form = encChooseForm(wd, b).form;  // 0 plain, 1 sequential counter, 2 totalizer
+  if (useOn && !encInTrial) {  // C20 (C47: not for a candidate written alone)
+    EncCon& k = encCons[encCurOwner];
+    k.bound = b;
+    k.nTerms = (int)nIn;
+    k.weight = 0;
+    for (int w : wd) k.weight += w;
+    k.form = form;
   }
-  encFlush();
-
-  // The units at level 0, propagated at once, as simplifyOriginalClauses propagates the units it
-  // finds: the fixed preferred literals and the unit clauses of the encodings. The optimal assignment
-  // of Lemma 3.1 satisfies them, the encodings and the hard clauses, so there is no conflict. The soft
-  // conflict that propagate() may report here is MaxCDCL's test of the bound, UB, which still holds the
-  // parser's total weight: it fires when there is no soft clause (UB = 0), means nothing before the
-  // soft literals exist, and is cleared.
-  units.insert(units.end(), encPendingUnits.begin(), encPendingUnits.end());
-  std::vector<Lit>().swap(encPendingUnits);  // C21 (the review's Q4.9): consumed, not read again
-  assert(!encDormant() || units.empty());  // C39: dormant units go to encDormUnits, nothing is set here
-  bool enq = false;
-  for (Lit u : units) {
-    if (value(u) == l_True) continue;
-    assert(value(u) == l_Undef && "C18: a unit of encInit is false at level 0");
-    if (value(u) == l_Undef) {
-      uncheckedEnqueue(u);
-      enq = true;
+  if (form == 0) {
+    encFormPlain++;
+    std::vector<long> suffix(nIn + 1, 0);
+    for (long i = nIn - 1; i >= 0; i--) suffix[i] = suffix[i + 1] + wd[i];
+    std::vector<int> chosen;
+    std::vector<std::vector<int>> sets;
+    uint64_t count = 0;
+    encCovers(wd, suffix, b, 0, 0, chosen, sets, count, PLAIN_CAP);
+    for (auto& set : sets) {
+      vec<Lit> ps;
+      G.copyTo(ps);
+      for (int j : set) ps.push(~in[j].first);
+      encAddClause(ps);
     }
+  } else if (form == 1) {  // Sinz's sequential counter; its overflow clauses carry the guard
+    encFormSeq++;
+    const int k = b;
+    std::vector<std::vector<Lit>> s(nIn - 1, std::vector<Lit>(k + 1, lit_Undef));
+    for (long i = 0; i + 1 < nIn; i++)
+      for (int j = 1; j <= k; j++) s[i][j] = encNewAux(false, 'k');  // counter: upward
+    auto cl = [&](std::initializer_list<Lit> lits, bool guard) {
+      vec<Lit> ps;
+      for (Lit l : lits) ps.push(l);
+      if (guard)
+        for (int t = 0; t < G.size(); t++) ps.push(G[t]);
+      encAddClause(ps);
+    };
+    std::vector<Lit> xs;
+    for (auto& t : in) xs.push_back(t.first);
+    cl({~xs[0], s[0][1]}, false);
+    for (int j = 2; j <= k; j++) cl({~s[0][j]}, false);
+    for (long i = 1; i + 1 < nIn; i++) {
+      cl({~xs[i], s[i][1]}, false);
+      cl({~s[i - 1][1], s[i][1]}, false);
+      for (int j = 2; j <= k; j++) {
+        cl({~xs[i], ~s[i - 1][j - 1], s[i][j]}, false);
+        cl({~s[i - 1][j], s[i][j]}, false);
+      }
+      cl({~xs[i], ~s[i - 1][k]}, true);
+    }
+    cl({~xs[nIn - 1], ~s[nIn - 2][k]}, true);
+  } else {
+    encFormGte++;
+    Lit o = gte(in, b);
+    assert(o != lit_Undef);
+    vec<Lit> ps;
+    G.copyTo(ps);
+    ps.push(~o);
+    encAddClause(ps);
   }
-  if (enq) {
-    CRef confl = propagate();
-    assert(confl == CRef_Undef);
-    (void)confl;
-    softConflictFlag = false;
+}
+
+// C47 step 2 (23 Nov): with -acdc-budget-measure=1, a counting constraint with bound 0 after the gcd and no escape
+// is written in its inlined form: (l, -u) for each one-literal term u, the soft clause (l, D) itself for each
+// [D = 0], and (l, -e) for each e of each [E = 1] (each term variable of its plain form has one negative clause,
+// so encInline would write it out in round 1; tools/analysis/c47_measure.py, formula_b0). A clause that such a
+// constraint has already written is not written again (encDirectSeen; dup_skipped). So the kept constraints of
+// set covering, whose clauses are copies of the coverage clauses, write each coverage clause once, and no term
+// definition: written as before, every term definition (t, D) would first hold a copy of D (about 500 million
+// literals on scpnrf1, against 0.5 million written).
+void Solver::encWriteDirect(const EncC& c, const std::vector<std::vector<Lit>>& S) {
+  vec<Lit> ps;
+  auto put = [&](const Lit* q, uint32_t len, uint64_t h, int sf) {
+    if (encDirectSeen->has(q, len, h, sf)) {
+      encDupSkipped++;
+      return;
+    }
+    encDirectSeen->add(q, len, h, sf);
+    ps.clear();
+    for (uint32_t j = 0; j < len; j++) ps.push(q[j]);
+    encAddClause(ps);
+  };
+  Lit two[2];
+  auto pair = [&](Lit a, Lit b) {  // the clause (a, b), sorted as encAddClause sorts
+    two[0] = a < b ? a : b;
+    two[1] = a < b ? b : a;
+    put(two, 2, encHashLits(two, 2), -1);
+  };
+  for (auto& t : c.lits) pair(c.pref, ~t.first);
+  for (int i : c.conj) put(S[i].data(), (uint32_t)S[i].size(), encSoftHash[i], i);
+  for (int i : c.disj)
+    for (Lit e : S[i])
+      if (e != ~c.pref) pair(c.pref, ~e);
+}
+
+// C47 step 2 (23 Nov; solver/PLAN.md, C47): the clauses and literals a candidate writes alone after the
+// inlining. It is written into the buffer with its escapes as pairs (alone, a pair never costs more than a
+// chain), the inlining runs on its clauses and variables only, with its own test of the clause ratio, the
+// live clauses are counted and those without auxiliary variables appended to freeLits and freeLen, and the
+// buffer, the variables and the counters are put back as they were (tools/analysis/c47_measure.py, trial_free).
+void Solver::encTrialSize(const EncC& c, const std::vector<std::vector<Lit>>& H, const std::vector<std::vector<Lit>>& S,
+                          uint64_t otherClauses, uint64_t otherVars, uint64_t& cl, uint64_t& lits,
+                          std::vector<Lit>& freeLits, std::vector<uint32_t>& freeLen) {
+  const size_t nb = encBufLen.size(), nl = encBufLits.size(), na = encVirtRole.size(), no = encBufOwner.size();
+  const uint64_t saved[] = {encPref,       encCounting,  encTermAux,  encEscAux,    encEscPair,
+                            encEscChain,   encFormPlain, encFormSeq,  encFormGte,   encInlineEsc,
+                            encInlineChain, encInlineTerm, encInlineCounter};
+  const int savedOwner = encCurOwner;
+  const bool savedBuffering = encBuffering;
+  encBuffering = true;
+  encInTrial = true;
+  std::vector<const EncC*> alone(1, &c);
+  encWriteEscapes(alone, H);
+  encWriteOne(c, H, S);
+  encInline(otherClauses, otherVars, nb, na);
+  cl = lits = 0;
+  for (size_t k = nb; k < encBufLen.size(); k++) {
+    if (encBufDead[k]) continue;
+    const Lit* q = &encBufLits[encBufBeg[k]];
+    const uint32_t len = encBufLen[k];
+    cl++;
+    lits += len;
+    bool aux = false;
+    for (uint32_t j = 0; j < len && !aux; j++) aux = var(q[j]) >= encAuxLo;
+    if (aux) continue;
+    freeLen.push_back(len);
+    freeLits.insert(freeLits.end(), q, q + len);
   }
-  encTime = cpuTime() - t0;
-  if (encDump) fflush(stdout);
+  encBufLits.resize(nl);
+  encBufBeg.resize(nb);
+  encBufLen.resize(nb);
+  encBufDead.resize(nb);
+  if (useOn) encBufOwner.resize(no);
+  encVirtRole.resize(na);
+  encVirtKind.resize(na);
+  encVirtGone.resize(na);
+  uint64_t* back[] = {&encPref,       &encCounting,  &encTermAux,  &encEscAux,    &encEscPair,
+                      &encEscChain,   &encFormPlain, &encFormSeq,  &encFormGte,   &encInlineEsc,
+                      &encInlineChain, &encInlineTerm, &encInlineCounter};
+  for (size_t k = 0; k < sizeof(saved) / sizeof(saved[0]); k++) *back[k] = saved[k];
+  encCurOwner = savedOwner;
+  encBuffering = savedBuffering;
+  encInTrial = false;
+}
+
+// C51 (23 Nov): a constraint's delay without its escapes, as encSelect's gate counts it (the gate adds one per
+// escape left): 0 with a negative bound, else the bound over the gcd of the terms' weights, plus 1. encInit uses
+// it to leave untested the longer escapes of a constraint that the gate drops whatever they give.
+int64_t Solver::encDelayBase(const EncC& c) const {
+  if (c.bound < 0) return 0;
+  int gd = 0;
+  for (auto& t : c.lits) gd = encGcd(gd, t.second);
+  if (!c.conj.empty() || !c.disj.empty()) gd = encGcd(gd, 1);
+  if (gd <= 0) gd = 1;  // no term: such a constraint is void and never reaches the gate
+  return c.bound / gd + 1;
 }
 
 // C20, steps 3 to 6 (16 Nov), a function of its own since C21 (17 Nov; the review's Q1.1): which
@@ -1148,11 +1899,7 @@ void Solver::encSelect(std::vector<EncC>& cs, const std::vector<std::vector<Lit>
     return encChooseForm(w, b).size + terms + esc;
   };
   auto delay = [&](const EncC& c) -> int {  // the literals to set before c can act
-    if (c.bound < 0) return (int)c.esc.size();
-    int gd = 0;
-    for (auto& t : c.lits) gd = encGcd(gd, t.second);
-    if (!c.conj.empty() || !c.disj.empty()) gd = encGcd(gd, 1);
-    return c.bound / gd + 1 + (int)c.esc.size();
+    return (int)(encDelayBase(c) + (int64_t)c.esc.size());  // C51: the base shared with encInit's escape tests
   };
   encDelayBound = encMaxDelay;  // C21: -acdc-delay-log, which could raise it to floor(log2 n), was removed
   const bool gateOn = !(encGateHardOnly && H.empty());  // C20, step 6: without hard clauses, no gate
@@ -1203,25 +1950,172 @@ void Solver::encSelect(std::vector<EncC>& cs, const std::vector<std::vector<Lit>
     est[i] = estimate(cs[i]);  // C21: only for the constraints the gate keeps; it has no side effects
     order.push_back(std::make_tuple(encOrderDelay && gateOn ? (int64_t)d : (int64_t)0, degreeKey(cs[i]), est[i], i));
   }
-  std::sort(order.begin(), order.end());
-  uint64_t used = 0;
-  for (auto& o : order) {
-    const size_t i = std::get<3>(o);
-    if (budget > 0 && (double)(used + est[i]) > cap) {
-      (ns ? encNsDropped : encBudgetDropped)++;
-      continue;  // first fit: try the next one (in an order by size alone, none of the later ones fits)
+  uint64_t used = 0, usedLits = 0;
+  if (encMeasure == 1 && budget > 0) {
+    // C47 step 2 (23 Nov; solver/PLAN.md, C47; -acdc-budget-measure=1). Each candidate the gate keeps is sized
+    // after the inlining: by formula (bound 0 after the gcd, no escape: each term variable has one negative
+    // clause and is inlined in round 1; set covering's non-strict shape with 23 or more terms), else written
+    // alone and inlined (encTrialSize), unless its estimate passes 4 times the clause budget. The candidates
+    // go by delay, degree and then their literals; each is kept while the clauses and literals it adds fit in
+    // budget times the formula's clauses and literals (first fit), where a clause without auxiliary
+    // variables that a kept constraint of either list has written already adds nothing
+    // (tools/analysis/c47_measure.py, select_added).
+    uint64_t softLong = 0, formulaLits = 0;
+    for (auto& s : S) {
+      softLong += s.size() >= 2;
+      formulaLits += s.size();
     }
-    keep[i] = 1;
-    used += est[i];
+    for (auto& h : H) formulaLits += h.size();
+    const uint64_t oc = (uint64_t)H.size() + softLong, ov = (uint64_t)n + softLong;  // encInline's counts
+    bool shape = H.empty();  // set covering's: long soft clauses all positive, soft units all negative
+    for (size_t i = 0; shape && i < S.size(); i++) {
+      if (S[i].size() == 1)
+        shape = sign(S[i][0]);
+      else
+        for (Lit l : S[i])
+          if (sign(l)) shape = false;
+    }
+    const double capLits = budget * (double)formulaLits;
+    std::vector<uint64_t> szCl(cs.size(), 0), szLits(cs.size(), 0), fLitBeg(cs.size(), 0);
+    std::vector<size_t> fBeg(cs.size(), 0);
+    std::vector<uint32_t> fCnt(cs.size(), 0);
+    std::vector<char> via(cs.size(), 0);  // 1: bound 0, by formula; 2: the non-strict shape, by formula; 3: alone
+    std::vector<Lit> fLits;               // the clauses without auxiliary variables of those written alone
+    std::vector<uint32_t> fLen;
+    auto formulaB0 = [&](const EncC& c, uint64_t& cl, uint64_t& lits) -> bool {
+      if (!c.esc.empty() || c.bound < 0) return false;
+      int gd = 0;
+      for (auto& t : c.lits) gd = encGcd(gd, t.second);
+      if (!c.conj.empty() || !c.disj.empty()) gd = encGcd(gd, 1);
+      if (gd <= 0 || c.bound / gd != 0) return false;
+      cl = c.lits.size() + c.conj.size();  // (l, -u), (l, D)
+      lits = 2 * c.lits.size();
+      for (int i : c.conj) lits += S[i].size();
+      for (int i : c.disj) {  // (l, -e) for each e of E
+        cl += S[i].size() - 1;
+        lits += 2 * (S[i].size() - 1);
+      }
+      return true;
+    };
+    auto formulaNs = [&](const EncC& c, uint64_t& cl, uint64_t& lits) -> bool {
+      if (!shape || !c.esc.empty() || !c.conj.empty() || c.disj.size() < 2 || c.bound < 0) return false;
+      for (auto& t : c.lits)
+        if (t.second != 1) return false;
+      const long nT = (long)c.lits.size() + (long)c.disj.size();
+      if (c.bound != nT - 1 || nT < 23 || (nT >= 199 && nT <= 201)) return false;
+      uint64_t rest = 0;
+      for (int i : c.disj) rest += S[i].size() - 1;
+      const uint64_t live = 1 + rest, A = c.disj.size();
+      if ((ov + A > 0 && (oc + live) / (ov + A) > 20) || nT > 201) {  // none of its term variables is inlined
+        cl = 1 + rest;
+        lits = (uint64_t)(1 + nT) + 2 * rest;
+        return true;
+      }
+      std::unordered_set<int> one;  // the plain clause holds -u for each one-literal term u
+      for (auto& t : c.lits) one.insert(toInt(t.first));
+      uint64_t first = 0, lits1 = 0;  // its first term variable is inlined in round 2: |E_1| resolvents
+      for (Lit e : S[c.disj[0]]) {
+        if (e == ~c.pref) continue;
+        first++;
+        lits1 += (uint64_t)nT + 1 - (one.count(toInt(e)) ? 1 : 0);
+      }
+      cl = rest;
+      lits = lits1 + 2 * (rest - first);
+      return true;
+    };
+    std::vector<std::tuple<int64_t, int64_t, uint64_t, size_t>> sized;  // (delay, degree, literals, index)
+    for (auto& o : order) {
+      const size_t i = std::get<3>(o);
+      const EncC& c = cs[i];
+      if (formulaB0(c, szCl[i], szLits[i])) {
+        via[i] = 1;
+        encSizedFormula++;
+      } else if (formulaNs(c, szCl[i], szLits[i])) {
+        via[i] = 2;
+        encSizedFormula++;
+      } else if ((double)est[i] > 4.0 * budget * (double)(H.size() + nSoft)) {
+        encTooBig++;
+        (ns ? encNsDropped : encBudgetDropped)++;
+        continue;
+      } else {
+        via[i] = 3;
+        fBeg[i] = fLen.size();
+        fLitBeg[i] = fLits.size();
+        encTrialSize(c, H, S, oc, ov, szCl[i], szLits[i], fLits, fLen);
+        fCnt[i] = (uint32_t)(fLen.size() - fBeg[i]);
+        encSizedAlone++;
+      }
+      sized.push_back(std::make_tuple(std::get<0>(o), std::get<1>(o), szLits[i], i));
+    }
+    std::sort(sized.begin(), sized.end());
+    std::vector<uint64_t> softHash(S.size());
+    for (size_t i = 0; i < S.size(); i++) softHash[i] = encHashLits(S[i].data(), (uint32_t)S[i].size());
+    EncWritten mine;  // the clauses a candidate adds
+    Lit two[2];
+    for (auto& o : sized) {
+      const size_t i = std::get<3>(o);
+      const EncC& c = cs[i];
+      mine.clear();
+      uint64_t freeCl = 0, freeLits = 0, newCl = 0, newLits = 0;
+      auto see = [&](const Lit* q, uint32_t len, uint64_t h, int sf) {
+        freeCl++;
+        freeLits += len;
+        if (encWritten->has(q, len, h, sf) || mine.has(q, len, h, sf)) return;
+        mine.add(q, len, h, sf);
+        newCl++;
+        newLits += len;
+      };
+      auto pair = [&](Lit a, Lit b) {  // the clause (a, b), sorted as encAddClause sorts
+        two[0] = a < b ? a : b;
+        two[1] = a < b ? b : a;
+        see(two, 2, encHashLits(two, 2), -1);
+      };
+      if (via[i] == 1) {
+        for (auto& t : c.lits) pair(c.pref, ~t.first);
+        for (int s : c.conj) see(S[s].data(), (uint32_t)S[s].size(), softHash[s], s);
+        for (int s : c.disj)
+          for (Lit e : S[s])
+            if (e != ~c.pref) pair(c.pref, ~e);
+      } else if (via[i] == 3) {
+        uint64_t off = fLitBeg[i];
+        for (uint32_t q = 0; q < fCnt[i]; q++) {
+          const uint32_t len = fLen[fBeg[i] + q];
+          see(&fLits[off], len, encHashLits(&fLits[off], len), -1);
+          off += len;
+        }
+      }
+      const uint64_t addCl = szCl[i] - freeCl + newCl, addLits = szLits[i] - freeLits + newLits;
+      if ((double)(used + addCl) > cap || (double)(usedLits + addLits) > capLits) {
+        (ns ? encNsDropped : encBudgetDropped)++;
+        continue;
+      }
+      keep[i] = 1;
+      used += addCl;
+      usedLits += addLits;
+      encWritten->addAll(mine);
+    }
+  } else {
+    std::sort(order.begin(), order.end());
+    for (auto& o : order) {
+      const size_t i = std::get<3>(o);
+      if (budget > 0 && (double)(used + est[i]) > cap) {
+        (ns ? encNsDropped : encBudgetDropped)++;
+        continue;  // first fit: try the next one (in an order by size alone, none of the later ones fits)
+      }
+      keep[i] = 1;
+      used += est[i];
+    }
   }
   std::vector<EncC> kept;
   for (size_t i = 0; i < cs.size(); i++)
     if (keep[i]) kept.push_back(std::move(cs[i]));  // C46: moved, not copied
   if (ns) {
     encNsUsed = used;
+    encNsUsedLits = usedLits;  // C47 step 2
   } else {
     encBudgetKept = kept.size();
     encBudgetUsed = used;
+    encBudgetUsedLits = usedLits;
   }
   cs.swap(kept);
 }
@@ -1676,22 +2570,29 @@ void Solver::encPrint() {
          ", \"sbsm_skipped\": %" PRIu64 ", \"elim_skipped\": %" PRIu64 ", \"inline_esc\": %" PRIu64
          ", \"inline_chain\": %" PRIu64 ", \"inline_term\": %" PRIu64 ", \"inline_counter\": %" PRIu64
          ", \"rounds\": %" PRIu64 ", \"esc_tests\": %" PRIu64 ", \"esc_dead\": %" PRIu64 ", \"esc_units\": %" PRIu64
+         ", \"esc_ticks\": %" PRIu64 ", \"esc_ticks_max\": %" PRIu64 ", \"esc_skipped\": %" PRIu64 ", \"esc_gated\": %" PRIu64
+         ", \"esc_stopped\": %" PRIu64 ", \"esc_stops\": %" PRIu64 ", \"esc_yield\": %" PRIu64 ", \"esc_seed\": %" PRIu64
+         ", \"esc_switches\": %" PRIu64 ", \"esc_carried\": %" PRIu64
          ", \"budget\": %.3f, \"budget_kept\": %" PRIu64 ", \"budget_dropped\": %" PRIu64 ", \"budget_used\": %" PRIu64
          ", \"max_delay\": %d, \"order_delay\": %d, \"gate_dropped\": %" PRIu64 ", \"order_degree\": %d"
          ", \"delay_bound\": %d, \"dummies\": %" PRIu64 ", \"orient_short\": %d"
          ", \"nonstrict\": %d, \"ns_budget\": %.3f, \"ns_built\": %" PRIu64 ", \"ns_void\": %" PRIu64
          ", \"ns_units\": %" PRIu64 ", \"ns_kept\": %" PRIu64 ", \"ns_dropped\": %" PRIu64 ", \"ns_used\": %" PRIu64
          ", \"ns_gate_dropped\": %" PRIu64
+         ", \"measure\": %d, \"dedup\": %d, \"budget_used_lits\": %" PRIu64 ", \"ns_used_lits\": %" PRIu64
+         ", \"dup_skipped\": %" PRIu64 ", \"sized_alone\": %" PRIu64 ", \"sized_formula\": %" PRIu64
+         ", \"too_big\": %" PRIu64
          ", \"trial\": %.1f, \"dormant_clauses\": %zu, \"dormant_units\": %zu"
          ", \"time\": %.3f}\n",
          encUnits, encPref, encCounting, encVoidCount, encVoidAlo, encSkipFixed, encSkipGone, encFormPlain,
          encFormSeq, encFormGte, encClauses, encLits, encAux, encEscAux, encTermAux, encEscPair, encEscChain,
          encUnitClauses, encCompDecisions, encCompConflicts, encCompMissed, encSbsmSkipped, encElimSkipped,
          encInlineEsc, encInlineChain, encInlineTerm, encInlineCounter, encRounds, encEscTests, encEscDead,
-         encEscUnits, encBudget, encBudgetKept, encBudgetDropped, encBudgetUsed, encMaxDelay, (int)encOrderDelay, encGateDropped,
+         encEscUnits, encEscTicks, encEscTicksMax, encEscSkipped, encEscGated, encEscStopped, encEscStops, encEscYield, encEscSeed, encEscSwitches, encEscCarried, encBudget, encBudgetKept, encBudgetDropped, encBudgetUsed, encMaxDelay, (int)encOrderDelay, encGateDropped,
          encOrderDegree, encDelayBound, encDummies, (int)encOrientShort, (int)encNs, encNsBudget, encNsBuilt, encNsVoid, encNsUnits,
-         encNsKept, encNsDropped, encNsUsed, encNsGateDropped, encTrial, encDormClauses.size(), encDormUnits.size(),
-         encTime);
+         encNsKept, encNsDropped, encNsUsed, encNsGateDropped, encMeasure, (int)encDedup, encBudgetUsedLits,
+         encNsUsedLits, encDupSkipped, encSizedAlone, encSizedFormula, encTooBig, encTrial, encDormClauses.size(),
+         encDormUnits.size(), encTime);
   fflush(stdout);
   if (useOn) useWrite();  // C20: the uses of our clauses
 }

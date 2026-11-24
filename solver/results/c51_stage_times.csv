@@ -1,0 +1,7 @@
+hash,family,kind,binary_sha,text_mib,wall_start,wall_end,rounds,copies,candidates,tests,finish,units,select,escapes,constraints,inline,flush,rest,total,status
+e7651e7a0948f7f9dcb438f5a986316c,circuit-debugging,unweighted,4fee170ef047,15,0.3,40.4,8,0.17,0.61,0.01,0.02,0.00,38.37,0.00,0.30,0.19,0.07,0.00,39.75,ok
+0e75dac04ecda04f4650755f17b6d20c,phylogenetic-trees,unweighted,4fee170ef047,552,34.3,49.0,2,1.69,0.16,3.98,8.01,0.00,0.33,0.04,0.06,0.04,0.12,0.00,14.42,ok
+6ab5b1a992bbea7115fbd6fca0a4c300,ramsey-numbers,weighted,3e92709c3596,0,0.3,3.3,1,0.00,0.00,0.00,0.00,0.00,2.95,0.00,0.00,0.00,0.00,0.00,2.95,ok
+1198839e4872b6a6ce78db81de23b4ad,maximum-colorful-subtree,weighted,3e92709c3596,12,2.1,16.7,211,2.83,1.18,9.15,1.31,0.00,0.00,0.00,0.00,0.00,0.00,0.00,14.47,ok
+e7651e7a0948f7f9dcb438f5a986316c,circuit-debugging,unweighted,c4bbe4bb24d6,15,0.4,2.7,8,0.20,0.65,0.01,0.02,0.00,0.82,0.00,0.23,0.20,0.08,0.00,2.22,ok
+6ab5b1a992bbea7115fbd6fca0a4c300,ramsey-numbers,weighted,36d723fe2cfc,0,0.2,0.3,1,0.00,0.00,0.00,0.00,0.00,0.07,0.00,0.00,0.00,0.00,0.00,0.07,ok

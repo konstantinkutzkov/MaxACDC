@@ -1,0 +1,26 @@
+{
+ "sized": {
+  "drmx-cryptogen_wt alone": 9540
+ },
+ "budgets": [
+  1.0,
+  2.0
+ ],
+ "constraints": [
+  {
+   "family": "drmx-cryptogen_wt",
+   "list": "strict",
+   "form": "one",
+   "n": 9540,
+   "est": 63310,
+   "t_cl": 46220,
+   "t_lits": 177040,
+   "w_cl": 46220,
+   "w_lits": 177040,
+   "conj": 0,
+   "disj": 0,
+   "lits": 0,
+   "esc": 23470
+  }
+ ]
+}

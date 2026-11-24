@@ -21,6 +21,9 @@ tools/analysis/c17_inventory.py (Lemma 2.4' in the fork's orientation) and check
 Instances whose hard clauses are unsatisfiable (no dump) and instances with a variable that
 MaxCDCL's preprocessing eliminated (gone) are counted and skipped.
 
+C47 step 2 (23 Nov): with --dedup the fork runs with -acdc-dedup as well, which writes each identical clause once;
+the three checks are the same.
+
 C33 (19 Nov): with --nonstrict the fork runs with -acdc-nonstrict as well, and the test also recomputes
 every variable's non-strict constraint of its non-preferred literal (c17_inventory.build for -l_v with the
 bound one higher; notes/c33_design.md) and checks the same three points for it: its kind, literal and bound
@@ -45,6 +48,7 @@ import c17_inventory as inv  # noqa: E402
 from fuzz import instance_text, random_instance  # noqa: E402
 
 FORK = inv.FORK
+EXTRA = []  # C47 step 2: -acdc-dedup with --dedup
 
 
 def parse_dump(text):
@@ -144,7 +148,7 @@ def test_one(inst_text, tmp, ns=False):
     path = Path(tmp) / "inst.wcnf"
     path.write_text(inst_text)
     out = subprocess.run([str(FORK), "-acdc-encode"] + (["-acdc-nonstrict"] if ns else [])
-                         + (["-acdc-orient-short"] if inv.ORIENT_SHORT else []) + ["-acdc-encode-dump",
+                         + (["-acdc-orient-short"] if inv.ORIENT_SHORT else []) + EXTRA + ["-acdc-encode-dump",
                          str(path)], capture_output=True, text=True, timeout=60).stdout
     d = parse_dump(out)
     stats = [line for line in out.splitlines() if line.startswith("c acdc-encode {")]
@@ -209,8 +213,12 @@ def main(argv):
     ap.add_argument("--nonstrict", action="store_true", help="C33: with -acdc-nonstrict, both kinds of constraint")
     ap.add_argument("--orient-short", action="store_true",
                     help="C43: with -acdc-orient-short, the orientation by unit and binary soft clauses only")
+    ap.add_argument("--dedup", action="store_true",
+                    help="C47 step 2: with -acdc-dedup, each identical clause written once (the same assignments)")
     a = ap.parse_args(argv[1:])
     inv.ORIENT_SHORT = a.orient_short  # C43
+    if a.dedup:
+        EXTRA.append("-acdc-dedup")
     status, kinds, assignments = Counter(), Counter(), 0
     with tempfile.TemporaryDirectory() as tmp:
         for i in range(a.count):

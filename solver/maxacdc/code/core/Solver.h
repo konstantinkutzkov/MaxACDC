@@ -63,6 +63,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 #include <csignal>  // MaxACDC (C21): sig_atomic_t
 #include <string>   // MaxACDC
+#include <unordered_map>  // MaxACDC (C51): encEscLit
 #include <vector>   // MaxACDC
 
 // Don't change the actual numbers.
@@ -675,6 +676,16 @@ class Solver {
   // C18, step 7c (15 Nov): the rounds of encInit, the escapes tested by unit propagation, the long
   // escapes left out in the last round (refuted), and the units from refuted binary escapes
   uint64_t encRounds = 0, encEscTests = 0, encEscDead = 0, encEscUnits = 0;
+  // C51 (23 Nov): the escape tests' work in propagation ticks (s_ticks), with the safety net encEscTicksMax
+  // (-acdc-esc-ticks; 0: none), past which no test starts; the escapes left untested by it (encEscSkipped) and
+  // the longer escapes not tested since the gate drops their constraint whatever they give (encEscGated)
+  uint64_t encEscTicks = 0, encEscTicksMax = 1000000000, encEscSkipped = 0, encEscGated = 0;
+  // C51 (24 Nov): the seed of the tests' random order (-acdc-esc-seed), the yield below which a phase of tests
+  // stops (-acdc-esc-yield, ticks per result; 0: never), the tests so left out and the phases stopped
+  uint64_t encEscSeed = 1, encEscYield = 10000000, encEscStopped = 0, encEscStops = 0;
+  // C51 (24 Nov): the phases switched from the random trial to the list's order (escPhase), and the escapes left out
+  // as refuted in an earlier round (the records of core/AcdcEncode.cc)
+  uint64_t encEscSwitches = 0, encEscCarried = 0;
   double encTime = 0;  // CPU seconds spent in encInit
   std::vector<Lit> encPendingUnits;  // the encodings' unit clauses until encInit sets them (C21: then freed)
   void encInit();
@@ -682,6 +693,7 @@ class Solver {
   // core/AcdcEncode.cc); encSelect applies C20's delay gate and budget to the list, and
   // encWriteDummies writes the inert clauses of -acdc-dummy-long.
   struct EncC;
+  int64_t encDelayBase(const EncC& c) const;  // C51: a constraint's delay without its escapes
   // C46 (22 Nov): S, the soft clauses, since the constraints' long terms are indices into it
   void encSelect(std::vector<EncC>& cs, const std::vector<std::vector<Lit>>& H,
                  const std::vector<std::vector<Lit>>& S, int n, std::vector<int>& dummyLens, double budget,
@@ -705,8 +717,38 @@ class Solver {
   std::vector<uint32_t> encBufLen;
   std::vector<char> encBufDead;
   uint64_t encInlineEsc = 0, encInlineChain = 0, encInlineTerm = 0, encInlineCounter = 0;
-  void encInline(uint64_t otherClauses, uint64_t otherVars);
+  // C47 step 2: c0 and a0 limit it to the buffer's clauses and auxiliary variables from there (encTrialSize)
+  void encInline(uint64_t otherClauses, uint64_t otherVars, size_t c0 = 0, size_t a0 = 0);
   void encFlush();
+  // C47 step 2 (23 Nov; solver/PLAN.md, C47; the user: "Yes, start C47 step 2 with the code and checks"):
+  // -acdc-budget-measure=1 sizes each candidate after the inlining, by formula (bound 0 without escapes; set
+  // covering's non-strict shape) or written alone into the buffer, inlined and removed again (encTrialSize),
+  // orders the candidates by their literals, and keeps one while the clauses and literals it adds fit in the
+  // budget times the formula's clauses and literals; a clause without auxiliary variables that a kept
+  // constraint has written already (encWritten) adds nothing; 0 is C20's estimate. -acdc-dedup writes each
+  // identical clause once (encFlush). Both off by default.
+  int encMeasure = 0;
+  bool encDedup = false;
+  bool encInTrial = false;  // encTrialSize is writing a candidate: no records of -acdc-use
+  uint64_t encBudgetUsedLits = 0, encNsUsedLits = 0, encDupSkipped = 0;
+  uint64_t encSizedAlone = 0, encSizedFormula = 0, encTooBig = 0;
+  // the escape of each hard clause and position (encWriteEscapes). C51 (24 Nov): an entry only for the clauses with
+  // escapes, freed once the constraints are written; until C51 one (mostly empty) vector per hard clause, kept
+  // through the search (0.24 GB on a 217 MiB exploit-synthesis file of 10.1 million hard clauses).
+  std::unordered_map<int, std::vector<Lit>> encEscLit;
+  // C51 (24 Nov): the clauses and variables of the chain links that encWriteEscapes no longer makes, for encInline's
+  // test of the ratio of clauses to variables, which counted them until C51
+  int64_t encChainExtraClauses = 0, encChainExtraVars = 0;
+  struct EncWritten;
+  EncWritten* encWritten = nullptr;
+  EncWritten* encDirectSeen = nullptr;  // the clauses encWriteDirect has written (while encInit writes)
+  std::vector<uint64_t> encSoftHash;     // the soft clauses' hashes, for encWriteDirect
+  void encWriteDirect(const EncC& c, const std::vector<std::vector<Lit>>& S);
+  void encWriteEscapes(const std::vector<const EncC*>& cs, const std::vector<std::vector<Lit>>& H);
+  void encWriteOne(const EncC& c, const std::vector<std::vector<Lit>>& H, const std::vector<std::vector<Lit>>& S);
+  void encTrialSize(const EncC& c, const std::vector<std::vector<Lit>>& H, const std::vector<std::vector<Lit>>& S,
+                    uint64_t otherClauses, uint64_t otherVars, uint64_t& cl, uint64_t& lits,
+                    std::vector<Lit>& freeLits, std::vector<uint32_t>& freeLen);
   // C20 (16 Nov): -acdc-use=<file> with -acdc-encode counts the uses of each clause of ours, and
   // each clause knows the constraint it belongs to (solver/PLAN.md, C20). encCurOwner is the index in
   // encCons of the constraint whose clauses encInit writes, -1 for a clause several share (an escape

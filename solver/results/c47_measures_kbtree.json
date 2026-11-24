@@ -1,0 +1,86 @@
+{
+ "sized": {
+  "kbtree alone": 4682
+ },
+ "budgets": [
+  1.0,
+  2.0
+ ],
+ "constraints": [
+  {
+   "family": "kbtree",
+   "list": "ns",
+   "form": "plain",
+   "n": 120,
+   "est": 2943,
+   "t_cl": 2134,
+   "t_lits": 9995,
+   "w_cl": 2134,
+   "w_lits": 9995,
+   "conj": 191,
+   "disj": 285,
+   "lits": 40,
+   "esc": 128
+  },
+  {
+   "family": "kbtree",
+   "list": "strict",
+   "form": "gte",
+   "n": 134,
+   "est": 15635,
+   "t_cl": 9743,
+   "t_lits": 35641,
+   "w_cl": 9743,
+   "w_lits": 35641,
+   "conj": 563,
+   "disj": 530,
+   "lits": 299,
+   "esc": 134
+  },
+  {
+   "family": "kbtree",
+   "list": "strict",
+   "form": "one",
+   "n": 2518,
+   "est": 7023,
+   "t_cl": 5221,
+   "t_lits": 12820,
+   "w_cl": 5221,
+   "w_lits": 12820,
+   "conj": 4197,
+   "disj": 856,
+   "lits": 2055,
+   "esc": 4896
+  },
+  {
+   "family": "kbtree",
+   "list": "strict",
+   "form": "plain",
+   "n": 621,
+   "est": 22034,
+   "t_cl": 12829,
+   "t_lits": 57826,
+   "w_cl": 12829,
+   "w_lits": 57826,
+   "conj": 3471,
+   "disj": 1154,
+   "lits": 989,
+   "esc": 843
+  },
+  {
+   "family": "kbtree",
+   "list": "strict",
+   "form": "seq",
+   "n": 717,
+   "est": 62997,
+   "t_cl": 35289,
+   "t_lits": 150248,
+   "w_cl": 35289,
+   "w_lits": 150248,
+   "conj": 5089,
+   "disj": 1945,
+   "lits": 1795,
+   "esc": 1066
+  }
+ ]
+}

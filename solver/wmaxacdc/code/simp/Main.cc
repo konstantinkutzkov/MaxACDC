@@ -58,6 +58,10 @@ struct EncSettings {
   bool ns = false, delayMaxacdc = false, orientShort = false;
   double budget = 0, nsBudget = 0;
   int maxDelay = -1, orderDegree = 0, maxTerms = 12, maxSets = 100000;
+  int measure = 0;     // C47 step 2: -acdc-budget-measure
+  bool dedup = false;  // C47 step 2: -acdc-dedup
+  int escTicks = 1000000000;  // C51: -acdc-esc-ticks
+  int escSeed = 1, escYield = 10000000;  // C51: -acdc-esc-seed, -acdc-esc-yield
 };
 static EncSettings kEnc;
 // Terminate by notifying the solver and back out gracefully. This is mainly to
@@ -136,6 +140,11 @@ void initialSolver(SimpSolver& solver, bool pre, int verb, bool drup = false,
   solver.encOrientShort = kEnc.orientShort;
   solver.encMaxTerms = kEnc.maxTerms;
   solver.encMaxSets = kEnc.maxSets;
+  solver.encMeasure = kEnc.measure;  // C47 step 2
+  solver.encDedup = kEnc.dedup;
+  solver.encEscTicksMax = (uint64_t)kEnc.escTicks;  // C51
+  solver.encEscSeed = (uint64_t)kEnc.escSeed;
+  solver.encEscYield = (uint64_t)kEnc.escYield;
 
   if (!pre) {
     solver.eliminate(true);
@@ -509,6 +518,28 @@ int main(int argc, char** argv) {
                             "more than <n> minimal sets (C41, as tools/acdcw.py).",
                             100000, IntRange(1, INT32_MAX));
 
+    IntOption acdc_budget_measure("WMAXACDC", "acdc-budget-measure",
+                                  "With -acdc-budget or -acdc-nonstrict-budget, the size the budget "
+                                  "counts: 0 the estimate before the inlining (C41); 1 the clauses and "
+                                  "literals a constraint adds after the inlining, each within the "
+                                  "budget times the formula's (C47, as MaxACDC).",
+                                  0, IntRange(0, 1));
+    BoolOption acdc_dedup("WMAXACDC", "acdc-dedup",
+                          "With -acdc-encode, write each identical clause once (C47, as MaxACDC).", false);
+    IntOption acdc_esc_ticks("WMAXACDC", "acdc-esc-ticks",
+                             "With -acdc-encode, a safety net for the escape tests: the propagation ticks "
+                             "they may spend, past which no test starts and the escape stays in its "
+                             "constraint (C51, as MaxACDC; WMaxCDCL bounds each of its simplifications by "
+                             "10^9 ticks); 0: none.",
+                             1000000000, IntRange(0, INT32_MAX));
+    IntOption acdc_esc_seed("WMAXACDC", "acdc-esc-seed",
+                            "With -acdc-encode, the seed of the escape tests' random order (C51, as MaxACDC).",
+                            1, IntRange(0, INT32_MAX));
+    IntOption acdc_esc_yield("WMAXACDC", "acdc-esc-yield",
+                             "With -acdc-encode, a phase of escape tests stops when its yield is predicted "
+                             "below one result per <n> propagation ticks (C51, as MaxACDC); 0: never.",
+                             10000000, IntRange(0, INT32_MAX));
+
     parseOptions(argc, argv, true);
 
     // WMaxACDC (C41, step 2): a switch that would have no effect stops the
@@ -526,11 +557,16 @@ int main(int argc, char** argv) {
     kEnc.orientShort = acdc_orient_short;
     kEnc.maxTerms = acdc_max_terms;
     kEnc.maxSets = acdc_max_sets;
+    kEnc.measure = acdc_budget_measure;  // C47 step 2
+    kEnc.dedup = acdc_dedup;
+    kEnc.escTicks = acdc_esc_ticks;  // C51
+    kEnc.escSeed = acdc_esc_seed;
+    kEnc.escYield = acdc_esc_yield;
     {
       const char* bad = nullptr;
       if ((kEnc.dump || kEnc.budget > 0 || kEnc.maxDelay >= 0 || kEnc.orderDelay ||
            kEnc.orderDegree != 0 || kEnc.ns || kEnc.delayMaxacdc || kEnc.orientShort ||
-           kEnc.maxTerms != 12 || kEnc.maxSets != 100000) &&
+           kEnc.maxTerms != 12 || kEnc.maxSets != 100000 || kEnc.dedup) &&
           !kEnc.on)
         bad = "the switches of the encoder need -acdc-encode";
       else if (kEnc.gateHardOnly && kEnc.maxDelay < 0)
@@ -543,6 +579,8 @@ int main(int argc, char** argv) {
               "-acdc-nonstrict-budget";
       else if (kEnc.nsBudget > 0 && !kEnc.ns)
         bad = "acdc-nonstrict-budget needs -acdc-nonstrict";
+      else if (kEnc.measure != 0 && kEnc.budget <= 0 && kEnc.nsBudget <= 0)  // C47 step 2
+        bad = "acdc-budget-measure needs -acdc-budget or -acdc-nonstrict-budget";
       if (bad) {
         printf("c %s\n", bad);
         exit(1);

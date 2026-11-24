@@ -92,6 +92,7 @@ Random families of growing size show how the running time scales with n. The pub
 2. The MaxSAT metadata (52 MB). From `base.db`, select the instances whose soft clauses have length at most 2 and that have few hard clauses. Then download only those families. The metadata was downloaded on 2026-11-05 to `mse/metadata/` (Zenodo record 21283148, the 2026 version; MD5 checked). The selection is still open; a first sample of families with hard clauses, for C17, is in Section 7 (13 Nov).
 3. The application sets, smallest first: `generalized-ising` (5 MB), `bio-repair` (58 MB), `haplotyping-pedigrees` (558 MB), protein design (1.7 GB), single-cell phylogeny (5.2 GB).
 4. Generated families, for the scaling experiments.
+5. The evaluations' collection for C49's lists (approved on 2026-11-23; `solver/PLAN.md`, C49): the 14 submission-year zips of Zenodo record 21283148 (version 2026) that hold the 591 chosen instances not on disk, 58,888,821,962 bytes (54.8 GiB), to `mse/collection/` by `fetch_collection.sh`, each checked against Zenodo's MD5 sum. Each instance is a normalized WCNF file named by its hash in `meta.db`, `<hash>.wcnf.xz`. The zips stay packed; `python3 -I solver/tools/analysis/c49_lists.py unpack` takes the chosen files out into `mse/collection/files/`.
 
 ## 5. What is in place (2026-11-03)
 

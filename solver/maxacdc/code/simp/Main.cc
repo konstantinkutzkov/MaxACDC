@@ -297,6 +297,25 @@ int main(int argc, char** argv) {
                              "non-preferred literal: with the preferred literal true, setting the other must not "
                              "satisfy strictly more soft clauses (C33; working name).",
                              false);
+    IntOption c47_measure("MAXACDC", "acdc-budget-measure",
+                          "With -acdc-budget or -acdc-nonstrict-budget, the size the budget counts: 0 the estimate "
+                          "before the inlining (C20); 1 the clauses and literals a constraint adds after the "
+                          "inlining, each within the budget times the formula's (C47).",
+                          0, IntRange(0, 1));
+    BoolOption c47_dedup("MAXACDC", "acdc-dedup",
+                         "With -acdc-encode, write each identical clause once (C47).", false);
+    IntOption c51_esc_ticks("MAXACDC", "acdc-esc-ticks",
+                            "With -acdc-encode, a safety net for the escape tests: the propagation ticks they may "
+                            "spend, past which no test starts and the escape stays in its constraint (C51; MaxCDCL "
+                            "bounds each of its simplifications by 10^9 ticks); 0: none.",
+                            1000000000, IntRange(0, INT32_MAX));
+    IntOption c51_esc_seed("MAXACDC", "acdc-esc-seed",
+                           "With -acdc-encode, the seed of the escape tests' random order (C51).", 1,
+                           IntRange(0, INT32_MAX));
+    IntOption c51_esc_yield("MAXACDC", "acdc-esc-yield",
+                            "With -acdc-encode, a phase of escape tests stops when its yield is predicted below "
+                            "one result per <n> propagation ticks (C51); 0: never.",
+                            10000000, IntRange(0, INT32_MAX));
     DoubleOption c33_nonstrict_budget("MAXACDC", "acdc-nonstrict-budget",
                                       "With -acdc-nonstrict, keep the non-strict constraints with the smallest "
                                       "estimated encodings until they reach <k> times the formula's clauses, "
@@ -359,6 +378,11 @@ int main(int argc, char** argv) {
     S.encGateHardOnly = c20_gate_hard_only;  // MaxACDC (C20, step 6)
     S.encNs = c33_nonstrict;  // MaxACDC (C33)
     S.encNsBudget = c33_nonstrict_budget;
+    S.encMeasure = c47_measure;  // MaxACDC (C47, step 2)
+    S.encDedup = c47_dedup;
+    S.encEscTicksMax = (uint64_t)(int)c51_esc_ticks;  // MaxACDC (C51)
+    S.encEscSeed = (uint64_t)(int)c51_esc_seed;
+    S.encEscYield = (uint64_t)(int)c51_esc_yield;
     S.encTrial = c39_trial;  // MaxACDC (C39)
     S.encTrialObserve = c39_observe;
     S.encTrialProbes = c39_probes;
@@ -389,6 +413,14 @@ int main(int argc, char** argv) {
     }
     if (S.encNsBudget > 0 && !S.encNs) {
       printf("c acdc-nonstrict-budget needs -acdc-nonstrict\n");
+      exit(1);
+    }
+    if (S.encMeasure != 0 && !(S.encBudget > 0 || S.encNsBudget > 0)) {  // MaxACDC (C47)
+      printf("c acdc-budget-measure needs -acdc-budget or -acdc-nonstrict-budget\n");
+      exit(1);
+    }
+    if (S.encDedup && !S.encOn) {
+      printf("c acdc-dedup needs -acdc-encode\n");
       exit(1);
     }
     if (S.encTrial > 0 && !S.encOn) {  // MaxACDC (C39)

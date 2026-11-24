@@ -13,3 +13,8 @@
 -acdc-encode -acdc-nonstrict -acdc-max-terms=2   # C41 step 2: the cut on most constraints with unequal weights
 -acdc-encode -acdc-max-delay=5 -acdc-budget=2 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only -acdc-nonstrict -acdc-nonstrict-budget=2 -acdc-delay-maxacdc   # C41 step 2: the default with MaxACDC's delay formula
 -acdc-encode -acdc-max-delay=5 -acdc-budget=2 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only -acdc-nonstrict -acdc-nonstrict-budget=2 -acdc-orient-short   # C43 (21 Nov): the default with the orientation by unit and binary soft clauses only, WMaxACDC's rule until then
+-acdc-encode -acdc-max-delay=5 -acdc-budget=2 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only -acdc-nonstrict -acdc-nonstrict-budget=2 -acdc-dedup   # C47 step 2 (23 Nov): the default with each identical clause written once
+-acdc-encode -acdc-max-delay=5 -acdc-budget=2 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only -acdc-nonstrict -acdc-nonstrict-budget=2 -acdc-budget-measure=1 -acdc-dedup   # C47 step 2: the budget by the clauses and literals a constraint adds after the inlining
+-acdc-encode -acdc-budget=0.3 -acdc-nonstrict -acdc-nonstrict-budget=0.3 -acdc-budget-measure=1   # C47 step 2: small budgets, so that the new measure chooses on small instances
+-acdc-encode -acdc-max-delay=5 -acdc-budget=2 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only -acdc-nonstrict -acdc-nonstrict-budget=2 -acdc-esc-ticks=1   # C51 (23 Nov): the escape tests stop after the first, so the escapes stay untested
+-acdc-encode -acdc-max-delay=5 -acdc-budget=2 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only -acdc-nonstrict -acdc-nonstrict-budget=2 -acdc-esc-ticks=300   # C51: the escape tests stop part way

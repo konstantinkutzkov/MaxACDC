@@ -1,0 +1,26 @@
+{
+ "sized": {
+  "mpe_wt alone": 85537
+ },
+ "budgets": [
+  1.0,
+  2.0
+ ],
+ "constraints": [
+  {
+   "family": "mpe_wt",
+   "list": "strict",
+   "form": "one",
+   "n": 85537,
+   "est": 323626,
+   "t_cl": 190084,
+   "t_lits": 380168,
+   "w_cl": 190084,
+   "w_lits": 380168,
+   "conj": 2591984,
+   "disj": 0,
+   "lits": 394526,
+   "esc": 85537
+  }
+ ]
+}

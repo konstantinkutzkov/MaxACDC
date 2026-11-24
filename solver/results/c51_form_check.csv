@@ -1,0 +1,8 @@
+family,kind,hash,solver,text_bytes,chains,clauses,aux,result,detail
+random-maxcut,unweighted,534775ad5f8fa38e7e7516bef0d9344d,maxacdc,17540,"plain 286, seq 0, gte 9",5333,54,same,
+kbtree,unweighted,9e35d5b779627746e334d63232909238,maxacdc,16367,"plain 30, seq 20, gte 0",1698,212,same,
+SeanSafarpour,unweighted,26017451e00c8a4e757817cd8e8e7ba1,maxacdc,3320967,"plain 46682, seq 24, gte 47",500158,25309,same,
+relational-inference,weighted,bf916f1f3d6a25890392025b7d961299,wmaxacdc,20830544,"plain 249, seq 0, gte 3",1555,64,same,
+circuit-debugging,unweighted,594cbb0670bfdebc4c8d745bf40354cc,maxacdc,10500702,"plain 216131, seq 0, gte 0",1511922,6546,same,
+ramsey-numbers,weighted,6ab5b1a992bbea7115fbd6fca0a4c300,wmaxacdc,25642,"plain 40, seq 0, gte 0",1610,51,same,
+highschool-timetabling,weighted,a9c98e116504b85319672f5f416c3837,wmaxacdc,2435172,"plain 0, seq 0, gte 2",4942,711,same,
