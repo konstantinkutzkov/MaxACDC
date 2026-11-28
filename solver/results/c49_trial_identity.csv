@@ -1,0 +1,11 @@
+what,file,config,binary_sha,status,user,conflicts,decisions,propagations,optimum,verdict
+spin glass,data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass5_9.pm3.wcnf,base,c4bbe4bb24d6,ok,90.55,159567,169773,6565693,77,same
+spin glass,data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass5_9.pm3.wcnf,trial,c4bbe4bb24d6,ok,90.02,159567,169773,6565693,77,same
+spin glass,data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass5_1.pm3.wcnf,base,c4bbe4bb24d6,ok,167.33,298860,313567,11526766,79,same
+spin glass,data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass5_1.pm3.wcnf,trial,c4bbe4bb24d6,ok,167.19,298860,313567,11526766,79,same
+spin glass,data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/toolBarTeam/t5pm3-7777.spn.wcnf,base,c4bbe4bb24d6,ok,104.89,191705,202364,7515628,78,same
+spin glass,data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/toolBarTeam/t5pm3-7777.spn.wcnf,trial,c4bbe4bb24d6,ok,105.48,191705,202364,7515628,78,same
+"hard clauses, iam-privilege-escalation-repair",data/mse/collection/files/a22a1df86b77216b2772ae1a16220b7f.wcnf.xz,base,c4bbe4bb24d6,ok,60.94,12,12736,4216416,34,same
+"hard clauses, iam-privilege-escalation-repair",data/mse/collection/files/a22a1df86b77216b2772ae1a16220b7f.wcnf.xz,trial,c4bbe4bb24d6,ok,61.3,12,12736,4216416,34,same
+"hard clauses, overcommitted-scheduling",data/mse/collection/files/dbe7edc989e4923d69964b0009b18eaa.wcnf.xz,base,c4bbe4bb24d6,ok,57.42,4455,217518,22986954,898,same
+"hard clauses, overcommitted-scheduling",data/mse/collection/files/dbe7edc989e4923d69964b0009b18eaa.wcnf.xz,trial,c4bbe4bb24d6,ok,113.31,4455,217518,22986954,898,same

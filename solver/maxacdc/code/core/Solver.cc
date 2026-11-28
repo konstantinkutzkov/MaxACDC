@@ -493,6 +493,7 @@ CRef Solver::simplePropagate() {
       // Make sure the false literal is data[1]:
       CRef cr = i->cref;
       Clause& c = ca[cr];
+      if (dropOn) dropVisit(c);  // MaxACDC (C39 part 2): the drop rule's clock and cost
       Lit false_lit = ~p;
       if (c[0] == false_lit) c[0] = c[1], c[1] = false_lit;
       assert(c[1] == false_lit);
@@ -1059,7 +1060,7 @@ bool Solver::simplifyLearnt_core() {
           }
           // delete the clause memory in logic
           detachClause(cr, true);
-          c.mark(1);
+          ca[cr].mark(1);  // MaxACDC (C53, step 2): taken afresh, propagate() can move the store (eliminateEqLit)
           ca.free(cr);
           updateIsetLock(savedFalseLits);
         } else {
@@ -1197,7 +1198,7 @@ bool Solver::simplifyLearnt_tier2() {
           }
           // delete the clause memory in logic
           detachClause(cr, true);
-          c.mark(1);
+          ca[cr].mark(1);  // MaxACDC (C53, step 2): taken afresh, propagate() can move the store (eliminateEqLit)
           ca.free(cr);
           updateIsetLock(savedFalseLits);
         } else {
@@ -1410,10 +1411,15 @@ bool Solver::failedLiteralDetection() {
 #endif
 
   setBeginRecords();
+  // MaxACDC (C53, step 2c): what the loop's pass does, for the line c prep-probe
+  uint64_t prepTested = 0, prepFailed = 0, prepImplied = 0, prepDyn = 0;
+  const int prepHeap0 = (VSIDS ? order_heap_VSIDS : order_heap_CHB).size(), prepTrail0 = trail.size();
   // while ((maxNoFail <= maxNbTestedVars)) { // && (s_ticks - saved_s_ticks <
   // simplifyTicksLimit)) {
-  while ((maxNoFail < 1) || (maxNoFail <= maxNbTestedVars &&
-                             (s_ticks - saved_s_ticks < rslvLengthLimit))) {
+  // MaxACDC (C53, step 2c): with -acdc-preprocess (before the search) one complete pass, every free decision variable
+  // probed both ways, without MaxCDCL's limits (maxNbTestedVars probes in a row without a result, a tick budget)
+  while (prepLoop || (maxNoFail < 1) || (maxNoFail <= maxNbTestedVars &&
+                                         (s_ticks - saved_s_ticks < rslvLengthLimit))) {
     Lit p = simplePickBranchLit();
     if (p == lit_Undef) break;
     // assert(!order_heap_VSIDS.inHeap(194));
@@ -1428,8 +1434,10 @@ bool Solver::failedLiteralDetection() {
     //   if (watches_bin[p].size() > 0) {
     if (dynVar(var(p))) {
       testedVars.push(var(p));
+      prepDyn++;
       continue;
     }
+    prepTested++;
 #ifdef printFailLiteralDetectionData
     nbTested++;
 #endif
@@ -1508,6 +1516,16 @@ bool Solver::failedLiteralDetection() {
       }
     }
   }
+  if (prepLoop)
+    printf("c prep-probe {\"heap\": %d, \"tested\": %" PRIu64 ", \"dyn\": %" PRIu64 ", \"fixed\": %d, \"eq\": %d, "
+           "\"decision_free\": %d}\n",
+           prepHeap0, prepTested, prepDyn, trail.size() - prepTrail0, nbeq, [&]() {
+             int k = 0;
+             for (Var v = 0; v < nVars(); v++) k += decision[v] && value(v) == l_Undef;
+             return k;
+           }());
+  (void)prepFailed;
+  (void)prepImplied;
   for (int i = 0; i < testedVars.size(); i++)
     if (value(testedVars[i]) == l_Undef) insertVarOrder(testedVars[i]);
   testedVars.clear();
@@ -1615,11 +1633,15 @@ bool Solver::eliminateEqLit(CRef cr, Var v, Var targetV) {
   if (c.size() == 1) {
     printf("c unit clause produced by equLit substitution\n");
     uncheckedEnqueue(c[0]);
+    // MaxACDC (C53, step 2, 27 Nov): MaxCDCL's defect of C22 once more. propagate() can add a clause (Sinz's
+    // reasoning), the clause store then grows and moves, and c.mark(1) wrote into freed memory: the clause stayed in
+    // the store with one literal and unmarked, and the next cleanClause asserted in detachClause (two fuzz instances
+    // under -acdc-preprocess, one with our clause and one with MaxCDCL's). The clause is now taken afresh.
     if (propagate() != CRef_Undef || softConflictFlag == true) {
       // ok = false;
       return false;
     }
-    c.mark(1);
+    ca[cr].mark(1);
     ca.free(cr);
   } else {
     attachClause(cr);
@@ -2263,8 +2285,9 @@ bool Solver::backwardSubsume() {
 #endif
         return false;
       }
-      if (sbsmAbsFail - mysbsmAbsFail0 > sbsmFailLimit ||
-          rslvLength - savedrslvLength > rslvLengthLimit)
+      // MaxACDC (C53, step 2b): with -acdc-preprocess no work budget
+      if (!prepLoop && (sbsmAbsFail - mysbsmAbsFail0 > sbsmFailLimit ||
+                        rslvLength - savedrslvLength > rslvLengthLimit))
         break;
     }
     subsumptionQueue.clear();
@@ -2401,7 +2424,11 @@ bool Solver::simplifyOriginalClauses() {
     // if (ci - last_shorten > tolerance)
     //    clauses[cj++] = clauses[ci];
     // else
-    if (s_propagations > simpLimit && ci - last_shorten > tolerance)
+    // MaxACDC (C53, step 2b): with -acdc-preprocess no work budget (MaxCDCL's: once simpLimit simplification
+    // propagations are spent in all, a clause is tried only within tolerance clauses of the last one shortened);
+    // -acdc-prep-plain=2 keeps the budget
+    if (((!prepLoop || (prepPlain & 2)) && s_propagations > simpLimit && ci - last_shorten > tolerance) ||
+        (prepLoop && (prepPlain & 16) && d.acdc()))  // C53 step 2c, -acdc-prep-plain=16: our clauses are not shortened
       clauses[cj++] = clauses[ci];
     else {
       if (drup_file) {
@@ -2448,7 +2475,7 @@ bool Solver::simplifyOriginalClauses() {
           }
           // delete the clause memory in logic
           detachClause(cr, true);
-          c.mark(1);
+          ca[cr].mark(1);  // MaxACDC (C53, step 2): taken afresh, propagate() can move the store (eliminateEqLit)
           ca.free(cr);
 
         } else {
@@ -3487,6 +3514,7 @@ CRef Solver::propagate() {
           goto ExitProp;
 #endif
         } else if (value(the_other) == l_Undef) {
+          if (dropOn) dropForced(var(the_other), ws_bin[k].cref);  // MaxACDC (C39 part 2)
           uncheckedEnqueue(the_other, currLevel, ws_bin[k].cref);
           // if (falseLits.size() >= UB && conflLit == lit_Undef) {
           //   assert(auxiVar(var(the_other)));
@@ -3513,6 +3541,7 @@ CRef Solver::propagate() {
         // Make sure the false literal is data[1]:
         CRef cr = i->cref;
         Clause& c = ca[cr];
+        if (dropOn) dropVisit(c);  // MaxACDC (C39 part 2): the drop rule's clock and cost
         Lit false_lit = ~p;
         if (c[0] == false_lit) c[0] = c[1], c[1] = false_lit;
         assert(c[1] == false_lit);
@@ -3581,6 +3610,7 @@ CRef Solver::propagate() {
           // Copy the remaining watches:
           while (i < end) *j++ = *i++;
         } else {
+          if (dropOn) dropForced(var(first), cr);  // MaxACDC (C39 part 2)
           if (currLevel == decisionLevel())
             uncheckedEnqueue(first, currLevel, cr);
           else {
@@ -4120,7 +4150,7 @@ bool Solver::simplifyLearnt_local() {
           }
           // delete the clause memory in logic
           detachClause(cr, true);
-          c.mark(1);
+          ca[cr].mark(1);  // MaxACDC (C53, step 2): taken afresh, propagate() can move the store (eliminateEqLit)
           ca.free(cr);
           updateIsetLock(savedFalseLits);
         } else {
@@ -5125,6 +5155,7 @@ bool Solver::removeLitsFromclauses() {
  unsatisfiable. 'l_Undef' if the bound on number of conflicts is reached.
  |________________________________________________________________________________________________@*/
 lbool Solver::search(int& nof_conflicts) {
+  if (dropOn) dropPending.clear();  // MaxACDC (C39 part 2): a cut that ended an earlier search is no conflict here
 #ifdef analyzeRunRimes
   double debutSearchTime = cpuTime();
 #endif
@@ -5283,6 +5314,7 @@ lbool Solver::search(int& nof_conflicts) {
     // if (decisions==1028 && conflicts==101)
     //    printf("c break\n");
 
+    if (dropOn) dropInEv = false;  // MaxACDC (C39 part 2): uses outside a conflict's analysis do not count
     CRef confl = lPropagate();
     // MaxACDC (C39, step 3): a lookahead probe in copies of the process, just before the lookahead
     if (encOn && encDormant() && confl == CRef_Undef && !softConflictFlag) trialProbeStart();
@@ -5305,6 +5337,7 @@ lbool Solver::search(int& nof_conflicts) {
         step_size -= step_size_dec;
       conflicts++;
       if (encOn && encInComp()) encCompConflicts++;  // MaxACDC (C18, step 6)
+      if (dropOn) dropEvent(trailKind);  // MaxACDC (C39 part 2): a progress event of the drop rule
       if (trailOut) trailWrite(trailKind);  // MaxACDC (C20, 17 Nov): -acdc-conflict-trail
       if (encOn && encDormant()) trialConflict();  // MaxACDC (C39, step 2): the conflict check
       nof_conflicts--;
@@ -5357,6 +5390,7 @@ lbool Solver::search(int& nof_conflicts) {
         }
         analyze(confl, learnt_clause, backtrack_level, lbd);
       }
+      if (dropOn) dropAnalysis(lbd, backtrack_level);  // MaxACDC (C39 part 2): a feature of the observe mode
       cancelUntil(backtrack_level);
       // if (conflicts==5619)
       //   printf("c break\n");
@@ -5458,6 +5492,8 @@ lbool Solver::search(int& nof_conflicts) {
 #endif
         return l_Undef;
       }
+      // MaxACDC (C39 part 2): the drop rule's check, at level 0, where MaxCDCL removes satisfied clauses
+      if (dropOn && decisionLevel() == 0 && dropClock() - dropBase >= dropNext) dropCheck();
       // Simplify the set of problem clauses:
       if (decisionLevel() == 0 && !simplify()) {
 #ifdef analyzeRunRimes
@@ -5571,6 +5607,7 @@ lbool Solver::search(int& nof_conflicts) {
         printf("\no %" PRIu64 "\n", UB + solutionCost + fixedCostBySearch +
                                       derivedCost + nbCompSoftLitPairs);
         fflush(stdout);  // MaxACDC: the o line must survive a SIGTERM at the timeout
+        if (dropOn) dropSolutions++;  // MaxACDC (C39 part 2)
         checkSolution();
         WithNewUB = true;
         model.growTo(nVars());
@@ -5723,6 +5760,7 @@ bool Solver::uncheckedEnqueueForLK(Lit p, CRef from) {
       useCount(from, USE_LK_AUX);  // C20: an auxiliary variable's value
     else
       clauseUse(from, USE_LK_FORCED);  // C15, step 1
+    if (dropOn) dropForced(var(p), from);  // MaxACDC (C39 part 2)
   }
   Var v = var(p);
   assigns[v] =
@@ -5813,6 +5851,7 @@ CRef Solver::propagateForLK(bool further) {
       // Make sure the false literal is data[1]:
       CRef cr = i->cref;
       Clause& c = ca[cr];
+      if (dropOn) dropVisit(c);  // MaxACDC (C39 part 2): the drop rule's clock and cost
       Lit false_lit = ~p;
       if (c[0] == false_lit) {
         c[0] = c[1];
@@ -6418,6 +6457,7 @@ bool Solver::lookahead() {
   do {
     if (!lookahead_()) {
       if (useOn) useCallEnd();  // C15, step 1: the call ended in a conflict
+      if (dropOn) dropCallEnd();  // MaxACDC (C39 part 2)
       return false;
     }
     if (qhead < trail.size()) {
@@ -6446,6 +6486,7 @@ bool Solver::lookahead_() {
   double debutLAtime = cpuTime();
 #endif
   if (useOn) useCallBegin();  // C15, step 1
+  if (dropOn) dropCallBegin();  // MaxACDC (C39 part 2)
 
   static int thres = 2;
   static uint64_t prevConflicts = 0;
@@ -6747,7 +6788,19 @@ void Solver::addHardClausesForSoftClauses() {
   int nbNonUnitSoft = 0;
   hardSoftClauses.clear();
   nbOrignalVars = nVars();
-  if (encOn) encInit();  // MaxACDC, C18: before the soft literals are added
+  if (encOn && !encAfter) {  // MaxACDC, C18: before the soft literals are added (C52: else in initialization)
+    prepBegin("encoder");    // MaxACDC (C53, step 1): the preprocessing's steps
+    // MaxACDC (C53, step 2): with -acdc-preprocess our units now, our other clauses held back until MaxCDCL's
+    // simplification is over (-acdc-prep-clauses=2); step 2c: or written at once (0), or written after the loop on
+    // the final formula (1: here the units only)
+    encHold = prepLoop && prepClauses == 2;
+    encUnitsOnly = prepLoop && prepClauses == 1;
+    encInit();
+    encHold = false;
+    encUnitsOnly = false;
+    prepEnd();
+  }
+  prepBegin("soft_literals");  // MaxACDC (C53, step 1): ended in initialization
   unitSoftLits.clear();
   nonUnitSoftLits.clear();
   allSoftLits.clear();
@@ -6781,10 +6834,39 @@ void Solver::addHardClausesForSoftClauses() {
          softClauses.size(), unitSoftLits.size(), nbNonUnitSoft, solutionCost);
 
   int nbCompPairs = 0, i, j, k;
+  // MaxACDC (C53, step 2): with -acdc-preprocess the complementary pairs of unit soft literals are found in linear
+  // time, the same pairs as MaxCDCL's scan (which is quadratic: 78 s on security-weakness-witnesses' 772,817): for
+  // the literal p at i, the first later position of -p not yet paired, read from each literal's positions in order
+  std::vector<int> compHead, compNext;
+  if (prepLoop) {
+    compHead.assign(2 * (size_t)nVars(), -1);
+    compNext.assign((size_t)unitSoftLits.size(), -1);
+    std::vector<int> tail(2 * (size_t)nVars(), -1);
+    for (int q = 0; q < unitSoftLits.size(); q++) {
+      if (unitSoftLits[q] == lit_Undef) continue;
+      const int x = toInt(unitSoftLits[q]);
+      if (tail[x] < 0) compHead[x] = q;
+      else compNext[tail[x]] = q;
+      tail[x] = q;
+    }
+  }
   for (i = 0, k = 0; i < unitSoftLits.size(); i++) {
     Lit p = unitSoftLits[i];
     if (p != lit_Undef) {
       bool comp = false;
+      if (prepLoop) {
+        int& h = compHead[toInt(~p)];
+        while (h >= 0 && (h <= i || unitSoftLits[h] == lit_Undef)) h = compNext[h];
+        if (h >= 0) {
+          j = h;
+          h = compNext[j];
+          solutionCost++;
+          nbCompPairs++;
+          unitSoftLits[j] = lit_Undef;
+          comp = true;
+          unitSoftLits[i] = lit_Undef;
+        }
+      } else
       for (j = i + 1; j < unitSoftLits.size(); j++) {
         if (p == ~unitSoftLits[j]) {
           solutionCost++;
@@ -6994,6 +7076,7 @@ void Solver::cancelUntilBeginning(int begnning) {
 
   to.moveTo(ca);
   if (useOn) useRestore();  // C15, step 1
+  if (dropOn) dropRestore();  // MaxACDC (C39 part 2)
   for (int i = 0; i < clauses.size(); i++) attachClause(clauses[i]);
 
   learnts_local.clear();
@@ -7547,6 +7630,7 @@ bool Solver::findConflictSoftLits() {
 
 void Solver::simpleuncheckedEnqueueForLK(Lit p, CRef from) {
   assert(value(p) == l_Undef);
+  if (dropOn && from != CRef_Undef) dropForced(var(p), from);  // MaxACDC (C39 part 2)
   Var v = var(p);
   assigns[v] =
       lbool(!sign(p));  // this makes a lbool object whose value is sign(p)
@@ -7597,6 +7681,7 @@ CRef Solver::simplepropagateForLK() {
       // Make sure the false literal is data[1]:
       CRef cr = i->cref;
       Clause& c = ca[cr];
+      if (dropOn) dropVisit(c);  // MaxACDC (C39 part 2): the drop rule's clock and cost
       Lit false_lit = ~p;
       if (c[0] == false_lit) c[0] = c[1], c[1] = false_lit;
       assert(c[1] == false_lit);
@@ -8337,23 +8422,33 @@ bool Solver::initialization() {
 #endif
 
   WithNewUB = false;
+  prepSoftMade = true;  // MaxACDC (C53, step 1): the soft literals (begun in addHardClausesForSoftClauses)
+  prepEnd();
 
+  prepBegin("vivification");  // MaxACDC (C53, step 1)
   if (!simplifyOriginalClauses()) {
 #ifdef BIN_DRUP
     if (drup_file) binDRUP_flush(drup_file);
 #endif
     return false;  // l_False;
   }
+  if (prepLoop) prepFpViv = prepFingerprint();  // MaxACDC (C53, step 2b): what the shortening left, for the loop
+  prepEnd();
 
+  prepBegin("incompatible_soft");  // MaxACDC (C53, step 1)
   if (!findConflictSoftLits()) {
     printf("c problem solved by preprocessing\n");
     return false;  // l_False;
   }
+  prepEnd();
 
+  prepBegin("init_conflicts");  // MaxACDC (C53, step 1)
   if (!detectInitConflicts()) {
     printf("c problem solved by preprocessing2\n");
     return false;  // l_False;
   }
+  prepEnd();
+  prepBegin("bookkeeping");  // MaxACDC (C53, step 1)
   int fixedCost = 0, i, j;
   nbSatLits = 0;
 
@@ -8425,9 +8520,12 @@ bool Solver::initialization() {
   assert(inputSol("sol"));
 #endif
 
-  if (!eliminate()) return false;  // l_False;
+  prepEnd();
 
-  if (savedTrail < trail.size()) {
+  // MaxACDC (C52, 27 Nov): MaxCDCL's bookkeeping of the soft literals after an elimination, as a function, so that
+  // it runs after its own elimination and, with -acdc-encode-after, after the elimination that follows our clauses
+  auto afterElimination = [&](int fromTrail) {
+  if (fromTrail < trail.size()) {
     for (i = 0, j = 0; i < allSoftLits.size(); i++)
       if (value(allSoftLits[i]) == l_Undef && auxiVar(var(allSoftLits[i])))
         allSoftLits[j++] = allSoftLits[i];
@@ -8456,6 +8554,52 @@ bool Solver::initialization() {
     nonUnitSoftLits.shrink(i - j);
     assert(unitSoftLits.size() + nonUnitSoftLits.size() == allSoftLits.size());
   }
+  };
+  // MaxACDC (C53, step 2b): with -acdc-preprocess MaxCDCL's simplifications until a whole round changes nothing
+  // (prepFixpoint, with its own steps), then MaxCDCL's bookkeeping of the soft literals, once
+  if (prepLoop) {
+    if (!prepFixpoint()) return false;  // l_False
+    // MaxACDC (C53, steps 2 and 2c): our clauses held back (-acdc-prep-clauses=2) or not written yet (1) come now,
+    // and the loop runs again with them in the formula
+    if (encOn && prepClauses != 0) {
+      prepBegin(prepClauses == 2 ? "encoder_release" : "encoder_clauses");
+      if (prepClauses == 2) {
+        if (!encReleaseHeld()) return false;  // l_False
+      } else {
+        encAfter = true;
+        encReadInstance();
+        encInit();
+        encAfter = false;
+        staticNbVars = nVars();  // as C52's place: our auxiliary variables stay below MaxCDCL's dynamic ones
+      }
+      prepEnd();
+      if (!prepFixpoint()) return false;  // l_False
+    }
+    prepBegin("soft_bookkeeping");
+  } else {
+    prepBegin("elimination");  // MaxACDC (C53, step 1)
+    if (!eliminate()) return false;  // l_False;
+  }
+  afterElimination(savedTrail);
+  prepEnd();
+  // MaxACDC (C52, 27 Nov; the user: "1. Run all MaxCDCL simplifications the way they are 2. Add constraints based on
+  // the simplified formula ... 3. Run simplifications again after adding clauses from our constraints"): with
+  // -acdc-encode-after our constraints come here, from the problem MaxCDCL's search solves (encReadInstance), and
+  // MaxCDCL simplifies again. staticNbVars is set again: MaxCDCL takes every variable from it on for one of its own
+  // dynamic variables (cancelUntilBeginning resets them), and our auxiliary variables must stay below it.
+  if (encOn && encAfter) {
+    const int beforeEnc = trail.size();
+    prepBegin("encoder_after");  // MaxACDC (C53, step 1)
+    encReadInstance();
+    encInit();
+    staticNbVars = nVars();
+    prepEnd();
+    prepBegin("elimination2");
+    if (!eliminate()) return false;  // l_False
+    afterElimination(beforeEnc);
+    prepEnd();
+  }
+  prepBegin("save");  // MaxACDC (C53, step 1): the rest until the search starts (ended in solve_)
   derivedCost += nbCompSoftLitPairs;
   nbCompSoftLitPairs = 0;
   infeasibleUB = 0;
@@ -8483,6 +8627,7 @@ bool Solver::initialization() {
   }
   clauses.shrink(ii - jj);
   if (useOn) useSave();  // C15, step 1
+  if (dropOn) dropSave();  // MaxACDC (C39 part 2)
   for (ii = 0; ii < allSoftLitsForCardC.size(); ii++) {
     Lit p = allSoftLitsForCardC[ii];
     assert(p == softLits[var(p)]);
@@ -8560,6 +8705,7 @@ lbool Solver::solve_() {
           sup = objForSearch + 1;  // make sure UB=objForSearch+1 is tested
   int beginning = trail.size();
   if (useOn) useSearchStart();  // C15, step 1
+  if (dropOn) dropSearchStart();  // MaxACDC (C39 part 2)
 
   if (initLB >= solutionCost + fixedCostBySearch + derivedCost) {
     infeasibleUB = initLB - (solutionCost + fixedCostBySearch + derivedCost);
@@ -8622,6 +8768,16 @@ lbool Solver::solve_() {
     printf("c starting search with %d original clauses and %d softLits...\n\n",
            clauses.size(), allSoftLits.size());
   }
+  prepEnd();    // MaxACDC (C53, step 1): the last step, then the line `c prep {...}`
+  prepPrint();
+  if (prepOnly) {  // MaxACDC (C53, step 1): -acdc-prep-only, for measuring the preprocessing alone
+    printf("c acdc-prep-only: stopped when the search starts\n");
+    fflush(stdout);
+    exit(0);
+  }
+  // MaxACDC (C53, step 2): the loop's rules are preprocessing rules. The search keeps MaxCDCL's own rules in its
+  // periodic elimination, subsumption and shortening, so that it differs from MaxCDCL's only by its starting formula.
+  prepLoop = false;
 
   UB = 1;
   while (UB < inf + 1) UB = 2 * UB;
@@ -8781,6 +8937,7 @@ lbool Solver::solve_() {
       printf("\nc LB %" PRIu64 "\n", UB + solutionCost + fixedCostBySearch +
                                        derivedCost + nbCompSoftLitPairs);
       fflush(stdout);  // MaxACDC (C21): the lower bound reaches the output at once, as the o lines do
+      if (dropOn) dropLbs++;  // MaxACDC (C39 part 2)
 
       savedConflLits = totalConflLits;
       savedNbConfls = totalNbConfls;
@@ -9285,6 +9442,7 @@ void Solver::relocAll(ClauseAllocator& to) {
   relocClauses(learnts_local, to);
   relocClauses(clauses, to);
   if (useOn) useReloc(to);  // C15, step 1
+  if (dropOn) dropReloc(to);  // MaxACDC (C39 part 2)
   relocClauses(softClauses, to);
   relocClauses(hardSoftClauses, to);
   relocClauses(falseSoftClauses, to);

@@ -335,6 +335,56 @@ int main(int argc, char** argv) {
                          "With -acdc-trial, the lookahead probes aimed at during the trial, spaced in CPU time, "
                          "each in a copy of the process; 0: none (C39).",
                          0, IntRange(0, 1000000));
+    BoolOption c53_preprocess("MAXACDC", "acdc-preprocess",
+                              "C53's preprocessing loop: MaxCDCL's simplifications until a whole round changes "
+                              "nothing, with its rules and without its work budgets; with -acdc-encode our units "
+                              "first and our other clauses after the loop (C53, steps 2 and 2b; working name).",
+                              false);
+    IntOption c53_prep_clauses("MAXACDC", "acdc-prep-clauses",
+                               "With -acdc-preprocess and -acdc-encode, when our clauses enter the formula: 0 at "
+                               "once, 1 written after the loop on the final formula, 2 held back and released "
+                               "after the loop; our units come at once and the loop runs the encoder again "
+                               "(C53, step 2c).",
+                               2, IntRange(0, 2));
+    BoolOption c53_prep_esc_long("MAXACDC", "acdc-prep-esc-long",
+                                 "With -acdc-preprocess and -acdc-encode, the loop's runs of the encoder (units only) "
+                                 "also test the long escapes, which can fix a literal when all are refuted (C53, "
+                                 "step 2c).",
+                                 true);
+    IntOption c53_prep_plain("MAXACDC", "acdc-prep-plain",
+                             "With -acdc-preprocess, parts of the loop as MaxCDCL runs them (a research switch, C53 "
+                             "step 2c): 1 the elimination once with its budgets, 2 the shortening with its budget and "
+                             "not again, 4 no encoder runs in the loop, 8 no probing in the loop, 16 the shortening "
+                             "leaves our clauses as they are; a sum combines them.",
+                             0, IntRange(0, 31));
+    BoolOption c53_prep_only("MAXACDC", "acdc-prep-only",
+                             "Stop when the search starts, after the line c prep {...} that gives the "
+                             "preprocessing's steps (C53, step 1; for measuring the preprocessing alone).",
+                             false);
+    BoolOption c52_after("MAXACDC", "acdc-encode-after",
+                         "With -acdc-encode, compute and write the constraints after MaxCDCL's own simplification, "
+                         "from the problem its search solves (soft clauses read back from their definitions), and let "
+                         "MaxCDCL simplify again (C52; working name).",
+                         false);
+    // MaxACDC, C39 part 2 (25 Nov; notes/c39_drop_design.md): the drop rule, in its observe mode for now
+    const int64_t dropFirstDefault = 5000000000LL;  // about a minute at a median 80 million ticks per CPU second (the checks, 26 Nov)
+    BoolOption c39_drop("MAXACDC", "acdc-drop",
+                        "With -acdc-encode, drop the constraints that do not work (C39 part 2); not built yet: "
+                        "use -acdc-drop-observe.",
+                        false);
+    BoolOption c39_drop_observe("MAXACDC", "acdc-drop-observe",
+                                "With -acdc-encode, compute the drop rule's measures and decisions at its checks and "
+                                "print them (c acdc-drop lines); nothing is dropped and the search is unchanged "
+                                "(C39 part 2).",
+                                false);
+    Int64Option c39_drop_first("MAXACDC", "acdc-drop-first",
+                               "With -acdc-drop-observe, MaxCDCL's propagation ticks in the search before the first "
+                               "check; the next checks come at 2, 4, 8, ... times as many (C39 part 2).",
+                               dropFirstDefault, Int64Range(1, INT64_MAX));
+    DoubleOption c39_drop_ratio("MAXACDC", "acdc-drop-ratio",
+                                "With -acdc-drop-observe, the rule drops every constraint when their share of the "
+                                "conflicts is below their share of the clause reads divided by this (C39 part 2).",
+                                2.0, DoubleRange(0, false, 1e9, true));
 
 #ifdef FLAG_USE_SCIP
     IntOption scip_cpu_lim("MAIN", "scip-cpu-lim",
@@ -346,6 +396,7 @@ int main(int argc, char** argv) {
 
     SimpSolver S;
     double initial_time = cpuTime();
+    S.prepBegin("parse");  // MaxACDC (C53, step 1): the preprocessing's steps
 
     if (!pre) S.eliminate(true);
 
@@ -358,6 +409,24 @@ int main(int argc, char** argv) {
       exit(1);
     }
     S.hookOn = S.useOn;
+    // MaxACDC (C39 part 2, 25 Nov): the drop rule's observe mode (its own table, not the counters' records)
+    if (c39_drop) {
+      printf("c acdc-drop: the dropping is not built yet (C39 part 2, step 3); use -acdc-drop-observe\n");
+      exit(1);
+    }
+    S.dropOn = c39_drop_observe;
+    if (S.dropOn && !c18_encode) {
+      printf("c acdc-drop-observe needs -acdc-encode\n");
+      exit(1);
+    }
+    if (!S.dropOn && ((int64_t)c39_drop_first != dropFirstDefault || (double)c39_drop_ratio != 2.0)) {
+      printf("c acdc-drop-first and -acdc-drop-ratio need -acdc-drop-observe\n");
+      exit(1);
+    }
+    S.dropFirst = c39_drop_first;
+    S.dropRatio = c39_drop_ratio;
+    S.hookOn = S.useOn || S.dropOn;     // the clause-use hooks of the search and the lookahead
+    S.encOwners = S.useOn || S.dropOn;  // the encoder records each clause's constraint
     if (*(const char*)c20_trail) {  // MaxACDC (C20, 17 Nov): -acdc-conflict-trail
       S.trailOut = fopen((const char*)c20_trail, "w");
       if (S.trailOut == NULL) {
@@ -387,6 +456,40 @@ int main(int argc, char** argv) {
     S.encTrialObserve = c39_observe;
     S.encTrialProbes = c39_probes;
     S.encTrialControl = c39_control;
+    S.encAfter = c52_after;  // MaxACDC (C52)
+    S.prepOnly = c53_prep_only;  // MaxACDC (C53, step 1)
+    S.prepLoop = c53_preprocess;  // MaxACDC (C53, step 2)
+    S.prepClauses = c53_prep_clauses;  // MaxACDC (C53, step 2c)
+    S.encUnitsLong = c53_prep_esc_long;
+    S.prepPlain = c53_prep_plain;
+    if (!c53_prep_esc_long && !(S.prepLoop && S.encOn)) {
+      printf("c acdc-prep-esc-long needs -acdc-preprocess and -acdc-encode\n");
+      exit(1);
+    }
+    if (c53_prep_clauses != 2 && !(S.prepLoop && S.encOn)) {
+      printf("c acdc-prep-clauses needs -acdc-preprocess and -acdc-encode\n");
+      exit(1);
+    }
+    if (S.prepLoop) {  // MaxACDC (C53, step 2c): the escape tests run to their end too (no yield stop, no net)
+      S.encEscYield = 0;
+      S.encEscTicksMax = 0;
+    }
+    if (S.prepLoop && S.encAfter) {
+      printf("c acdc-preprocess and -acdc-encode-after cannot go together\n");
+      exit(1);
+    }
+    if (S.prepLoop && S.encTrial > 0) {
+      printf("c acdc-preprocess and -acdc-trial cannot go together\n");
+      exit(1);
+    }
+    if (S.encAfter && !S.encOn) {
+      printf("c acdc-encode-after needs -acdc-encode\n");
+      exit(1);
+    }
+    if (S.encAfter && S.encTrial > 0) {  // the dormant trial builds its constraints at the old place
+      printf("c acdc-encode-after and -acdc-trial cannot go together\n");
+      exit(1);
+    }
     if (S.encGateHardOnly && S.encMaxDelay < 0) {
       printf("c acdc-gate-hard-only needs -acdc-max-delay\n");
       exit(1);
@@ -441,6 +544,10 @@ int main(int argc, char** argv) {
     }
     if (S.encTrial > 0 && !S.encTrialObserve) {  // C39, steps 1 to 3: nothing is attached yet
       printf("c acdc-trial attaches nothing yet (C39, step 4): add -acdc-trial-observe\n");
+      exit(1);
+    }
+    if (S.encTrial > 0 && S.dropOn) {  // C39 part 2: the drop rule judges the constraints given to MaxCDCL
+      printf("c acdc-trial and -acdc-drop-observe cannot go together\n");
       exit(1);
     }
     if (S.encTrial > 0 && S.useOn) {  // the counters of -acdc-use need the clauses given to MaxCDCL
@@ -556,6 +663,7 @@ int main(int argc, char** argv) {
     }
 
     double parsed_time = cpuTime();
+    S.prepEnd();
     if (S.verbosity > 0)
       printf(
           "c |  Parse time:           %12.2f s                                 "
@@ -563,8 +671,10 @@ int main(int argc, char** argv) {
           parsed_time - initial_time);
 
     S.parsing = false;
+    S.prepBegin("first_simplification");  // MaxACDC (C53, step 1)
     S.setFrozenVars();
     S.eliminate(true);
+    S.prepEnd();
     double simplified_time = cpuTime();
     if (S.verbosity > 0) {
       printf(

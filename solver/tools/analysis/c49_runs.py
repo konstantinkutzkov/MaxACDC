@@ -4,6 +4,8 @@
     python3 -I tools/analysis/c49_runs.py plan --group frontier        # writes the group's batches, no runs
     python3 -I tools/analysis/c49_runs.py run --batch F1 [--detach]    # one batch, both solvers
     python3 -I tools/analysis/c49_runs.py report [--batch F1]
+    python3 -I tools/analysis/c49_runs.py identity                     # the trial leaves MaxCDCL's search unchanged
+    python3 -I tools/analysis/c49_runs.py trial --batches F1,F2        # C39's one-minute trial per instance
 
 The decisions (PLAN.md, C49, 24 Nov), the user: "Option A, schedule by file size"; "OK, use 1 hour limit, and we will
 run hard instances with a 3 hour limit during weekends"; the laptop free for "About 7-8 hours at once"; "Yes, run the
@@ -20,7 +22,8 @@ baseline fresh everywhere with the very same seeds as the MaxACDC".
     a run whose processes pass GUARD_MIB (recorded as "memory guard"). The two runs of an instance start together.
   - Batches: a group's instances in the order unweighted then weighted, family by family and the larger files first,
     packed while the batch's time, counting every run at its limit, stays within 7.5 hours. The plan is written before
-    any run (results/c49_batches.csv) and not changed by the results.
+    any run (results/c49_batches.csv) and not changed by the results. 25 Nov: the time counts whole rounds of each
+    lane's runs; the frontier's batches were planned with fractional rounds and take up to 8 hours (F9 7).
   - Recorded per run (results/c49_runs.csv): the status, CPU and wall time, the best cost and the lower bound with their
     traces (each o and LB line stamped with its wall-clock second), the peak memory, the conflicts, the model checked
     against the formula (c19_dev.check_model), the encoder's summary line, the binary's checksum. A batch can be started
@@ -28,6 +31,8 @@ baseline fresh everywhere with the very same seeds as the MaxACDC".
 """
 import argparse
 import csv
+import json
+import math
 import os
 import re
 import shutil
@@ -88,8 +93,8 @@ def do_plan(a):
     limit = LIMIT[a.group]
     batches, cur, hours = [], [], defaultdict(float)
 
-    def wall(h):
-        return sum(h[n] / par_of(n) for n in h)
+    def wall(h):  # 25 Nov: in whole rounds, as a lane runs (F1 took 8.0 h against the 7.33 h of fractional rounds)
+        return sum(math.ceil(round(h[n] * 3600 / limit) / par_of(n)) * limit / 3600 for n in h)
 
     for j in rows:
         lane = lane_of(j["text_bytes"])
@@ -133,8 +138,10 @@ def group_rss_mib(pgid):
     return sum(int(r) for g, r in (ln.split() for ln in out.splitlines() if ln.strip()) if int(g) == pgid) / 1024.0
 
 
-def run_one(binary, path, flags, limit, outfile):
-    """c19_dev.run_one with a memory guard: the o and LB lines stamped, the model checked, the summary kept."""
+def run_one(binary, path, flags, limit, outfile, stop_on=None):
+    """c19_dev.run_one with a memory guard: the o and LB lines stamped, the model checked, the summary kept. With
+    stop_on (25 Nov), the run is stopped (SIGTERM) as soon as a line starting with it is printed: a trial run ends
+    after its `c acdc-trial` line, however long the solver's start took."""
     cmd = ["/usr/bin/time", "-l", str(binary)] + flags + SEED_FLAGS + [f"-cpu-lim={limit}", str(path)]
     t0 = time.monotonic()
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace",
@@ -157,8 +164,15 @@ def run_one(binary, path, flags, limit, outfile):
 
     threading.Thread(target=guard, daemon=True).start()
     out, trace, lbtrace = [], [], []
+    stopped = False
     for line in proc.stdout:
         out.append(line)
+        if stop_on and not stopped and line.startswith(stop_on):
+            stopped = True
+            try:
+                os.killpg(proc.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
         if line.startswith("o "):
             trace.append(f"{time.monotonic() - t0:.2f}:{line.split()[1]}")
         elif line.startswith("c LB "):
@@ -291,6 +305,133 @@ def do_run(a):
     return 0
 
 
+# --- the trial's measures: the observations for C39's rule (25 Nov) -------------------------------------------------
+#
+# The user, 25 Nov: "we don't really have a rule for the predictor. The new runs can give us some more observations to
+# analyze. We should in fact present this in a section in the paper, what we observed about MaxACDC and how we designed
+# a predictor from these observations." Each unweighted instance gets C39's one-minute trial in observe mode (the
+# dormant constraints, the check at each conflict, the lookahead probes; notes/c39_design.md), with the batches' frozen
+# build and seed. The search stays MaxCDCL's conflict for conflict (`identity` checks it), so the trial repeats the first
+# minute of the instance's base run and records what the constraints would have cut in it. WMaxACDC has no trial yet
+# (C41, steps 4 and 5), so weighted instances are left out.
+
+TRIAL_SECONDS = 60
+TRIAL_FLAGS = E.DEFAULT + [f"-acdc-trial={TRIAL_SECONDS}", "-acdc-trial-observe", "-acdc-trial-probes=1000"]
+TRIALS = RES / "c49_trials.csv"
+TFIELDS = ["batch", "kind", "family", "hash", "binary_sha", "status", "user", "rss", "constraints", "constraints_broken",
+           "share_both", "last_ub", "conflicts", "probes", "trial", "enc", "started", "ended"]
+IDENTITY = RES / "c49_trial_identity.csv"
+IFIELDS = ["what", "file", "config", "binary_sha", "status", "user", "conflicts", "decisions", "propagations", "optimum",
+           "verdict"]
+IDENTITY_SET = [  # solved by MaxACDC in 1 to 4 minutes (C49's gains check, C51's end-to-end run), each run to its end
+    ("spin glass", "data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass5_9.pm3.wcnf"),
+    ("spin glass", "data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass5_1.pm3.wcnf"),
+    ("spin glass", "data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/toolBarTeam/t5pm3-7777.spn.wcnf"),
+    ("hard clauses, iam-privilege-escalation-repair", "data/mse/collection/files/a22a1df86b77216b2772ae1a16220b7f.wcnf.xz"),
+    ("hard clauses, overcommitted-scheduling", "data/mse/collection/files/dbe7edc989e4923d69964b0009b18eaa.wcnf.xz"),
+]
+
+
+def materialize(file, tag):
+    """The instance as a plain file, decompressed into TMP when compressed (then the caller removes it)."""
+    src = D.REPO / file
+    if not file.endswith(".xz"):
+        return src, False
+    TMP.mkdir(parents=True, exist_ok=True)
+    dst = TMP / f"{tag}.wcnf"
+    with open(dst, "wb") as fh:
+        subprocess.run(["xz", "-dc", str(src)], stdout=fh, check=True)
+    return dst, True
+
+
+def trial_of(stdout):
+    j = re.findall(r"^c acdc-trial (\{.*\})", stdout, re.M)
+    return json.loads(j[-1]) if j else {}
+
+
+def do_trial(a):
+    want = set(a.batches.split(","))
+    plan = [r for r in csv.DictReader(open(BATCHES)) if r["batch"] in want]
+    weighted = [r for r in plan if r["kind"] != "unweighted"]
+    plan = [r for r in plan if r["kind"] == "unweighted"]
+    done = {(r["kind"], r["hash"]) for r in csv.DictReader(open(TRIALS))} if TRIALS.exists() else set()
+    plan = [r for r in plan if (r["kind"], r["hash"]) not in done]
+    if weighted:
+        print(f"{len(weighted)} weighted instances left out: WMaxACDC has no trial yet (C41, steps 4 and 5)")
+    binary = frozen()["unweighted"]
+    (RAW / "trial").mkdir(parents=True, exist_ok=True)
+    lock = threading.Lock()
+
+    def job(inst):
+        started = time.strftime("%Y-%m-%d %H:%M:%S")
+        out = RAW / "trial" / f"{inst['kind']}_{inst['hash']}.trial.txt"
+        path, tmp = materialize(inst["file"], f"trial_{inst['kind']}_{inst['hash']}")
+        try:
+            row = run_one(binary, path, TRIAL_FLAGS, TRIAL_SECONDS + 1, out)
+        finally:
+            if tmp:
+                path.unlink(missing_ok=True)
+        t = trial_of(out.read_text())
+        row.update(batch=inst["batch"], kind=inst["kind"], family=inst["family"], hash=inst["hash"],
+                   binary_sha=D.sha(binary), started=started, ended=time.strftime("%Y-%m-%d %H:%M:%S"),
+                   constraints=t.get("constraints", ""), constraints_broken=t.get("constraints_broken", ""),
+                   share_both=t.get("share_both", ""), last_ub=t.get("last_ub", ""),
+                   probes=" ".join(map(str, t.get("probes", []))), trial=json.dumps(t) if t else "")
+        with lock:
+            D.append(TRIALS, [row], TFIELDS)
+        print(f"  {inst['family'][:28]:28s} {inst['hash'][:8]} {row.get('status', '')}: constraints {row['constraints']}, "
+              f"share {row['share_both']}, probes {row['probes']} ({time.strftime('%H:%M:%S')})", flush=True)
+
+    P.wait_for_load(a.max_load)
+    print(f"trial: {len(plan)} instances, {binary.name}, {TRIAL_SECONDS} s ({time.strftime('%Y-%m-%d %H:%M:%S')})",
+          flush=True)
+    for lane, _, par in LANES:
+        todo = [r for r in plan if r["lane"] == lane]
+        if todo:
+            with ThreadPoolExecutor(max_workers=par) as ex:
+                list(ex.map(job, todo))
+    print(f"trial ended {time.strftime('%Y-%m-%d %H:%M:%S')}", flush=True)
+    return 0
+
+
+def do_identity(a):
+    binary = frozen()["unweighted"]
+    (RAW / "identity").mkdir(parents=True, exist_ok=True)
+
+    def job(args):
+        i, (what, file), cfg = args
+        path, tmp = materialize(file, f"identity_{i}_{cfg}")
+        try:
+            flags = CONFIGS["base"] if cfg == "base" else TRIAL_FLAGS
+            row = run_one(binary, path, flags, a.limit, RAW / "identity" / f"{i}.{cfg}.txt")
+        finally:
+            if tmp:
+                path.unlink(missing_ok=True)
+        row.update(what=what, file=file, config=cfg, binary_sha=D.sha(binary))
+        return i, row
+
+    P.wait_for_load(a.max_load)
+    jobs = [(i, s, cfg) for i, s in enumerate(IDENTITY_SET) for cfg in ("base", "trial")]
+    with ThreadPoolExecutor(max_workers=a.jobs) as ex:
+        res = list(ex.map(job, jobs))
+    rows, ok = [], True
+    for i, (what, file) in enumerate(IDENTITY_SET):
+        b, t = [r for j, r in res if j == i]
+        same = all(b.get(k) == t.get(k) for k in ("status", "conflicts", "decisions", "propagations", "optimum"))
+        verdict = "not solved" if b.get("status") != "ok" else ("same" if same else "DIFFERENT")
+        ok &= verdict == "same"
+        for r in (b, t):
+            r["verdict"] = verdict
+            rows.append(r)
+        print(f"  {file.split('/')[-1][:40]:40s} {verdict}: conflicts {b.get('conflicts')} / {t.get('conflicts')}, "
+              f"user {b.get('user')} / {t.get('user')} s", flush=True)
+    with open(IDENTITY, "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=IFIELDS, extrasaction="ignore")
+        w.writeheader()
+        w.writerows(rows)
+    return 0 if ok else 1
+
+
 # --- the report -------------------------------------------------------------------------------------------------------
 
 def cost_at(trace, seconds):
@@ -353,8 +494,16 @@ def main(argv):
     r.add_argument("--max-load", type=float, default=4.0)
     rp = sub.add_parser("report")
     rp.add_argument("--batch", default="")
+    t = sub.add_parser("trial")
+    t.add_argument("--batches", required=True, help="comma-separated, e.g. F1,F2")
+    t.add_argument("--max-load", type=float, default=4.0)
+    i = sub.add_parser("identity")
+    i.add_argument("--limit", type=int, default=900)
+    i.add_argument("--jobs", type=int, default=6)
+    i.add_argument("--max-load", type=float, default=4.0)
     a = ap.parse_args(argv[1:])
-    return {"plan": do_plan, "run": do_run, "report": do_report}.get(a.cmd, lambda _: ap.print_help() or 1)(a)
+    return {"plan": do_plan, "run": do_run, "report": do_report, "trial": do_trial,
+            "identity": do_identity}.get(a.cmd, lambda _: ap.print_help() or 1)(a)
 
 
 if __name__ == "__main__":

@@ -64,6 +64,8 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 #include <csignal>  // MaxACDC (C21): sig_atomic_t
 #include <string>   // MaxACDC
 #include <unordered_map>  // MaxACDC (C51): encEscLit
+#include <algorithm>  // MaxACDC (C39 part 2): std::lower_bound
+#include <climits>    // MaxACDC (C39 part 2): INT_MIN
 #include <vector>   // MaxACDC
 
 // Don't change the actual numbers.
@@ -689,6 +691,105 @@ class Solver {
   double encTime = 0;  // CPU seconds spent in encInit
   std::vector<Lit> encPendingUnits;  // the encodings' unit clauses until encInit sets them (C21: then freed)
   void encInit();
+  // C52 (27 Nov; notes/c52_design.md, option A): -acdc-encode-after. encInit runs on the problem MaxCDCL's search
+  // solves, after its own simplification (initialization, after eliminate), and MaxCDCL simplifies again. That
+  // problem is read by encReadInstance: the hard clauses MaxCDCL holds and, as soft clauses, the literals of
+  // allSoftLits, each read back as its clause C when its definition p == C (createHardClausesFromLits) is intact.
+  bool encAfter = false;
+  std::vector<std::vector<Lit>> encReadSoft;  // the soft clauses read: C, or the unit soft clause p
+  std::vector<CRef> encReadSkip;              // sorted: the clauses of the definitions read back (left out of H)
+  std::vector<char> encReadVar;               // the soft literals read back: not variables of the problem read
+  uint64_t encReadBack = 0, encReadUnit = 0, encReadChanged = 0, encReadHard = 0, encReadClauses = 0;
+  void encReadInstance();
+  // C53, step 1 (27 Nov; notes/c53_design.md): the preprocessing's steps, each with its CPU time, MaxCDCL's work
+  // counters and the formula before and after it; one line `c prep {...}` when the search starts, in every
+  // configuration (MaxCDCL alone too). The records only read: the search is the same. A snapshot counts the clauses
+  // (one pass over `clauses`); its own CPU time is left out of the steps and given apart (prepOverhead).
+  struct PrepSnap {
+    double cpu = 0;
+    uint64_t ticks = 0, sTicks = 0, lkTicks = 0, props = 0, sProps = 0, lits = 0;
+    int64_t clauses = 0, vars = 0, fixed = 0, elim = 0, soft = 0, derived = 0;
+    int64_t equiv = 0;  // C53, step 2c: the equivalences recorded (equivLits)
+  };
+  struct PrepStep {
+    std::string name;  // C53, step 2b: a string, since the loop's steps are named by their round
+    PrepSnap a, b;
+  };
+  std::vector<PrepStep> prepSteps;
+  bool prepSoftMade = false;  // the soft literals exist (after addHardClausesForSoftClauses)
+  bool prepOnly = false;      // -acdc-prep-only: stop when the search starts, after the line `c prep {...}`
+  // C53, step 2 (27 Nov; notes/c53_design.md; the user: "yes"): -acdc-preprocess, the loop. Our units are set first
+  // and our other clauses held back (encHold) until MaxCDCL's simplification is over (encReleaseHeld: a clause with an
+  // eliminated variable is dropped, merged literals are substituted, fixed ones simplified). Step 2b (27 Nov; the
+  // user: "We should stop the simplification loop only if all possible procedures don't yield anything ... progress
+  // is any change on the formula that is allowed under the rules"): MaxCDCL's simplifications run until a whole round
+  // changes nothing (prepFixpoint), with MaxCDCL's rules and without its work budgets; a change is any difference in
+  // prepFingerprint. Step 2's four stops (the round cut, the literal rule, the subsumption's and the shortening's
+  // yield stops) are gone.
+  bool prepLoop = false;
+  bool encHold = false;
+  std::vector<Lit> encHeldLits;
+  std::vector<uint64_t> encHeldBeg;
+  std::vector<uint32_t> encHeldLen;
+  std::vector<int> encHeldOwner;
+  uint64_t encHeldDropped = 0, encHeldSat = 0, encHeldSubst = 0, encHeldAdded = 0, encHeldUnits = 0,
+           encHeldEmpty = 0;
+  // C53, step 2b: the loop's change test (two formulas are the same when every field is), its rounds, the
+  // elimination's calls and sweeps, and MaxCDCL's allowance at its first call (kept for the loop's later calls)
+  struct PrepFp {
+    int64_t fixed = 0, elim = 0, equiv = 0, clauses = 0;
+    uint64_t hash = 0;
+    bool operator==(const PrepFp& o) const {
+      return fixed == o.fixed && elim == o.elim && equiv == o.equiv && clauses == o.clauses && hash == o.hash;
+    }
+  };
+  PrepFp prepFingerprint();
+  PrepFp prepFpViv;  // the formula as the shortening's last run left it
+  // C53, step 2c (28 Nov; the user: "Aren't our constraints used from the beginning?!? ... This is what the paper is
+  // all about!!!", then "work towards the goal to obtain maximum simplification"): with -acdc-encode our encoder is a
+  // procedure of the loop. At the current place it sets its units and, by -acdc-prep-clauses, writes its clauses at
+  // once (0), writes them after the loop on the final formula and runs the loop again (1), or holds them back and
+  // releases them after the loop, then runs the loop again (2, step 2's way). In every round the loop runs it again,
+  // its units only (encUnitsOnly: the rounds of encInit, nothing written), on the formula read back
+  // (encReadInstance), when the formula changed since its last run.
+  int prepClauses = 2;
+  bool encUnitsOnly = false;
+  bool encUnitsLong = true;  // -acdc-prep-esc-long: in a run of the units only, the long escapes are tested too
+  // -acdc-prep-plain (C53, step 2c, a research switch): parts of the loop as MaxCDCL runs them, to find which part
+  // changes the search: 1 the elimination once, as MaxCDCL's (one sweep, its budgets); 2 the shortening of clauses at
+  // its place with MaxCDCL's budget and never again; 4 no runs of the encoder in the loop; 8 no probing in the loop;
+  // 16 the shortening leaves our clauses as they are
+  int prepPlain = 0;
+  bool prepElimDone = false;
+  PrepFp prepFpEnc;  // the formula as the encoder's last run in the loop left it
+  PrepFp prepFpProbe;  // the formula as the probing's last run in the loop left it (failedLiteralDetection)
+  uint64_t prepEncRuns = 0;
+  bool prepFixpoint();
+  int prepRounds = 0, prepElimCalls = 0, prepGrowLimit = -1;
+  uint64_t prepElimSweeps = 0;
+  // C53, step 2c: the elimination's sweeps after the first test only the variables whose clauses changed in the sweep
+  // before (prepDirty, collected where MaxCDCL updates its heap and adds a resolvent); when such a sweep changes
+  // nothing, a full sweep confirms the end. prepElimFull counts the full sweeps.
+  bool prepDirtyOn = false;
+  std::vector<char> prepDirtyMark;
+  std::vector<Var> prepDirty;
+  uint64_t prepElimFull = 0;
+  void prepMarkDirty(Var v) {
+    if ((size_t)v >= prepDirtyMark.size()) prepDirtyMark.resize((size_t)v + 1, 0);
+    if (!prepDirtyMark[v]) {
+      prepDirtyMark[v] = 1;
+      prepDirty.push_back(v);
+    }
+  }
+  bool elimCandidate(Var v);
+  void buildElimHeapFrom(std::vector<Var>& vs);
+  void encAttach(vec<Lit>& ps, int owner);
+  bool encReleaseHeld();
+  double prepOverhead = 0;    // CPU time of the snapshots
+  PrepSnap prepSnap();
+  void prepBegin(const char* name);
+  void prepEnd();
+  void prepPrint();
   // C21 (17 Nov; the review's Q1.1): encInit computes the constraints as a list of EncC (defined in
   // core/AcdcEncode.cc); encSelect applies C20's delay gate and budget to the list, and
   // encWriteDummies writes the inert clauses of -acdc-dummy-long.
@@ -951,12 +1052,19 @@ class Solver {
     uint64_t callStamp;    // the lookahead call in which it was last seen
   };
   std::vector<UseClause> useClauses;
-  std::vector<int> useIdOf;          // CRef -> number + 1 (0: not a clause of ours)
+  // C39 part 2 (25 Nov): a clause's number from its CRef through our clauses' CRefs in increasing order
+  // and their numbers; until then an array over the whole clause arena (on circuit-debugging about 300 MB).
+  // A clause without our flag is not looked up.
+  std::vector<CRef> useMapCr;
+  std::vector<int> useMapId;
+  void useMapRebuild();
   std::vector<int> useCallIds;       // the clauses in the contradictions of the current call
   uint64_t useCalls = 0, useCuts = 0;
   bool useSearchStarted = false;
   inline int useIdOfCRef(CRef cr) const {
-    return (cr != CRef_Undef && (size_t)cr < useIdOf.size()) ? useIdOf[cr] - 1 : -1;
+    if (cr == CRef_Undef || !ca[cr].acdc()) return -1;
+    auto it = std::lower_bound(useMapCr.begin(), useMapCr.end(), cr);
+    return (it != useMapCr.end() && *it == cr) ? useMapId[it - useMapCr.begin()] : -1;
   }
   inline void useCount(CRef cr, int kind) {  // one use of the clause cr, if it is a clause of ours
     int id = useIdOfCRef(cr);
@@ -983,7 +1091,114 @@ class Solver {
   bool hookOn = false;  // = useOn: the clause-use hooks of the search and the lookahead
   inline void clauseUse(CRef cr, int kind) {
     if (useOn) useCount(cr, kind);
+    if (dropOn) dropCount(cr, kind);  // C39 part 2
   }
+  // C39 part 2 (25 Nov; notes/c39_drop_design.md): the measures and decisions of the drop rule.
+  // -acdc-drop-observe computes them at checks on a clock of MaxCDCL's propagation ticks, prints them
+  // (c acdc-drop lines) and drops nothing, so the search stays the same (core/AcdcUse.cc). A progress
+  // event is a conflict of the search; a clause of ours takes part in it in the conflict's analysis or,
+  // for a conflict from the lookahead's bound, in the contradictions of the call that found it. The rule
+  // keeps its own table of our clauses (dropCls, 12 bytes each), not the records of -acdc-use.
+  bool encOwners = false;        // the encoder records each clause's constraint (-acdc-use or -acdc-drop-observe)
+  bool dropOn = false;           // the rule's measures run (-acdc-drop-observe)
+  int64_t dropFirst = 0;         // -acdc-drop-first: the search's ticks before the first check
+  double dropRatio = 2.0;        // -acdc-drop-ratio
+  uint64_t dropMinEvents = 100;  // a check decides only with at least this many conflicts in its window
+  uint64_t visAll = 0, visOurs = 0;  // clause reads in the propagation loops: all, and of our clauses
+  bool dropInEv = false;         // inside a conflict's analysis in the search
+  uint64_t dropEv = 0;           // that conflict's number
+  uint64_t evOurs = 0, evGuard = 0, lastOursEv = 0, lastGuardEv = 0;  // conflicts with a clause of ours; with a guard
+  // A clause of ours: its CRef (CRef_Undef while removed), og = 2 x its constraint's index + 1 if it
+  // is a guard (it contains l_v), or -1 for a clause several constraints share, and its position in the
+  // copy that initialization saves for the opening's rebuilds (-1: not saved). In increasing CRef order.
+  struct DropCl {
+    CRef cr;
+    int og;
+    int savedPos;
+  };
+  std::vector<DropCl> dropCls;
+  std::vector<int> dropCallOg;    // the og of our clauses in the contradictions of the current lookahead call
+  std::vector<int> dropPending;   // the same of a call that ended in a cut, for the conflict that follows
+  std::vector<uint64_t> conCallStamp;  // per og: the call in which it was last added to dropCallOg
+  uint64_t dropCallId = 0;
+  bool dropCallShared = false;
+  std::vector<uint64_t> conUses, conGuardUses, conStamp, conGuardStamp, conUses0, conGuardUses0;
+  // C39 part 2 (26 Nov; the user: "But this accounts only for conflicts and not for unit propagations", then
+  // "Yes, add the propagation share"): the original literals forced by propagation in the search and the
+  // lookahead, all and by our clauses, and per constraint; auxiliary literals are cost, not use
+  uint64_t forcedAll = 0, forcedOurs = 0, forcedAll0 = 0, forcedOurs0 = 0;
+  std::vector<uint64_t> conForced, conForced0;
+  // C39 part 2 (26 Nov; the user: "Let us rather collect features from such runs on which we can later fit a
+  // model", then "Yes, add the features to the observe mode"): running totals printed at the search's start,
+  // at each check and at the end (dropCounters), so that any window or ratio can be computed later: the
+  // conflicts by kind (p a clause false, s the soft-conflict flag, l the lookahead's bound), and per analysis
+  // the decision level of the conflict, the learnt clause's LBD and the level it backjumps to
+  uint64_t dropKindP = 0, dropKindS = 0, dropKindL = 0, dropSumLevel = 0;
+  uint64_t dropAnalyses = 0, dropSumLbd = 0, dropSumBt = 0, dropSolutions = 0, dropLbs = 0;
+  inline void dropAnalysis(int lbd, int bt) {
+    dropAnalyses++;
+    dropSumLbd += (uint64_t)(lbd > 0 ? lbd : 0);
+    dropSumBt += (uint64_t)(bt > 0 ? bt : 0);
+  }
+  void dropCounters(std::string& out);  // the running totals as a JSON object
+  std::vector<int> conDroppedAt;  // the check at which the rule drops the constraint; -1: it stays
+  uint64_t dropBase = 0, dropNext = 0, visAll0 = 0, visOurs0 = 0, ev0 = 0, evOurs0 = 0, evGuard0 = 0;
+  int dropChecks = 0, dropAllAt = -1;
+  inline uint64_t dropClock() const { return ticks + lk_ticks + s_ticks; }  // MaxCDCL's propagation work
+  inline void dropVisit(const Clause& c) {
+    visAll++;
+    visOurs += c.acdc();
+  }
+  inline int dropOgOf(CRef cr) const {  // INT_MIN: not a clause of ours
+    if (cr == CRef_Undef || !ca[cr].acdc()) return INT_MIN;
+    auto it = std::lower_bound(dropCls.begin(), dropCls.end(), cr,
+                               [](const DropCl& d, CRef c) { return d.cr < c; });
+    return (it != dropCls.end() && it->cr == cr) ? it->og : INT_MIN;
+  }
+  inline void dropCount(CRef cr, int kind) {
+    if (kind == USE_MS) {
+      if (!dropInEv) return;
+      const int og = dropOgOf(cr);
+      if (og != INT_MIN) dropUse(og, dropEv);
+    } else if (kind == USE_LK_CORE1 || kind == USE_LK_CORE2) {
+      const int og = dropOgOf(cr);
+      if (og == INT_MIN) return;
+      if (og < 0) {
+        if (!dropCallShared) dropCallOg.push_back(og);
+        dropCallShared = true;
+      } else if ((size_t)og < conCallStamp.size() && conCallStamp[og] != dropCallId) {
+        conCallStamp[og] = dropCallId;
+        dropCallOg.push_back(og);
+      }
+    }
+  }
+  inline void dropForced(Var v, CRef cr) {  // propagation forced v's literal with clause cr
+    if (encIsAux(v)) return;
+    forcedAll++;
+    if (cr == CRef_Undef || !ca[cr].acdc()) return;
+    forcedOurs++;
+    const int og = dropOgOf(cr);
+    if (og >= 0 && (size_t)(og >> 1) < conForced.size()) conForced[og >> 1]++;
+  }
+  inline void dropCallBegin() {
+    dropCallId++;
+    dropCallOg.clear();
+    dropCallShared = false;
+  }
+  inline void dropCallEnd() {  // the call ended in a cut: its constraints belong to the next conflict
+    dropPending.swap(dropCallOg);
+    dropCallOg.clear();
+  }
+  void dropAdd(CRef cr, int owner, bool guard);  // in encAddClause
+  void dropReloc(ClauseAllocator& to);           // in relocAll
+  void dropSave();                               // in initialization, after the save
+  void dropRestore();                            // in cancelUntilBeginning, after the rebuild
+  void dropSearchStart();                        // the root steps are over
+  void dropInit();
+  void dropUse(int og, uint64_t ev);  // a clause with this og took part in conflict ev
+  void dropEvent(char kind);          // the search counts a conflict of this kind (p, s or l)
+  void dropCheck();                   // at level 0, once the clock has passed dropNext
+  void dropPrintEnd();                // at the end of the run, in encPrint
   // C20 (17 Nov): -acdc-conflict-trail=<file> writes one line at every conflict of the search: its
   // number, its kind, the upper bound, the decision level and the value of each original variable
   // (core/AcdcUse.cc). It only reads, so the search is the same with and without it.
@@ -1878,6 +2093,7 @@ inline Lit Solver::subsume(const Clause& c, const Clause& d) {
 }
 
 inline void Solver::updateElimHeap(Var v) {
+  if (prepDirtyOn) prepMarkDirty(v);  // MaxACDC (C53, step 2c): its clauses changed, for the next sweep
   // if (!frozen[v] && !isEliminated(v) && value(v) == l_Undef)
   if (elim_heap.inHeap(v))  // || (!auxiVar(v) && !isEliminated(v) && value(v)
                             // == l_Undef && !dynVar(v)))

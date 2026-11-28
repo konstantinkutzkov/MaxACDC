@@ -186,4 +186,41 @@ their best value. The bound is a worst case.
 
    Weighted applications, such as segmentation on grid models, would need a weighted MaxACDC.
 
+
+## 3. What we observed about MaxACDC, and the predictor designed from it (C39, C49)
+
+The user, 25 Nov: "we don't really have a rule for the predictor. The new runs can give us some more observations to
+analyze. We should in fact present this in a section in the paper, what we observed about MaxACDC and how we designed a
+predictor from these observations." The goal it serves, the user's words the same day: "Never be much worse than MaxCDCL,
+win whenever you can." The predictor is part of the solver: MaxACDC starts as MaxCDCL, runs a trial of about a minute
+with its constraints dormant, then adds them to the same run or goes on without them (C39; `notes/c39_design.md`). It
+decides from the solver's behaviour in the trial, not from structural features (the user's design, 20 Nov).
+
+**The section, in three steps.**
+1. *The observations.* Per instance, both configurations' outcomes (MaxCDCL, and MaxACDC with the constraints from the
+   start) and the trial's measures from the first minute: the conflict share, the probes and how they ended, the levels
+   saved, the constraints written. Sources so far: C39's calibration (50 Max-Cut instances, 20 Nov), C35's hour runs, C49's
+   gains check (57 instances chosen for their gains). The sample for the rule (the user, 25 Nov): "a diverse set of
+   easier but not too easy instances", run with (W)MaxCDCL, (W)MaxACDC and the trial.
+2. *The predictor.* The rule fitted on part of the observations and checked on the rest and on other seeds; then the
+   switch that adds the dormant constraints at the next restart with a solution (C39, steps 4 and 5).
+3. *The finished solver against MaxCDCL* on the evaluation's instances (C49 with the switch).
+
+**What the observations show so far** (each with its source in `notes/results.md`):
+- Gains on some classes: 6-regular spin glasses 0.58 of MaxCDCL's time, Biq Mac's Ising set 0.70, `mpe` networks 0.50
+  (C49's gains check, 23 Nov).
+- No gain on the `maxcut-140-630` graphs: MaxCDCL solved 8 of 20 in an hour, MaxACDC 6 (C35); F1 adds 9 more. There
+  92 to 99.8% of MaxCDCL's conflicts are bound conflicts, which leave the constraints little to cut (C20, part 3 above).
+- Where the encoder writes few or no constraints, nothing to decide: 6 to 8 on the DIMACS clique graphs, on the 32 open
+  `optimizing-bdds` instances only 13 to 319 constraints, each a single clause, at most 0.05% of the clauses (C49's sample, stage 1).
+- Where they apply: on a draw of up to 6 solved instances from each of 153 families, the encoder writes constraints on
+  700 of 852, in 143 families; some with a counting form on 59 in 13 families, on the rest every constraint a single clause
+  (C49's sample, stage 1), as on the `mpe` networks, which gain.
+- The cost: a conflict takes 1.02 to 1.35 times as long (C10); on large formulas the encoder adds up to 76% to the
+  clauses and the peak memory up to 2.0 times (F1, `SeanSafarpour`).
+- The trial's measures so far separate gains from losses only roughly (chance 0.87 to 0.90 on 50 instances), mostly by
+  class; at one minute the upper bound is still loose on the `maxcut-140-630` graphs (C39's calibration).
+- Seed noise: one run per instance can turn a time ratio around near the limit (`maxcut-140-630-0.7-6`: MaxCDCL 2,506 s
+  with seed 1, 1,682 s with the default seed).
+
 Every batch of runs needs the user's go, with its time.

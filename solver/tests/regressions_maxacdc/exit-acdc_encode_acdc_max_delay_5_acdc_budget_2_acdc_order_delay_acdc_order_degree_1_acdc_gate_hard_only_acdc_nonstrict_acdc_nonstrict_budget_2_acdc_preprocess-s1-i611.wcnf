@@ -1,0 +1,23 @@
+c fuzz.py regression: exit under the configuration '-acdc-encode -acdc-max-delay=5 -acdc-budget=2 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only -acdc-nonstrict -acdc-nonstrict-budget=2 -acdc-preprocess'
+c exit code -6: Assertion failed: (c.size() > 1), function detachClause, file Solver.cc, line 2738.
+c found as s1-i611
+1 -6 -4 0
+1 4 0
+1 -5 1 0
+1 3 0
+1 6 3 0
+1 6 4 0
+1 -1 2 0
+1 -1 0
+1 5 0
+1 -4 0
+1 -6 -2 0
+1 -6 -2 0
+1 6 0
+1 3 2 0
+1 6 -5 0
+1 -6 5 0
+1 -3 0
+1 -6 0
+1 -3 0
+1 1 -6 0

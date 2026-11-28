@@ -3298,3 +3298,542 @@ Same search: the same conflicts and outcome as the old run (the old run of `t3g6
   - 60 multi-round files: the encoder's lines as the reference's, and every escape left out under a small net refuted by unit propagation;
   - 35 chain files and 7 counting-heavy files: the encoder's lines as the reference's.
 - From now on a change that alters the encoding shows there, and `accept` takes the new builds once the change is checked.
+
+## C49: the frontier's batch F1 (24 and 25 November)
+
+The user: "Yes, test the runner and start F1" (`tools/analysis/c49_runs.py`; rows in `results/c49_runs.csv`, outputs in `results/raw/c49_runs/out/`). 20 instances open in the evaluations of 2017 to 2021, MaxACDC release `c4bbe4bb24d6` without switches (`base`, MaxCDCL's search) and with the default switches (`acdc`), the default seed, 1 hour of CPU time each, 00:51 to 08:52. No crash, no memory guard; the model of every solved run satisfies its formula.
+
+- **max-cut, 16 small graphs** (one 3D ±1 spin glass `t7pm3-9999`, six DIMACS clique graphs, nine random graphs `maxcut-140-630`):
+  - solved: base 2, acdc 1. Both prove `maxcut-140-630-0.7-6` (162): acdc 2,598 s, base 1,682 s (1.54 times). Base proves `0.8-20` (165) at 3,536 s; acdc reaches 165 too, without the proof.
+  - the best cost after the hour: acdc lower on 3 (`t7pm3-9999` 211 against 213, best known 209; `0.8-4` 165 against 166; `0.7-15` 169 against 173), equal on 13, higher on none.
+  - acdc makes 0.65 to 0.94 of base's conflicts in the hour (14 instances neither solves): the constraints' cost per conflict.
+  - peak memory 27 to 99 MiB; acdc/base median 1.04, at most 1.24.
+- **SeanSafarpour, 4 large design-debugging formulas** (42 to 217 MB of text, 1.8 to 8.8 million soft clauses). The encoder writes plain forms only and adds 67 to 76% to the clauses (`46ad7203`: 31.2 to 52.4 million at the search's start), in 2.4 to 14.6 s.
+  - `80c990ab`: both prove the optimum 2 (lower bound 2 at 120 s). acdc finds its first solution at 1,086 s and the optimum at 1,219 s, base at 2,532 and 2,647 s (0.46 of base's time).
+  - `5422a576`: base finds 255 at 92 s and 253 at 1,125 s (best known 215). acdc finds no solution in the hour: its lower bound reaches 128 at 62 s, and the step to a solution under 256, which took base 47 conflicts, does not end. The output gives no reason; a diagnostic run would.
+  - `add8b67c`, `46ad7203`: neither solver finds a solution in the hour (6,420 to 27,209 conflicts in the hour; the lookahead's propagations dominate).
+  - peak memory, acdc against base: 5.78 / 5.06, 7.98 / 7.06, 3.06 / 1.90 and 13.74 / 6.85 GiB. On `46ad7203` (2.0 times) the encoder ends at 6.17 GiB; the rest grows in the search on the larger formula.
+- **The batch's time:** 8.0 hours, not the planned 7.33. The plan divided each lane's runs by its slots, but a lane runs in whole rounds (F1's 4 medium runs, 3 at a time, took 2 hours). The planner now counts whole rounds; the frontier's batches, already written, take up to 8 hours each (F9 7).
+
+**Why F1 looks as it does (25 November; the user: "Did we make the results worse by all our optimizations or these are classes where we lose?"; stored data only, no runs):**
+- **Not the optimizations.** On 19 of the 20 instances the final build writes the encoding of the build before C51 (`3fa7877a05ad`, C49 step 4; for the two largest, `c7785b8b4ea0`): units, constraints, the three forms, clauses, literals and auxiliary variables all equal. On the three max-cut files of C35's hour runs, C35's build (`40a3860d429f`, before C47 too) writes the same. `5422a576` does not compare: its run ended before printing the counts.
+- **The classes.** C35's hour runs (seed 1) already showed the `maxcut-140-630` graphs as a loss: on 20 others of the set MaxCDCL solved 8 and MaxACDC 6, and MaxACDC was slower on 5 of the 6 both solved (0.82 to 1.23); F1 adds 9 more. On the DIMACS clique graphs the encoder writes 6 to 8 constraints, and the costs are equal on all 6. The one spin glass is a class where MaxACDC gains (211 against 213; C35: 211 against 215), as on C49's gains check (spin glasses 0.58, Biq Mac's Ising set 0.70, mpe 0.50).
+- **Seed noise.** On `maxcut-140-630-0.7-6` MaxCDCL takes 2,506 s with seed 1 and 1,682 s with the default seed; MaxACDC 2,049 and 2,598 s. One run per instance near the limit can turn a ratio around.
+- **A fault in the batches** (*corrected after stage 1 of the sample, below: this count left out the constraints written as a single clause*). By the latest encoder check (`results/c51_yield_enccheck.csv`), 53 of the 172 frontier instances after F1 get nothing from the encoder (no constraint, no unit): all 32 of `optimizing-bdds` (F3 10, F4 22), 11 of the 17 weighted max-cut, and 10 others (`oblique-decision-trees` 3, `ramsey-numbers` unweighted 3, `max-realizability-robot-navigation` 2, `program-disambiguation` 1, `mpe` 1). On them both runs are MaxCDCL's search. PLAN.md's rule (a family without constraints moves to the controls) was not applied when the batches were built. 11 more get units only (`highschool-timetabling` 8, `max-realizability-power-distribution-sparse` 3), and 2 `oblique-decision-trees` files gave no counts within 120 s.
+- **The trial was not run (25 November; the user: "So, you never ran the prediction here???").** F1 ran MaxACDC with the constraints always on and recorded no measures of C39's one-minute trial. The switch that would act on it was set aside on 23 Nov ("let us leave the switches for later ... once we have enough observations we will design a simple model that decides when the use constraints"), with C49 to collect the observations; the runner records the outcomes and the encoder's counts, not the trial's measures. The trial ran on 3 of F1's instances in C39's calibration (20 Nov, seed 1, `results/raw/c39_cal60/out/`): conflict share 2.1% on `t7pm3-9999` (below the threshold of about 5%: no gain, yet MaxACDC found the lower cost in both hour runs), 13.6% on `0.8-26` (a gain, yet even in both), 5.4% on `0.7-6` (at the threshold; a gain with seed 1, a loss with the default seed). That matches the calibration: no measure separated gains from losses with a margin.
+
+## C49: the sample of observations, stage 1: which instances get constraints (25 November)
+
+The user: "Yes, start stage 1" (`tools/analysis/c49_sample.py`; the draw in `results/c49_sample_draw.csv`, written before any run; rows in `results/c49_sample_enc.csv`). 852 instances: 837 from 153 families of the evaluations' exact tracks (up to 6 solved instances per family at evenly spaced sizes; files over 50 MiB compressed left out) and 15 anchors from C49's gains check. The frozen release builds of the batches (MaxACDC `c4bbe4bb24d6`, WMaxACDC `36d723fe2cfc`), the default switches, 3 s of CPU (then 30 and 120 s where the encoder had not run), as C49's encoder check; 11:17 to 12:16.
+
+- **Constraints on 700 of the 852, in 143 families.** One kind of constraint (Lemma 2.4′), written in one of two ways: as its guard alone, a single clause, when its count is empty (bound < 0: the flip to the preferred value always gains more than it can lose, so only an escape allows the other value; the summary's `one_clause`, the code's `encPref`), or as the guard with a counting form (`counting`). Some constraints need a counting form on 59 instances in 13 families (`SeanSafarpour`, `circuit-debugging`, `kbtree`, `max-cut` both kinds, `program-disambiguation`, `qcp`, `ramsey-numbers` weighted, `relational-inference`, `set-covering`, `timetabling`, and the Ising and spin-glass anchors); on the other 641 every constraint is a single clause. So on the gains check's `mpe` networks (93 to 148 constraints each, 0.50 of WMaxCDCL's time).
+- The written clauses are a median 10% of the formula's clauses (quartiles 0.9% and 52%); under 1% on 180 instances.
+- Nothing written on 107; units only on 20; no counts within 120 s on 25 (the encoder or (W)MaxCDCL's start too slow: `shifted-rosenbrock-function` 5, `shifted-schwefel` 4, `planning-bnn` 3, `exploit-synthesis` 3, `job-shop-scheduling` 2, 8 others): there (W)MaxACDC starts its search more than 2 minutes after (W)MaxCDCL.
+- One crash: WMaxACDC on a `shifted-sphere` file (segmentation fault), WMaxCDCL's own fault on that family (24 Nov).
+- Too easy: 271 of the 700 are solved within stage 1's limit (238 within 3 s).
+- **Correction of the frontier's count (the paragraph marked above).** The 172 frontier instances after F1: constraints with a counting form on 106, constraints that are all single clauses on 45, nothing on 16 (`max-cut` weighted 11, `ramsey-numbers` unweighted 3, `max-realizability-robot-navigation` 2), units only on 3, no counts on 2. The 32 `optimizing-bdds` instances get 13 to 319 constraints, each a single clause, at most 0.05% of their clauses. The count of 53 had looked only at the `counting` counter and the units.
+- **Next, proposed:** stage 2 in two passes. The quick pass: (W)MaxCDCL for 2 minutes on the instances with constraints that stage 1 did not show too easy (not solved there, or solved after more than 20 s), up to 3 per family: 318 instances in 123 families (153 unweighted, 165 weighted; 9 anchors), at most about 2 hours. Then the 20-minute screen on up to 2 per family of those it leaves unsolved, sized after the quick pass.
+
+## C39, C49: the trial's first test on easier instances, part 1: identity and trials (25 November)
+
+The user: "Yes, run it", then, with another session's gate holding the load near 8, "Well, can we run something with just one core?" (`tools/analysis/c49_trialtest.py`; rows in `results/c49_trialtest.csv`, `results/c49_trial_identity.csv`). The parts that measure no time ran on one core, 13:35 to 14:28; the timed pairs wait for a quiet machine.
+- **Identity: the trial leaves MaxCDCL's search unchanged** on all 5 instances (3 spin glasses, `iam-privilege-escalation-repair`, `overcommitted-scheduling`): the same conflicts, decisions, propagations and optimum with `-acdc-trial=60 -acdc-trial-observe -acdc-trial-probes=1000` as without (frozen build `c4bbe4bb24d6`, default seed).
+- **The trial's cost:** none measurable on 4 of the 5 (90.5 against 90.0 s, 167.3 against 167.2 s, 104.9 against 105.5 s, 60.9 against 61.3 s). On `overcommitted-scheduling` 113.3 s against 57.4 s: the process itself 67.6 s (the dormant encoder 2.9 s; the check at each conflict read 3.4 billion literals over the trial's 3,839 conflicts, 734,184 dormant constraints), the probes' copies 61.1 s more (copies of a 2.8 GiB process). The probes need a bound on their CPU before the switch can use them.
+- **The 48 trials:** 45 gave their measures. On 3 (`iam-privilege-escalation-repair` 6c700f30, two `security-weakness-witnesses`) the 61 s limit, counted from the process's start, ended before the search had run its trial minute (MaxCDCL's own start took 59 s on the first): to rerun with a longer limit, on the user's go.
+- **What the 45 trials measured** (the user: "What have we collected from this run?"; no outcomes of this run yet, the timed pairs have not run):
+  - *Max-Cut (21):* the probes closed by the constraints (both stretches) are 24.7 to 49.7% on the spin glasses and 7.6 to 27.2% on the `pm1s` graphs. Against the outcomes of C35's 5-minute screen (older build, seed 1; the Max-Cut encodings unchanged since), they separate gains from losses and even with chance 0.90 (3 errors of 21, threshold about 25 to 28%), the conflict share with 0.72 (5 errors). The separation is mostly the split between the two sets, as in C39's calibration; within the spin glasses the one loss (`spinglass5_7`, 1.37) has 37.2% and is missed.
+  - *Families with hard clauses (24 measured):* the trial measured almost nothing. MaxCDCL solved 22 of them within the trial's minute (the sample was chosen by MaxACDC's times, and MaxCDCL needed less); the probes ran on 9 (1 to 75 probes); the conflict share is 0 on 17 (no conflict in a branch a constraint cuts). Only `treewidth-computation` (60.7%), `fault-diagnosis` (31.2%) and `oblique-decision-trees` (12.7%) show a share.
+
+## C39, C49: the trial's first test, part 2: the pairs on the 21 Max-Cut instances (25 November)
+
+The user: "run the pairs on the 21 Max-Cut instances" (`tools/analysis/c49_trialtest.py run --only pairs --group maxcut`; 15:26 to 15:39; MaxCDCL and MaxACDC to the end, at most 300 s, the two of an instance started together; the frozen build, the default seed). The 1-minute load reached about 5 during the run (another session's process); both runs of each pair ran side by side.
+- **Outcomes** (C35's rule: gain at most 0.9 of MaxCDCL's time or solved alone, loss at 1.1 or more): the spin glasses (10 HanLin and `t5pm3-7777`) 9 gains (0.32 to 0.65; `spinglass5_6` solved by MaxACDC alone, 262.8 s) and 2 losses on the two shortest (`spinglass5_4` 17.8 s, 1.22; `spinglass5_8` 25.5 s, 1.14); the `pm1s` graphs 1 gain (`pm1s_100.1`, 0.78), 5 even (0.94 to 1.10), 4 losses (1.14 to 1.39).
+- **Seed noise:** 5 outcomes differ from C35's seed-1 screen (`spinglass5_7` loss 1.37 to gain 0.60; `pm1s_100.1` loss 1.27 to gain 0.78; `pm1s_100.2`, `_3`, `_8` losses to even). One seed per instance gives noisy labels.
+- **The trial against these outcomes** (gains against losses and even, 10 against 11):
+  - the probes closed under the last upper bound: chance 0.95, 1 error at the threshold 24.4%; with the threshold fitted on the other 20 for each instance (leave one out), 2 errors of 21;
+  - the probes of both stretches: chance 0.97, 2 errors (21.3 to 27.9%); leave one out, 4 errors;
+  - the conflict share: chance 0.76, 4 errors; leave one out, 6;
+  - the probes in the opening's failed caps: chance 0.58, no use.
+- **Unlike C39's calibration, the probes also separate within one set:** the two spin-glass losses close 10.7% and 19.6% of their probes (both stretches), the nine gains 24.7 to 49.7%. Among the `pm1s` graphs the one gain (21.3%) sits near the threshold and the loss `pm1s_100.4` is above it (27.2%).
+- **Limits:** 21 instances of one problem class, one seed, thresholds fitted on the same instances; on the families with hard clauses the trial measured almost nothing (part 1).
+
+## C39, C49: the trial's second sample, step 1: 57 families with hard clauses (25 November)
+
+The user: "Yes, run step 1" (`c49_trialtest.py --sample second`; rows in `results/c49_trialtest2.csv`; 16:14 to 16:30, load about 1.5). The one-minute trial on one instance per family: the 57 unweighted families outside Max-Cut on which stage 1 found constraints, each family's largest candidate. A trial run now stops after its line (`c49_runs.run_one(stop_on=)`, a 300 s cap).
+- **31 of the 57 outlast the trial's minute** (the line's `over`: 1); 26 were solved inside it (`over`: 0, `ended` 1.4 to 59.8 s; on 3 of them MaxCDCL's start took 73 to 98 s before a search that then ended within the minute). The stop also hides an instance's `s` line when its trial line comes at the run's end, so the run's status cannot tell the two apart; the `over` field does.
+- **What the trial measured on the 31:** probes on 23 (20 or more on 14); the probes closed by the constraints are high on `bcp` (96.8% of 252), `judgment-aggregation` (94.7% of 19), `inconsistency-measurement` (30.4% of 46), `maximum-common-subgraph` (16.7% of 18), `phylogenetic-trees` (10.5% of 38), `garden` (4.6% of 241), and 0 on the rest, among them `asp-optimization` (270 probes), `max-clique` (251), `unknown` (67), `minimum-fill-in` (57), `tpr` (41). The conflict share is above 0 on 14 of the 31, high on `railway-timetabling` (91.1%, no probe), `judgment-aggregation` (85.4%), `max-clique` (27.8%), `inconsistency-measurement` (19.4%).
+- **Next, proposed:** the timed pairs (MaxCDCL and MaxACDC side by side, at most 5 minutes) on the 31 (`run --only pairs --group outlast`), at most about 55 minutes in whole rounds.
+
+## C39, C49: the trial's second sample, step 2: the pairs on the 31 that outlast the minute (25 November)
+
+The user: "Yes, run step 2" (`c49_trialtest.py --sample second run --only pairs --group outlast`; 16:38 to about 17:30; MaxCDCL and MaxACDC to the end, at most 300 s, side by side; the frozen build, the default seed; the load rose to about 5 during the run). No wrong model, no memory guard.
+- **21 of the 31 open** (neither solver finished in 5 minutes), among them every instance where the trial measured much: `bcp` (probes closed 96.8%), `judgment-aggregation` (94.7%, conflict share 85.4%), `inconsistency-measurement` (30.4%), `railway-timetabling` (share 91.1%).
+- **10 outcomes:** 4 gains (`circuit-debugging` 0.53, `decision-trees` 0.57, `maximum-common-subgraph` 0.47, `unknown` 0.74), 5 losses (`generalized-hypertree-width` solved by MaxCDCL alone in 187 s, `haplotype-assembly` 1.75, `lights-out` 1.15, `overcommitted-scheduling` 1.12, `tpr` 1.46), 1 even (`max-clique` 0.96).
+- **The trial did not foresee them.** On 3 of the 4 gains it measured nothing: no probe and a conflict share of 0 on `circuit-debugging` and `decision-trees`, 67 probes none closed on `unknown`; only `maximum-common-subgraph` shows closed probes (16.7% of 18). On the 5 losses it also measured about nothing (probes 0% on 3, no probe on 2; shares 0 to 3.6%). The conflict share orders them worse than chance (0.31).
+- **So:** a rule "add the constraints when the probes close at least about 25%" (Max-Cut's threshold) would have kept MaxCDCL on all 5 losses here, and also on all 4 gains. On these formulas the trial's measures are blind to where the constraints help: the probes sit at MaxCDCL's lookahead, which runs rarely on many of them, and the gains come without conflicts in branches a constraint cuts.
+
+## C39, C49: why the second sample cannot judge the trial: what decides the 10 outcomes (25 November, stored data only)
+
+The user: "Then this method is simply not good enough". No new run: the step 2 logs (`results/raw/c49_trialtest2/out/`), the trial's lines and MaxCDCL's stored runs on several seeds.
+
+**What decides the outcomes.** Per instance, MaxACDC against MaxCDCL: the time ratio (the outcome), the ratio of their conflicts, the ratio of their conflicts per second ("speed"), and from the trial (MaxCDCL's search with the constraints dormant, its first minute) the share of conflicts at which some constraint is false under the conflict's assignment, so that it would have cut that branch earlier:
+
+| family | outcome | conflicts | speed | trial: conflicts with a false constraint |
+|---|---|---:|---:|---:|
+| `maximum-common-subgraph` | gain 0.47 | 0.51 | 1.09 | 0% of 812,543 |
+| `decision-trees` | gain 0.57 | 0.60 | 1.05 | 4% of 141,823 |
+| `unknown` | gain 0.74 | 0.71 | 0.96 | 0% of 370,175 |
+| `max-clique` | even 0.96 | 1.04 | 1.08 | 19% of 892,671 |
+| `lights-out` | loss 1.15 | 1.15 | 1.00 | 0% of 240,127 |
+| `overcommitted-scheduling` | loss 1.12 | 1.32 | 1.18 | 83% of 1,791 |
+| `haplotype-assembly` | loss 1.75 | 1.34 | 0.76 | 1% of 25,343 |
+| `tpr` | loss 1.46 | 1.47 | 1.01 | 7% of 35,327 |
+| `circuit-debugging` | gain 0.53 | 0.99 | 1.85 | 6% of 255 |
+| `generalized-hypertree-width` | loss (MaxACDC unsolved) | 0.01 | 0.01 | 1% of 55,039 |
+
+- On 8 of the 10 the outcome is the number of conflicts: MaxACDC needed 0.51 to 1.47 times MaxCDCL's conflicts, at about the same speed. On 6 of these 8 a constraint was false at 0 to 7% of MaxCDCL's conflicts (the three gains among them), so the constraints can hardly have cut there; the highest share, 83%, is a loss. The difference in conflicts then comes from a changed search path: the added clauses change MaxCDCL's decisions and learnt clauses, as another seed would. Seen before on `MANN_a45` (16 Nov): 45 clauses that never fire made MaxCDCL slower on all 10 seeds (1.59).
+- `circuit-debugging`: the same conflicts (966 and 976, 772,183 variables); MaxCDCL's lookahead did 0.71 times the work in MaxACDC (43 and 61 million propagations), 50 s against 93 s. A difference of speed, not of pruning.
+- `generalized-hypertree-width` (`a8e89821`): a fault, not a matter for the predictor. The encoder adds 329,214 clauses (947,099 literals, 44,007 auxiliary variables) for 7,634 constraints, each written as a single clause, to 1.4 million; MaxACDC then spends most of its time in MaxCDCL's simplification of learnt clauses (12.8 billion ticks after 18,070 conflicts; MaxCDCL's whole run, 1.43 million conflicts: 3.0 billion), makes 58 conflicts per second against MaxCDCL's 7,639, and is interrupted outside the search.
+- The trial's conflict share (`share_both`) counts only the conflicts under failed caps and under the last upper bound; on formulas still in the opening at the minute's end it is 0 by its definition. The share over all conflicts (the table) does not separate the outcomes either.
+
+**MaxCDCL against itself.** MaxCDCL's stored runs on several seeds (`results/maxcdcl_baseline.csv`: 28 instances, 3 to 30 seeds each, instructions): two seeds differ by more than 10% on 54% of the pairs on average over the 19 instances whose runs take 10 s to 10 minutes, as in step 2 (0 to 91% per instance; up to 7.0 times between two seeds on `maxcut-reg4_s7`). So with one seed per instance, C35's rule (gain at most 0.9, loss at least 1.1) labels about half of the instances where the constraints change nothing as a gain or a loss. On Max-Cut's spin glasses the effect is large enough to show through (part 2).
+
+**What it shows.** On these formulas the one-seed outcomes cannot test any predictor, this trial or another: the 4 gains and 5 losses may be noise. Whether they are needs the same pairs on more seeds. If they are noise, keeping MaxCDCL where the constraints are hardly ever false is the right choice there; if a gain holds on every seed, the constraints act in a way the trial does not see, and those instances show where to look.
+
+## C39, C49: the seed check: the second sample's outcomes on three seeds (25 November)
+
+The user: "Yes, run the seed check" (`tools/analysis/c49_seedcheck.py`; rows in `results/c49_seedcheck.csv`; 21:30 to 21:43; the frozen build `c4bbe4bb24d6`; MaxCDCL and MaxACDC with `-rnd-seed=1` and `-rnd-seed=2`, at most 300 s, 6 runs at a time as in step 2, load 2.2 at the start; the default seed's runs are step 2's). All 28 runs solved; every model checked; no memory guard.
+
+Left out: `generalized-hypertree-width` (a fault, above) and two instances the seed cannot reach. `decision-trees` and `overcommitted-scheduling` have the optimum 0, so their whole search runs at the upper bound 1, where MaxCDCL's `lookahead_` returns before its random choice, the seed's only use (`Solver.cc`, `lookahead_`; `FurtherLA.cc`). Their outcomes (gain 0.57, loss 1.12) repeat on every seed, so seeds cannot test them.
+
+The ratio is MaxACDC's time over MaxCDCL's on the same seed (gain at most 0.9, loss at least 1.1). "Faster in" counts the 9 pairs of runs, any seed against any seed (the added clauses change the path, so the seeds of the two solvers are not paired); 9 or 0 happens by chance once in 20. MaxCDCL's spread is its slowest time over its fastest.
+
+| family | default seed | seed 1 | seed 2 | over the seeds (geometric mean) | MaxACDC faster in | MaxCDCL's spread |
+|---|---|---|---|---|---:|---:|
+| `circuit-debugging` | gain 0.53 | gain 0.60 | gain 0.57 | gain on every seed (0.57) | 9 of 9 | 1.29 |
+| `tpr` | loss 1.46 | loss 1.62 | loss 1.35 | loss on every seed (1.47) | 1 of 9 | 1.50 |
+| `haplotype-assembly` | loss 1.75 | even 0.92 | loss 1.14 | mixed (1.23) | 2 of 9 | 1.75 |
+| `lights-out` | loss 1.15 | even 0.94 | loss 1.16 | mixed (1.08) | 3 of 9 | 1.04 |
+| `max-clique` | even 0.96 | loss 1.37 | gain 0.59 | mixed (0.92) | 6 of 9 | 1.38 |
+| `maximum-common-subgraph` | gain 0.47 | even 1.03 | loss 1.11 | mixed (0.81) | 6 of 9 | 1.50 |
+| `unknown` | gain 0.74 | loss 1.13 | loss 1.12 | mixed (0.98) | 4 of 9 | 1.18 |
+
+- **5 of the 7 one-seed labels change with the seed.** Two of the three gains the trial did not foresee are a loss on another seed (`maximum-common-subgraph`, `unknown`); `max-clique` gives all three labels. MaxCDCL's own time spans 1.04 to 1.75 times over its three seeds (its stored runs on 19 instances of 10 s to 10 minutes: median 1.26, up to 2.46). So most of step 2's outcomes were not there to be predicted.
+- **`tpr`: a real loss** (1.35 to 1.62). MaxACDC needs 1.6 to 1.7 times MaxCDCL's lookahead propagations on every seed (1.67 against 1.00 billion; 2.31 against 1.35; 2.23 against 1.37), and the lookahead takes most of the time. The parts differ by seed (more conflicts on the default seed; more and longer lookahead calls on seed 2), so a lookahead call is not dearer as such (0.98, 1.05 and 1.39 times MaxCDCL's propagations per call); what holds on every seed is more lookahead calls per conflict (1.16 to 1.70 times). The trial saw no pruning (41 probes, none closed), so the rule that keeps MaxCDCL unless the probes close much avoids this loss.
+- **`circuit-debugging`: a real gain** (0.53 to 0.60): every MaxACDC run (43 to 50 s) is faster than every MaxCDCL run (72 to 93 s). It does not come from the conflicts (MaxCDCL 177 to 976; the ratio 0.84 to 2.61) nor from the lookahead's propagations. Most of the time does not grow with the search: MaxCDCL takes 72 s for 177 conflicts and 80 s for 953, MaxACDC 43 s for 462 and 46 s for 802, its encoder's 5 s included. That part is about 30 s shorter with the constraints (2.2 million soft clauses; before the search MaxACDC has 23,930 variables fixed, MaxCDCL none, and 69,820 fewer soft literals to search). The logs do not show which part of the run it is; a profile of one run each would. The trial cannot see it: it counts the branches the constraints would cut, and here they cut none.
+
+**What it shows.** On these 7, the trial's rule (MaxCDCL unless the probes close at least about 25%, Max-Cut's threshold) keeps MaxCDCL on all 7. So it is never worse here, and it avoids the two losses that hold on average (`tpr` 1.47, `haplotype-assembly` 1.23). But it misses the one real gain, `circuit-debugging` (0.57), and perhaps `maximum-common-subgraph`'s mild one (0.81 on average, a loss on seed 2). The trial is blind to gains that do not come from pruning; on these formulas the constraints act mostly through costs: more lookahead work (`tpr`), a cheaper part of the run outside the search's growth (`circuit-debugging`). Any future test of a predictor needs labels over several seeds.
+
+## C39, C49: which measures hold across seeds (25 November, stored data only)
+
+The user: "why not think about some ensemble method? The current features are clearly useful but maybe in combination with another, completely different approach, they will be even stronger? Say we introduce some other measure of progress?" No new run: the 42 runs of the seed check (7 instances, 3 seeds, both solvers) and the 21 Max-Cut pairs of the first sample (one seed).
+
+**Outcomes swing, rates do not.** MaxACDC over MaxCDCL per seed, and its spread over the three seeds (the largest over the smallest), median over the 7 instances (largest in brackets): the time, the outcome, 1.52 (2.36); the conflicts 2.13 (3.10); conflicts per second 1.14 (2.97, `circuit-debugging`'s few hundred conflicts); propagations per conflict 1.14 (1.87); lookahead calls per conflict 1.10 (1.47); lookahead propagations per call 1.21 (1.82); the lookahead's success rate 1.06 (1.69). So a measure taken as a rate over many events of MaxACDC's own search is a property of the instance; a time to an event (the outcome, a bound reached) is a property of the path.
+
+**One rate lines up with both real effects, on every seed:** lookahead calls per conflict, MaxACDC over MaxCDCL: `circuit-debugging` (the real gain) 0.78, 0.77, 0.76; `tpr` (the real loss) 1.16, 1.23, 1.70; the five whose labels change with the seed 0.86 to 1.07. Two real effects only: a lead, not a rule.
+
+**On Max-Cut the rates show the family, not the outcome.** Lookahead calls per conflict 0.95 to 1.09 everywhere; conflicts per second 0.64 to 0.86 (the constraints cost speed on every Max-Cut instance, gains included); propagations per conflict 1.57 to 1.99 on the spin glasses, 1.14 to 1.26 on `pm1s`, whatever the outcome. There the gains come from fewer conflicts, which the probes see (closed under the last upper bound: 24.4 to 49.7% on the gains). The two spin-glass losses have the lowest speed (0.64, 0.65), and they are the shortest runs (18 and 26 s), where the encoder's time weighs most.
+
+**What it shows.** The trial's probes see one way the constraints act, cutting branches (Max-Cut); rates of MaxACDC's own search see another, the cost they add or save (`tpr`, `circuit-debugging`). Today's trial cannot measure the second: it never runs with the constraints active.
+
+## C39 part 2: the drop rule's observe mode, built and checked (25 and 26 November)
+
+The user: "Yes, build the observe mode and its checks" (`notes/c39_drop_design.md`; the switches in `maxacdc/FORK.md`; checks with `tools/analysis/c39_observe_check.py`, rows in `results/c39_observe_check.csv`, the gate's log in `results/raw/c39_observe/gate.log`). Nothing is dropped yet; the observe mode prints what the rule would decide at each check.
+
+**The checks.** The new release build against the frozen build of C49's runs (`c4bbe4bb24d6`), each run to its end, on eight instances solved within 4 minutes (three spin glasses, `iam-privilege-escalation-repair`, `overcommitted-scheduling`, `circuit-debugging`, `maximum-common-subgraph`, `max-clique`):
+- **Without the observe mode, the same search:** conflicts, decisions, propagations, the three tick counters, the lookahead calls and the optimum equal on all 12 runs (4 MaxCDCL, 8 MaxACDC), for 0.0 to 1.4% more instructions.
+- **The counters' file of `-acdc-use` byte for byte the same** on 3 instances, with 0.84 to 0.97 times the peak memory: a clause's number now comes from a sorted list of our clauses instead of an array over the whole clause arena.
+- **With the observe mode, the same search as MaxACDC's** on all 8, for 0.1 to 3.1% more instructions and 0.92 to 1.11 times the peak memory.
+- **Fixed on the way:** the first build kept the rule's data in the counters' records, about 128 bytes per clause of ours: 28% more peak memory on `overcommitted-scheduling` (6 million clauses of ours) and 33% on `circuit-debugging` (4.8 million). The rule now has its own table of 12 bytes per clause. The first build's clock, clause reads, ran at 0.1 to 17 million per CPU second; MaxCDCL's ticks run at 0.4 to 252 million (median 80 million), hence a first check at 5×10^9 ticks.
+
+**What the records already show on these eight** (MaxACDC's own search, at the default settings):
+- The spin glasses: our clauses take 20 to 31% of the clause reads and part in 97 to 98% of the conflicts; the rule keeps them.
+- `overcommitted-scheduling` and `circuit-debugging` end before the first check (79 and 50 s at 10 and 19 million ticks per second): the rule decides nothing there. On `circuit-debugging` the 23,915 constraints written as units fix 23,930 variables before the search; units cannot be dropped, and they may be where its gain comes from.
+- `max-clique`: its 990 clauses are all gone before the first check (MaxCDCL removes them), so MaxACDC differs from MaxCDCL there only by their presence at the start, as with another seed. `maximum-common-subgraph`: 2 clauses, in 48 of 530,738 conflicts, and 325,960 literals that the encoder's tests find implied.
+- The guard-only count equals the main one on 7 of 8; on `overcommitted-scheduling` it is 47% of the conflicts against 52%, where shared escape definitions take part without a guard.
+
+**The propagation share, added 26 Nov** (the user: "But this accounts only for conflicts and not for unit propagations", then "Yes, add the propagation share"; release `d8de22e57b96`; the checks and the gate passed again). A conflict counts a clause of ours only when the analysis resolves it; now also counted are the original literals forced by propagation in the search and the lookahead, ours over all. The rule drops all constraints only when both the conflict share and the propagation share are below half the cost share; otherwise each constraint that neither took part in a conflict nor forced an original literal. On the checks' eight:
+
+| instance | our clause reads | conflicts with ours | forced original literals ours |
+|---|---:|---:|---:|
+| `spinglass5_9` | 26% | 98% | 4.1% |
+| `spinglass5_1` | 20% | 98% | 3.9% |
+| `t5pm3-7777` | 31% | 97% | 4.1% |
+| `overcommitted-scheduling` | 7.4% | 52% | 8.9% |
+| `circuit-debugging` | 22% | 61% | 25% |
+| `iam-privilege-escalation-repair`, `maximum-common-subgraph`, `max-clique` | 0 to 0.5% | 0 | 0 |
+
+- On the spin glasses our clauses force few literals for their reads: the propagation test alone would drop the constraints there; the conflict test keeps them, and so does the rule. On `overcommitted-scheduling` and `circuit-debugging` they force more than their share of the reads.
+
+**The features, added 26 Nov** (the user: "Let us rather collect features from such runs on which we can later fit a model", then "Yes, add the features to the observe mode. And we will slowly collect data also from other instances"; release `027586d2d1ab`; the checks and the gate passed again: the same search without the switch on 12 runs and with it on 8, 0.07 to 5.1% more instructions in the observe mode). The search's start, each check and the end now print running totals (`maxacdc/FORK.md`), from which any window or ratio can be computed. On `spinglass5_4`, the window up to the first check: 8,076 conflicts (7,375 from the soft-conflict flag, 607 from a false clause, 94 from the lookahead's bound), 1.40 lookahead calls per conflict, 23 solutions found and 7 lower bounds printed, and per conflict a decision level of 15.6, an LBD of 14.0 and a backjump to level 14.6. The checks' eight observe runs (`results/raw/c39_observe/out/*.observe.new.txt`) are the first records with all features.
+
+## C39 part 2: the first feature data: 18 observe runs (26 November)
+
+The user: "Yes, run the 18 observe runs" (`tools/analysis/c39_observe_runs.py run --set first18`; rows in `results/c39_observe_runs.csv`; 10:49 to 10:58, six at a time, load 1.8 at the start; release `027586d2d1ab`, the default switches with `-acdc-drop-observe`, the default seed, at most 300 s). The instances: the 12 Max-Cut instances of the first sample that MaxACDC needs 80 to 300 s for (spin glasses 5_3, 5_6, 5_7, nine `pm1s_100` graphs) and six with hard clauses (`tpr`, `haplotype-assembly`, `lights-out`, `unknown`, `decision-trees`, `generalized-hypertree-width`). All 17 that finish have exactly the conflicts of the stored MaxACDC runs, so the search is the same; hypertree width stops at the limit, as stored. Every model checked.
+
+**The table.** `tools/analysis/c39_features.py` writes `results/c39_features.csv`: one row per instance and check (and the end), with the features of the window from the search's start and of the window since the previous check, and the stored outcomes per seed. With the checks' eight runs: 68 rows, 26 instances. Nothing is fitted yet.
+
+**What the first data show.**
+- **On formulas with hard clauses our clauses hardly act in the search.** At the first check they take part in 0 to 10% of the conflicts and take 0 to 9% of the clause reads on `tpr`, `unknown`, `lights-out`, `decision-trees` and hypertree width; the exceptions are `circuit-debugging` (61% of the conflicts, 25% of the forced literals), `haplotype-assembly` (67%, 28%) and `overcommitted-scheduling` (52%, 9%). So `tpr`'s loss, real on all three seeds (1.35 to 1.62), does not come from its clauses at work (4% of the conflicts). It comes from what happens before the search, its 464 units and 908 implied literals fixed at the root or its 12,462 clauses' presence at the start, or from a changed path. Dropping clauses during the search could not take it back.
+- **On Max-Cut the features describe the family, not the outcome.** The nine `pm1s` graphs: our clauses take 42 to 48% of the reads, part in 95 to 97% of the conflicts and force 1.0 to 1.5% of the literals, with 1.45 to 1.60 lookahead calls per conflict and 620 to 690 conflicts per second, whatever the outcome (one seed: gain 0.78 to loss 1.39). That fits outcomes that are mostly seed noise. The spin glasses differ as a family (26 to 28% of the reads, 98% of the conflicts, 4 to 5% of the literals), and all of them gain.
+- **The fault is plain in the features.** On hypertree width the simplification of learnt clauses takes all the ticks (share 1.00), at 14 conflicts per second up to the first check.
+
+**What it means for the model.** Labels within a family are mostly noise on one seed, so the data need many families and outcomes over several seeds or with the noise reference. And features of the constraints at work cannot see effects that start before the search.
+
+## C39 part 2: three seeds on the 12 Max-Cut instances, and the start-up features (26 November)
+
+The user: "Yes, do steps 1 and 2". 
+- **Step 2, the runs** (`c39_observe_runs.py run --set maxcut12_seeds`; rows in `results/c39_observe_runs.csv`; 11:37 to 11:57, six at a time, release `027586d2d1ab`). The 12 Max-Cut instances of the first data on seeds 1 and 2, each with MaxCDCL (no switches) and MaxACDC in the observe mode: 48 runs, all models checked, MaxCDCL unsolved in 300 s twice (`spinglass5_6`, as on the default seed). The observe mode adds about 2 to 3% to MaxACDC's time here, and the outcomes use that time.
+- **Step 1, the table.** `c39_features.py` now adds what happens before the search, from each run's output: the encoder's units, implied literals, constraints by form, clauses, literals, auxiliary variables and time; the formula's variables, clauses, soft literals and fixed variables when the search starts; and the CPU time until then. Our clauses' share of the formula needs the clauses still alive at the search's start: the start line prints it from release `7cedcfe4bdd0` on (`clauses_alive`; `haplotype-assembly`: 12,875 of the 43,930 written; MaxCDCL removes the rest at the root). The earlier runs leave it empty.
+
+**The labels over three seeds** (MaxACDC's time over MaxCDCL's; "faster in" counts the 9 pairs of runs, any seed against any seed):
+
+| instance | default | seed 1 | seed 2 | over the seeds (geometric mean) | MaxACDC faster in | MaxCDCL's spread |
+|---|---|---|---|---|---:|---:|
+| `spinglass5_3` | gain 0.62 | gain 0.60 | gain 0.73 | gain on every seed (0.65) | 9 of 9 | 1.24 |
+| `spinglass5_6` | gain 0.88 | gain 0.60 | gain 0.91 | gain on every seed (0.78; MaxCDCL unsolved, so upper bounds) | 9 of 9 | 1.00 |
+| `spinglass5_7` | gain 0.60 | loss 1.40 | gain 0.44 | mixed (0.72) | 7 of 9 | 1.89 |
+| `pm1s_100.0` | loss 1.14 | loss 1.10 | loss 1.16 | loss on every seed (1.13) | 1 of 9 | 1.14 |
+| the other 8 `pm1s_100` | | | | mixed (0.95 to 1.24; above 1 on 7 of 8) | 2 or 3 of 9 | 1.02 to 1.70 |
+
+- Real on every seed: two spin-glass gains and one mild `pm1s` loss. The other `pm1s` graphs flip between seeds, but they lean the same way: over the family the geometric mean is about 1.11. So the family is a mild loss as a whole, although single labels flip.
+- **The features hold across seeds.** `spinglass5_3` over its three paths: our clauses take 24 to 26% of the reads, part in 98% of the conflicts and force 4 to 5% of the literals. Over all 24 `pm1s` paths: 38 to 48% of the reads, 94 to 97% of the conflicts, 1 to 2% of the literals, 1.43 to 1.60 lookahead calls per conflict.
+- **Between the two families,** the spin glasses (gains) and `pm1s` (a mild loss) differ in the share of forced literals (4 to 5% against 1 to 2%) and in the share of reads (24 to 29% against 38 to 48%), not in the share of conflicts (98% against 94 to 97%) nor in the lookahead calls per conflict. With two families this cannot tell a predictor from a name for the family; that needs many families.
+
+## C39 part 2: both solvers at once on 22 census instances (26 November)
+
+The user: "And why not run both at once, collect data points when possible" (`c39_observe_runs.py run --set census22 --detach`; rows in `results/c39_observe_runs.csv`; 13:57 to 14:11, 2,175 s of CPU, six at a time with the large instances at most two at a time, load 2.0 at the start; release `7cedcfe4bdd0`, the default seed, at most 600 s). No screen before: each instance gets MaxCDCL (no switches) and MaxACDC in the observe mode at once, and gives a data point when MaxACDC reaches its first check and at least one of the two solves it. The 22: the unweighted census instances with constraints in a counting form (`results/c49_sample_enc.csv`), without the six that MaxACDC solved within a minute in the census's encoder checks, `set-covering` (C47: out of reach) and the labelled `circuit-debugging` instance. Every model checked; the 21 instances that both solved have the same optimum in both runs.
+
+**The yield: 3 data points.**
+
+| instance | MaxCDCL | MaxACDC (observe) | checks | outcome (one seed) |
+|---|---:|---:|---:|---|
+| `program-disambiguation` ae0dee32c8 | 538.6 s | unsolved at 600 s | 4 | loss (only MaxCDCL) |
+| Max-Cut d4256b3e26 | 145.8 s | 148.3 s | 2 | even (1.02) |
+| Max-Cut 1aa2db9488 | 55.8 s | 67.5 s | 1 | loss (1.21) |
+
+- The other 19 end before MaxACDC's first check: MaxCDCL solves them in 1.5 to 64 s, MaxACDC in 4.8 to 117 s. Most had only run past the 3 s limit of the census's checks, which says little about whether an instance takes minutes.
+
+**Losses before any check.** On the five `SeanSafarpour` instances and the four small `circuit-debugging` ones MaxACDC loses every time: 1.18 to 5.07 times MaxCDCL's time, 1.2 to 53 s more.
+- On three of the four `circuit-debugging` instances most of MaxACDC's time comes before its search (6.3 to 6.9 s; MaxCDCL needs 1.5 to 6.4 s in all), with 1.8 to 4.1 million clauses written by the encoder.
+- On `SeanSafarpour` the search itself is slower too: 698a47fe76 searches 102.6 s (MaxCDCL: 64.0 s in all; 9.7 million clauses written, 41% of the clauses at the search's start; peak memory 6,620 against 3,616 MiB). The check clock runs at 13 to 41 million ticks per CPU second in these searches (Max-Cut: 46 to 106 million), so the first check would come after 2 to 6.5 minutes of search, and 698a47fe76 ends without one.
+- The drop rule as designed cannot see these losses; checks on CPU time (`notes/c39_drop_design.md`, section 3, the clock's limit) would.
+
+**The table:** 163 rows, 48 instances (`results/c39_features.csv`); each new instance gives its end row, the three data points also their check rows. Prepared, not run: the same pairs on one instance from each of 42 families whose constraints are all written as single clauses (`--set single42`).
+
+## C39 part 2: three seeds on census22's data points, and 42 single-clause families (26 November)
+
+The user: "Yes, start both" (release `7cedcfe4bdd0`, both solvers, at most 600 s, six at a time with the large instances at most two at a time; rows in `results/c39_observe_runs.csv`).
+
+**Seeds 1 and 2 on census22's three data points** (`--set census22_seeds`; 15:06 to 15:26, 12 runs). MaxACDC's time over MaxCDCL's; "faster in" counts the 9 pairs of runs, any seed against any seed:
+
+| instance | default | seed 1 | seed 2 | over the seeds (geometric mean) | MaxACDC faster in | MaxCDCL's spread |
+|---|---|---|---|---:|---:|---:|
+| `program-disambiguation` ae0dee32c8 | loss 1.11 (MaxACDC unsolved: a bound) | even 1.07 | loss 1.13 | 1.10 | 0 of 9 | 1.05 |
+| Max-Cut d4256b3e26 | even 1.02 | even 1.08 | loss 1.18 | 1.09 | 0 of 9 | 1.15 |
+| Max-Cut 1aa2db9488 | loss 1.21 | loss 1.39 | loss 1.12 | 1.23 | 0 of 9 | 1.13 |
+
+- All three are losses: MaxACDC is slower in all 9 pairs on each, which chance gives about 1 time in 20. By the 0.9 to 1.1 band of a single seed only 1aa2db9488 is a loss on every seed; on ae0dee32c8 MaxACDC is 7 to 13% slower on each seed against MaxCDCL's own spread of 5%.
+
+**single42** (`--set single42`; 15:26 to 16:28, 20,260 s of CPU, 84 runs). One instance from each of the 42 unweighted census families whose constraints are all written as single clauses and that had no observe run: the middle one by variables among those that MaxACDC did not solve within a minute in the census's checks. Every model checked; the 27 instances that both solved have the same optimum in both runs.
+
+| family | MaxCDCL | MaxACDC (observe) | checks | outcome (one seed) |
+|---|---:|---:|---:|---|
+| `judgment-aggregation` | 113.1 s | 113.4 s | 2 | even (1.00) |
+| `minimizing-pentagons` | 232.6 s | 265.2 s | 3 | loss (1.14) |
+| `minimum-fill-in` | 387.3 s | 403.8 s | 5 | even (1.04) |
+| `phylogenetic-trees` | 433.8 s | unsolved at 600 s | 4 | loss (only MaxCDCL; 3,991 conflicts against 18,912) |
+| `scheduling` | 286.7 s | 243.8 s | 4 | gain (0.85) |
+
+- 5 data points, each in a new family. 13 more instances reached checks, but neither solver solved them in 600 s: features without a label.
+- 24 ended before MaxACDC's first check: 23 solved by both, `planning-hplus` by MaxACDC only (the optimum 2,808 in 4.0 s; MaxCDCL at 3,107 after 600 s). Their one-seed outcomes reach from big gains (`security-weakness-witnesses` 0.24, `parametric-role-based-access-control-maintenance` 0.33) to losses of 1.6 to 2.3 times on runs of 2 to 33 s (`treewidth-computation`, `mqc`, `close-solutions`, `fault-diagnosis`, `aes-key-recovery`). The drop rule cannot act on any of them. `planning-bnn` took 148 s with both and no check came (the clock, as on `SeanSafarpour`).
+
+**The table:** 300 rows, 90 instances (`results/c39_features.csv`).
+
+**Seeds 1 and 2 on single42's five data points** (`--set single42_seeds`; 18:38 to 18:58, 20 runs; the user: "yes, start both"). MaxACDC's time over MaxCDCL's; an unsolved run counts at 600 s, which makes the ratio a bound:
+
+| family | default | seed 1 | seed 2 | over the seeds (geometric mean) | MaxACDC faster in | MaxCDCL's spread |
+|---|---|---|---|---:|---:|---:|
+| `minimizing-pentagons` | loss 1.14 | loss 1.14 | loss 1.20 | loss on every seed (1.16) | 0 of 9 | 1.12 |
+| `phylogenetic-trees` | loss 1.38 (MaxACDC unsolved) | loss 1.23 | loss 2.29 (MaxACDC unsolved) | loss on every seed (1.57) | 1 of 9 | 1.66 |
+| `judgment-aggregation` | even 1.00 | loss 1.21 | loss 1.15 | mixed (1.12) | 2 of 9 | 1.08 |
+| `scheduling` | gain 0.85 | even 1.03 | gain 0.80 | mixed (0.89) | 6 of 9 | 1.12 |
+| `minimum-fill-in` | even 1.04 | gain 0.92 (MaxCDCL unsolved) | gain 0.42 (MaxCDCL unsolved) | mixed (0.74) | 7 of 9 | 1.55 |
+
+- Two losses real on every seed (`minimizing-pentagons`, `phylogenetic-trees`); `judgment-aggregation` leans to a loss, `scheduling` and `minimum-fill-in` to a gain (MaxCDCL left `minimum-fill-in` unsolved in 600 s on two seeds, MaxACDC solved it on all three). Every model checked; the same optimum wherever both solved.
+
+## C39 part 2: a second instance in 28 single-clause families (26 November)
+
+The user: "yes, start both" (`--set siblings28`; 18:58 to 19:49, 15,336 s of CPU, 56 runs; release `7cedcfe4bdd0`, both solvers, the default seed, at most 600 s). For each single42 family without a data point, one more instance from the census sample: the smallest smaller one where single42's instance reached checks but neither solver solved it (10 families), the largest larger one where it ended before MaxACDC's first check (18). Every model checked; the 16 instances that both solved have the same optimum in both runs.
+
+| family | MaxCDCL | MaxACDC (observe) | checks | outcome (one seed) |
+|---|---:|---:|---:|---|
+| `close-solutions` | unsolved at 600 s | 220.8 s | 1 | gain (only MaxACDC) |
+| `ihs-pathological` | 569.3 s | 472.5 s | 5 | gain (0.83) |
+| `oblique-decision-trees` | 396.8 s | unsolved at 600 s | 6 | loss (only MaxCDCL) |
+
+- 3 data points, each in a new family. Of the 10 smaller instances, 3 now end before the first check (`bcp`, `discrete-event-system-diagnosis`, `railway-transport`) and 7 stay unsolved by both; of the 18 larger ones, 3 give the data points, 3 are now unsolved by both (`optimizing-bdds`, `planning-bnn`, `planning-hplus`) and 12 still end before the first check. In these families the instances jump from seconds to more than 10 minutes.
+- 23 instances (13 of single42, 10 here; 16 families) reached checks with neither solver done in 600 s. Four are nearly solved, judged by the best cost against the best lower bound of the two runs: `railway-timetabling` 6,150 against 6,129, `bcp` c93d228053 943 against 932, `single-machine-scheduling` a0f00d71a8 75 against 74, `inconsistency-measurement` eb4d2a530c 34 against 32. The others are 24 to 48% apart or have no solution after 600 s (7).
+
+**The table:** 428 rows, 118 instances. Today's data points: 11 in 10 families (two Max-Cut graphs), 8 of them on three seeds.
+
+**Seeds 1 and 2 on siblings28's three data points** (`--set siblings28_seeds`; 21:41 to 22:00, 12 runs; the user: "yes"). MaxACDC's time over MaxCDCL's; an unsolved run counts at 600 s (a bound):
+
+| family | default | seed 1 | seed 2 | over the seeds (geometric mean) | MaxACDC faster in | MaxCDCL's spread |
+|---|---|---|---|---:|---:|---:|
+| `ihs-pathological` | gain 0.83 | gain 0.68 | gain 0.72 | gain on every seed (0.74) | 9 of 9 | 1.04 |
+| `close-solutions` | gain 0.37 (MaxCDCL unsolved) | gain 0.83 | loss 1.08 (MaxACDC unsolved) | mixed (0.69) | 6 of 9 | 1.08 |
+| `oblique-decision-trees` | loss 1.51 (MaxACDC unsolved) | even 0.95 | even 1.03 | mixed (1.14) | 2 of 9 | 1.38 |
+
+- `ihs-pathological` is the first gain real on every seed in these batches. Every model checked; the same optimum wherever both solved.
+- Over the 11 data points of today's batches on three seeds: 5 losses (MaxACDC slower in 8 or 9 of 9 pairs), 2 leaning to a loss, 3 leaning to a gain, 1 gain (9 of 9).
+- Fixed in passing: `siblings28`'s choice now depends on single42's runs only; it had counted later runs of the same files, which made the seeds' report fail. The runs themselves had the right 28 instances (checked).
+
+**One hour on the four nearly solved instances** (`--set near4`; 22:00 to 23:13, 13,483 s of CPU, 8 runs, six at a time; the user: "yes"). The same seed repeats the same search: on all four, the checks that both the 600 s run and the 1-hour run reach are identical, and the 1-hour run's solutions begin with the 600 s run's.
+
+| family | MaxCDCL | MaxACDC (observe) | checks | outcome (one seed) |
+|---|---:|---:|---:|---|
+| `single-machine-scheduling` a0f00d71a8 | 790.9 s | 762.9 s | 5 | even (0.96) |
+| `railway-timetabling` 085bf43f01 | 788.8 s | 2,344.7 s | 6 | loss (2.97) |
+| `bcp` c93d228053 | 606.4 s | 1,000.4 s | 4 | loss (1.65) |
+| `inconsistency-measurement` eb4d2a530c | unsolved at 3,600 s | unsolved at 3,600 s | 7 | none |
+
+- 3 data points in 3 new families; the closeness of the best cost and the best lower bound at 600 s pointed to them. Every model checked; the same optimum in the three.
+- **The table:** 460 rows, 118 instances; 35 instances with a decision point and an outcome, in 22 families; 28 of them on three seeds, 7 on one.
+
+## C39 part 2: why MaxACDC loses, from the stored outputs (27 November)
+
+The user: "But how can we lose so badly on certain instances to MaxCDCL? We use a limited budget for the constraints, right? So, we don't overload the formula with clauses. Is it a different solution path causing this? Just some informed hypothesis analyzing the existing data, no new runs please". `tools/analysis/c39_loss_split.py` reads the two outputs of every pair of `results/c39_observe_runs.csv` that both solved (107 pairs; rows in `results/c39_loss_split.csv`): MaxACDC's time before and in its search, the conflicts split at the last improving solution (MaxCDCL's `UB=k succs` lines: finding the optimum, then proving it in the last step, `UB=k fails`), the time per conflict, and the formula when the search starts. No runs.
+
+- **The budget is not small.** `-acdc-budget=2` keeps constraints until their clauses would pass twice the formula's clauses, and the non-strict constraints have their own budget (`-acdc-nonstrict-budget=2`). Our clauses still alive when the search starts are a median 13% of the formula (quartiles 0.6% and 41%; `SeanSafarpour`, `circuit-debugging`, `bcp`, Max-Cut at 41 to 57%). On the 59 pairs where MaxCDCL needs at least 30 s the formula is about twice MaxCDCL's (median 1.87 on the losses, 2.17 on the gains).
+- **Each conflict costs more.** On those 59 pairs a conflict of MaxACDC's search takes 1.22 times MaxCDCL's time on the losses (median of 15), 1.16 on the even ones (30) and 1.00 on the gains (14). At 1.2 MaxACDC must save about 17% of the conflicts to break even; where it saves none, it loses about 20%.
+- **The proof more than the path.** The losses need a median 1.12 times the conflicts: 1.01 to find the optimum, 1.29 to prove it. `railway-timetabling` is the extreme: 144,723 conflicts against 137,590 to find the optimum, then 2,182,945 against 763,837 to prove it. The gains need about half in both (0.53 to find, 0.57 to prove). The path matters on some (`SeanSafarpour` 698a47fe76: 6.6 times the conflicts to find the optimum, `spinglass5` on one seed: 2.4). The losses' learnt clauses are as long (median ratio 0.99) and the lookahead succeeds as often (63% in both), so these counts do not show why the proof gets harder.
+- **A different formula before the search.** Our clauses change MaxCDCL's own preprocessing, even when few of them survive it. On `railway-timetabling` 103 of our 6,741 clauses reach the search, but MaxCDCL substitutes 1,965 equivalent literals and fixes 2,103 variables, which it does not without them, and starts its search with 26,153 clauses instead of 13,959 and 2,387 soft literals instead of 4,490. Equivalent literals appear only with our clauses on 10 pairs (`circuit-debugging`, `SeanSafarpour`, `parametric-role-based-access-control-maintenance`, `drmx-cryptogen`, `railway-timetabling`); the soft literals at the start fall by more than 40% on 4 (`fault-diagnosis` 49,455 to 956; `security-weakness-witnesses` 772,817 to 153,728, a gain of 0.24). It cuts both ways.
+- **Start-up on the short runs.** In 12 of the 28 pairs that lose 1.3 times or more, MaxACDC's time before its search alone is at least MaxCDCL's whole run (MaxCDCL: 1.3 to 10.4 s): the encoder and MaxCDCL's preprocessing of up to millions of extra clauses.
+- Seed noise remains under the mild losses (`pm1s` flips between seeds; MaxCDCL's own spread reaches 1.7).
+
+**For the drop rule:** dropping can remove the cost per conflict and our clauses' part in the proof; the changed formula and the start-up come before the first check.
+
+**What the formula's size costs** (27 Nov; the user: "I don't quite understand why the formula size has such a negative effect on the total running time. Because we need to update more clauses after each assignment? Or because we have more unit assignments? I thought watched literal schemes would help here"). `c39_loss_split.py` now also gives the work per conflict (MaxCDCL's ticks), the propagations per conflict in the search and in the lookahead, and our clauses' share of the clause reads and of the forced original literals in the search. Medians over the pairs where MaxCDCL needs at least 30 s:
+
+| family | outcome | conflicts | time per conflict | propagations per conflict, search | in the lookahead | our share of reads | of forced literals |
+|---|---:|---:|---:|---|---|---:|---:|
+| `railway-timetabling` | 2.97 | 2.58 | 1.15 | 1,128 to 716 | 21,012 to 18,934 | 0.00 | 0.00 |
+| `bcp` | 1.65 | 1.86 | 0.89 | 33 to 51 | 76,348 to 64,892 | 0.00 | 0.00 |
+| `pm1s` (18 pairs) | 1.11 | 0.91 | 1.22 | 65 to 78 | 19,428 to 20,963 | 0.39 | 0.01 |
+| Max-Cut, census (7) | 1.12 | 0.97 | 1.16 | 72 to 96 | 20,614 to 24,318 | 0.33 | 0.00 |
+| `minimizing-pentagons` (3) | 1.14 | 0.80 | 1.51 | 115 to 246 | 24,322 to 44,806 | 0.14 | 0.75 |
+| spin glasses (4) | 0.67 | 0.48 | 1.41 | 38 to 71 | 5,416 to 6,686 | 0.19 | 0.04 |
+
+- On `railway-timetabling` and `bcp` the size costs nothing in the search: our clauses get none of the reads and force none of the literals (on `bcp` 9,200 of ours, half the formula, are never read: their watched literals never turn false). The loss is the number of conflicts (on `railway-timetabling` 87% of it in logarithms: 2.58 of 2.97).
+- Where the size costs, both mechanisms appear: visits that propagate nothing (`pm1s`: 39% of the reads, 1% of the forced literals; counting encodings are short clauses, watched on most of their literals, and each soft literal sits in many of them) and more unit assignments (`minimizing-pentagons`: our clauses force 75% of the literals, the propagations per conflict double). MaxCDCL's lookahead propagates 19 to 300 times as many literals per conflict as its search, so each extra visit or assignment is paid many times per conflict.
+- Gain or loss then depends on the conflicts saved: at 1.2 to 1.5 times the cost per conflict the spin glasses save enough (0.48 of the conflicts), `pm1s` does not (0.91).
+
+**Branching: the same rules, other inputs** (27 Nov; the user: "You are saying that on railway-timetabling the search simply takes a very different route, correct? What are the rules under which we select branching variables and how does this differ from MaxCDCL?"). From `maxacdc/code/core/Solver.cc` and the two outputs, no runs.
+- MaxCDCL's rules: two activity scores, VSIDS and LRB. After a short VSIDS start (at most 10,000 conflicts, or until a solution), LRB and VSIDS phases alternate, each with a budget of work in ticks (propagation, lookahead and simplification): 1e9 ticks each, doubled after each pair. The next variable is the unassigned decision variable with the highest score (`pickBranchLit`); variables with soft literals are always eligible; a variable merged into an equivalent one leaves the decisions and passes on its score. The value is the variable's last value (phase saving); in LRB phases, once a solution exists, each restart resets all values to the best solution. Restarts: Luby in LRB phases, by recent LBD against the average in VSIDS phases. After 1e10 ticks the lookahead is restricted when soft conflicts are under 10% of the conflicts, and its calls are partly random (where the seed acts).
+- MaxACDC changes one thing: our auxiliary variables are not decision variables (`newVar(!roleTrue, false)`); propagation sets them, or they are decided last with the value of their role (`encCompNext`). Scores, phases, values and restarts are MaxCDCL's.
+- On `railway-timetabling` the inputs differ: 2,103 variables fixed and 1,965 merged before the search (27% of the 14,697 variables leave the branching), 26,153 clauses against 13,959, and 1.35 times the ticks per conflict, so each phase holds 5 to 25% fewer conflicts. Up to the optimum the routes are alike: the same sequence of bounds, the optimum after 137,590 against 144,723 conflicts, both at the start of the third LRB phase. MaxCDCL proves it in its fifth VSIDS phase (248,527 conflicts in that phase); MaxACDC's fifth VSIDS phase (239,000 conflicts) ends without the proof, which comes in its seventh. One seed only.
+
+**The preprocessing order** (27 Nov; the user: "So, this is just a preprocessing step that makes the big difference? Then why don't we use the very same preprocessing step before adding constraints???"). From `Solver.cc` (`initialization`): MaxCDCL's simplification runs first; the encoder computes and writes our constraints in `addHardClausesForSoftClauses`, from the simplified formula, before the soft literals exist; then MaxCDCL's pre-search steps run with our clauses in: the conflict sets, backward subsumption with the merging of equivalent literals (from pairs of implications, `backwardSubsumeAndEliminateEqLits`; when a variable with a soft literal is one of the pair, it stays as the representative), bounded variable elimination and propagation at the root. On `railway-timetabling` alone these steps find no equivalent literal and fix no variable; with our 6,741 clauses (13 of them units) they merge 1,965 and fix 2,103. Every merge needs one of our clauses in its cycle of implications, for instance (a ∨ b) of ours beside (¬a ∨ ¬b) of the formula makes a ≡ ¬b. So the merges and fixings are our constraints acting (only solutions of Lemma 3.1's form remain), not a step that could run without them.
+
+**Correction and detail** (27 Nov; the user: "Bigger because of our added clauses or because the simplification rules remove variables but create more clauses, say by resolution?" and "Fewer soft literals to bound with. This makes no sense to me, don't we also change the bounds when fixing soft literals?").
+- **The bigger formula on `railway-timetabling` is MaxCDCL's own clauses kept, not ours and not new resolvents.** Before MaxCDCL's pre-search elimination: 48,972 clauses alone, 55,715 with ours (6,741 more, 2 others). At the search: 13,959 alone; 26,153 with ours, of which 103 are ours, so about 26,050 of MaxCDCL's. Resolution cannot make that up: `eliminate` (`core/EliminateVars.cc`) removes a variable only when its resolvents are no more than its clauses, in rounds allowing 2 fewer, as many, then 2 more. Its work budget (10^9 simplification ticks) was not reached (2.5 million at the search's start), and the formula has 3.8 clauses per variable, below the limit of 20 that restricts the rounds. The outputs do not give the variables each run eliminated (that print is compiled out), so why fewer of MaxCDCL's clauses go is a hypothesis: after the 1,965 merges a representative carries the occurrences of both literals, its resolvents are more and longer, and the bounded rule rejects more of them.
+- **The hypothesis "fewer soft literals to bound with" is withdrawn.** A soft literal fixed true costs nothing in either solver, and a set of soft literals that cannot all be true stays such a set, only smaller, when some of them are fixed true. More generally, our clauses only remove solutions, so a proof that no solution costs less than the optimum still holds with them; the merges and fixings follow from them. The problem with our clauses is never harder in principle; on `railway-timetabling` MaxCDCL's search did not find as short a proof on the changed formula.
+
+**Why MaxCDCL keeps its own clauses on `railway-timetabling`** (27 Nov; the user: "Wait, question 1 is not answered and it appears to be very important! Can it be a bug there? Why once MaxCDCL removes its clauses and after adding ours, it doesn't?"). From the code and the stored outputs, no runs.
+- **It is not general.** Over the 71 instances whose observe run records our clauses alive, MaxCDCL's own clauses at the search's start (the clauses then minus ours) are the same with and without ours: median ratio 1.00, quartiles 0.97 and 1.01; more than 10% more on 5, fewer than 95% on 14. `railway-timetabling` is the outlier (13,959 alone, 26,050 with ours, 1.87); next `program-disambiguation` ae0dee32c8 (1.26), `discrete-event-system-diagnosis` (1.20).
+- **A mechanism the code shows.** When MaxCDCL merges two equivalent literals and one of them has a soft literal, it keeps that variable and rewrites the other's clauses (`if (auxiVar(var(q)) && !auxiVar(var(p)))`; 8,075 clauses rewritten on `railway-timetabling`), and its elimination never takes a variable with a soft literal (`buildElimHeap`: `!auxiVar(v)`). So a merge can turn a variable that elimination would remove, with its clauses, into occurrences of a variable it keeps. On `railway-timetabling` every original variable has a unit soft clause (10,555), and our clauses bring 1,965 merges where MaxCDCL alone finds none.
+- **A second possible one.** Elimination weighs all clauses that contain a variable at that moment, ours included (21,809 literal occurrences on `railway-timetabling`); a variable can fail the bound with one of ours added, and if ours leave only after the elimination (103 remain at the search), the refusal stays.
+- **Not a fault of correctness** (every model checked, the same optimum); an interaction to fix if confirmed. Which mechanism, and when our clauses leave, the outputs cannot show: MaxCDCL's counts per elimination round print only with `printElimVarsData`, compiled out.
+
+**The elimination rounds on `railway-timetabling`** (27 Nov; the user: "yes", to a diagnostic build with MaxCDCL's own print of its elimination rounds). A copy of the sources in the scratchpad with `#define printElimVarsData` (`core/PrintFlags.h`), release build `8cac1a2b96b1`; the project's binaries untouched. Both configurations on `railway-timetabling` for 2 s of CPU (outputs in `results/raw/c39_elim_diag/`, not committed). Both repeat the stored formula exactly (13,959 and 26,153 clauses at the search's start).
+
+| MaxCDCL's elimination before the search | alone | with our clauses |
+|---|---:|---:|
+| clauses and literals when it starts | 48,971 / 104,183 (2.13 per clause) | 47,436 / 112,261 (2.37 per clause), after 1,965 merges |
+| candidates | 10,207 | 8,242 (1,965 fewer) |
+| round 1 (resolvents may have no more literals than the clauses they replace): variables eliminated, clauses removed, resolvents added | 7,342, 33,761, 7,761 | 3,842, 18,071, 5,320 |
+| round 2 (no more clauses) | 1,296, 14,914, 6,674 | 1,606, 17,212, 10,397 |
+| round 3 (2 more clauses at most) | 189, 1,838, 1,177 | 365, 3,439, 2,531 |
+| variables eliminated by resolution in all | 8,827 | 5,813 (and 1,965 merged) |
+| clauses after | 13,959 | 26,228 (fixed variables 2,103) |
+| second elimination, early in the search | 24 variables, 13,959 to 13,651 clauses | 89 variables, 25,917 to 25,564 clauses |
+
+- **The difference is made in round 1:** half the eliminations. The later rounds do not make it up, and add more resolvents.
+- **Our clauses' presence is not what blocks it.** The fixings that satisfy most of ours happen during round 1 (13 variables fixed when it starts, 2,053 at its first subsumption pass, 2,103 at the end), and the second elimination early in the search, when 103 of ours remain, removes only 89 more variables. The formula that round 1 leaves is stably worse for elimination.
+- **What changed before round 1:** the merges took exactly 1,965 candidates out and rewrote 8,075 clauses, and the clauses were longer (2.37 literals against 2.13), which the literal rule of round 1 penalises. Elimination is greedy, so a weaker round 1 ends at a worse fixpoint. Whether merges into variables with soft literals matter most, these counts cannot tell.
+- MaxCDCL's elimination works as written; the cause is our clauses entering before it.
+
+## C52: our constraints after MaxCDCL's simplification: checks and running times (27 November)
+
+The user: "yes" (implement option A of `notes/c52_design.md` and run checks 1 to 4), then "yes, this is the goal, to improve the running time. So yes, report running times". The switch `-acdc-encode-after` (`maxacdc/FORK.md`); release `440dea0f4135`.
+
+**Checks** (`tools/analysis/c52_check.py`, the gate): without the switch the search is the frozen build's (12 runs); the gate passed with three new fuzz configurations; on `railway-timetabling` our clauses enter MaxCDCL's own simplified formula and its second simplification keeps it (59 more variables eliminated, 89 merges instead of 1,965); on 16 of the 19 Max-Cut instances every soft clause reads back and the constraints are the current mode's (on 3, MaxCDCL's own simplification changes 2 to 7 definitions); over the census sample most families have only unit soft clauses, and where soft clauses are longer most read back (`SeanSafarpour` 86%, `circuit-debugging` 63%, Max-Cut, `oblique-decision-trees`, `ramsey-numbers`), except where MaxCDCL rewrites them (`drmx-cryptogen`, `c-inference`, `max-clique`, `primes`).
+
+**Running times** (`tools/analysis/c52_runs.py`; 12:17 to 13:31, 44 runs, 25,889 s of CPU, six at a time; the new place on three seeds of 12 instances with stored times of MaxCDCL and the current place on three seeds; MaxCDCL and the current place also run on seeds 1 and 2 of `railway-timetabling` and `bcp`). Geometric means over the three seeds, each against MaxCDCL's:
+
+| instance | MaxCDCL (s) | current place | new place | new faster than MaxCDCL in |
+|---|---:|---:|---:|---:|
+| `railway-timetabling` | 1,151 | 1.66 | 1.63 | 1 of 9 |
+| `phylogenetic-trees` | 323 | 1.57 | 1.34 | 1 of 9 |
+| `tpr` | 167 | 1.47 | **0.90** | 5 of 9 |
+| `pm1s_100.0` | 164 | 1.13 | 1.30 | 0 of 9 |
+| Max-Cut 1aa2db9488 | 59 | 1.24 | 1.12 | 0 of 9 |
+| `minimizing-pentagons` | 228 | 1.16 | 1.11 | 0 of 9 |
+| `bcp` | 783 | 1.12 | **0.89** | 7 of 9 |
+| `program-disambiguation` ae0dee32c8 | 540 | 1.10 | 1.11 (unsolved on all seeds) | 0 of 9 |
+| `ihs-pathological` | 581 | 0.74 | 0.87 | 9 of 9 |
+| `spinglass5_3` | 171 | 0.65 | 0.55 | 9 of 9 |
+| `spinglass5_6` | 300 (unsolved: a bound) | 0.78 | 0.74 | 9 of 9 |
+| `circuit-debugging` | 81 | **0.57** | **1.31** | 0 of 9 |
+
+- Over the 12, the geometric means are about the same: 1.04 times MaxCDCL at the current place, 1.03 at the new one.
+- The new place removes two losses (`tpr`, `bcp`) and shrinks two (`phylogenetic-trees`, Max-Cut 1aa2db9488): there our clauses spoiled MaxCDCL's simplification.
+- It does not change `railway-timetabling` (1.63 against 1.66), so the weakened simplification was not the cause of that loss. Its loss over three seeds is 1.66, not the 2.97 of one seed: MaxCDCL alone takes 789 to 1,470 s there.
+- It turns `circuit-debugging`'s gain into a loss. At the current place our 23,915 units are set before MaxCDCL's simplification, which then has far less to do: the search starts after 9.5 s, against 50.5 s at the new place, where MaxCDCL first simplifies the whole formula and the encoder then takes 18 s instead of 5. On this instance the gain came from our units shortening MaxCDCL's start.
+
+## C53, step 1: the preprocessing measured step by step (27 November)
+
+The user: "yes" (step 1 of `notes/c53_design.md`). Every run now prints `c prep {...}` when its search starts (`maxacdc/FORK.md`); `-acdc-prep-only` stops there. Checks: the same search as the frozen build on the identity set (12 runs), the gate passed. The measuring batch (`tools/analysis/c53_prep.py`; release `b278f2dd547e`; 198 runs, 14:37 to 14:55): 66 instances (C52's 12 and every instance whose search started after 2 s or more at the current place in C39's observe runs), each stopped when the search starts, with MaxCDCL, MaxACDC at the current place and MaxACDC at C52's new place.
+
+**Where the preprocessing's time goes** (CPU seconds summed over the 66 instances):
+
+| step | MaxCDCL | MaxACDC, current place | MaxACDC, new place |
+|---|---:|---:|---:|
+| MaxCDCL's first simplification | 240 | 237 | 238 |
+| our encoder | — | 278 | 280 |
+| soft literals | 96 | 21 | 96 |
+| shortening of the original clauses | 159 | 70 | 159 |
+| incompatible soft literals, initial conflict sets | 12 | 10 | 11 |
+| MaxCDCL's elimination | 159 | 137 | 157 |
+| MaxCDCL's second elimination | — | — | 94 |
+| total | 683 | 770 | 1,053 |
+
+- **Much of MaxCDCL's time buys little or makes the formula larger** (literal occurrences, the main cost of propagation). Its elimination: on `circuit-debugging` a2bc02ec50 25.6 s for 2.0 million more literal occurrences and 447,000 more clauses (224,194 variables gone); likewise on the other `circuit-debugging` instances and `SeanSafarpour` (1 to 1.6 million more, 2 to 7 s) and `overcommitted-scheduling` (16.8 s, 1.6 million more). Its first simplification: `planning-bnn` f85effff61 34.2 s for 17 million more literal occurrences (3 variables gone), `overcommitted-scheduling` 9.0 s for 11.7 million more, `causal-discovery` 7.2 s for 8.3 million more, `program-disambiguation` 06f2b08aa0 21.1 s for 5.2 million more. The shortening of clauses: `oblique-decision-trees` 13.7 s, `causal-discovery` 12.5 s, `planning-hplus` 7.4 s, each removing almost nothing. The soft literals of `security-weakness-witnesses`: 77.7 s with no clause added.
+- **Some steps pay**: the elimination on `planning-bnn` f85effff61 (40.5 s, 2.6 million literal occurrences fewer), `program-disambiguation` ae0dee32c8 (2.1 s, 5.5 million fewer); the first simplification on `security-weakness-witnesses` (8.3 s, 13 million fewer).
+- **`circuit-debugging`'s 30 s are MaxCDCL's elimination** (25.6 s of 27.3 in this run). At the current place our clauses are in the formula when it runs, and it eliminates 33 variables in 2.0 s. So the gain there came from our clauses keeping MaxCDCL's elimination from a long run that made the formula larger, not from our units as supposed before.
+- **Our units do shorten a MaxCDCL step on `security-weakness-witnesses`**: they satisfy most of its soft clauses before MaxCDCL makes its soft literals, which took 77.7 s alone; the whole preprocessing goes from 92.2 s to 34.6 s.
+- **Our encoder is the largest single step** at both places (278 and 280 s). At the current place it makes MaxCDCL's soft literals and shortening cheaper, so the preprocessing costs 13% more than MaxCDCL's (770 against 683 s); at the new place 54% more.
+
+**For step 2:** the scheduler's yield rule has clear targets, MaxCDCL's own steps included: elimination rounds whose resolvents grow the literal occurrences, shortening with almost no yield, the first simplification where it grows the formula, and our encoder. Whether leaving such work out also speeds up the search is open: step 2's timed comparison answers it.
+
+## C53, step 2: the first loop, built and checked (27 November)
+
+The user: "yes" (step 2 of `notes/c53_design.md`). The switch `-acdc-preprocess` (working name; `maxacdc/FORK.md`): our units at the current place and our other clauses kept back until MaxCDCL's simplification is over, then given to it (a clause with a variable MaxCDCL eliminated is dropped, a merged literal replaced by its representative); MaxCDCL's eliminations refused when they add literal occurrences, no further elimination round after one that eliminated fewer than 1% of its candidates; its backward subsumption and its shortening of clauses stopped at a low yield; its complementary unit soft literals found in linear time. The rules hold for the preprocessing only: the search keeps MaxCDCL's own, so it differs from MaxCDCL's only by the formula it starts from.
+
+**The gate found two crashes, both from one defect of MaxCDCL.** Under `-acdc-preprocess` two fuzz instances stopped on the assertion `c.size() > 1` in `detachClause`, during the search. The cause: MaxCDCL's equivalent-literal substitution (`eliminateEqLit`) keeps a reference to a clause across `propagate()`, which can add a clause and so move the clause store; the clause, now a unit, was then marked removed through the old reference, in freed memory. It stayed in the formula with one literal and unmarked (on one instance our clause, on the other one of MaxCDCL's). The same pattern was in its four shortening steps (`simplifyOriginalClauses`, `simplifyLearnt_core`, `_tier2`, `_local`). C22 had fixed the same defect in its subsumption. All five now take the clause afresh. A second defect, ours: the release looked for an eliminated variable before replacing a merged literal, and MaxCDCL marks merged variables eliminated as well, so such clauses were dropped instead of rewritten; fixed.
+
+**Checks** (debug `3fcc3a5b6718`, release `67d3ef81e6e5`): the gate passed (fuzz: 0 failures over 38 regressions and 1,000 random instances × 28 configurations, two seeds, random and Max 2-SAT; encoder tests, unit tests, real files); without the new switches the same search as the frozen build (12 runs, MaxCDCL and MaxACDC: the same conflicts and optimum); the two saved instances end at MaxCDCL's optimum.
+
+**The preprocessing on the 66 instances** (`tools/analysis/c53_prep.py`, stopped when the search starts; the loop with MaxACDC's default switches and MaxCDCL with the loop's rules alone, release `67d3ef81e6e5`, 132 runs, 16:24 to 16:29; the other columns from step 1, whose builds search the same way):
+
+| summed over the 66 instances | MaxCDCL | current place | new place | loop | MaxCDCL + loop rules |
+|---|---:|---:|---:|---:|---:|
+| preprocessing, CPU s | 683 | 770 | 1,053 | 499 | 203 |
+| literal occurrences when the search starts, millions | 427 | 534 | 584 | 531 | 342 |
+| clauses when the search starts, millions | 144 | 177 | 188 | 192 | 137 |
+
+- **The time saved, by step** (MaxCDCL → MaxCDCL + loop rules): its first simplification 240 → 110 s (and it now removes 60 million literal occurrences instead of adding 37 million), soft literals 96 → 3 s, shortening of clauses 159 → 28 s, elimination 159 → 33 s. In the loop our encoder is now half the time (246 of 499 s).
+- **The formula when the search starts** (geometric mean over the 57 instances with more than 200,000 literal occurrences): MaxCDCL with the loop's rules 23% smaller than MaxCDCL's (15 instances smaller by more than 1.5×, 2 larger), the loop 10% smaller than the current place (11 smaller, 6 larger).
+- **Where the loop's formula is larger than the current place's**: `circuit-debugging` (4 instances, 1.3 to 1.7×), `SeanSafarpour` (3, 1.5 to 1.6×), `security-weakness-witnesses` (4.6×). There, at the current place, propagation through our clauses fixes variables and satisfies soft clauses before MaxCDCL's steps, and MaxCDCL's elimination then shrinks the formula far more: on `security-weakness-witnesses` 619,000 variables fixed against 206,000 with the loop, 153,730 soft literals left against 566,159, and 1.35 million literal occurrences when the search starts against 6.24 million (its preprocessing 34.6 s against 45.1). Holding our clauses back loses what their propagation fixes.
+- **Our clauses survive MaxCDCL's simplification**: of 64.4 million held back, 63.4 million are added after it (0.9 million dropped for a variable it eliminated, 0.18 million satisfied); 851,067 literals were replaced by their representative (dropped before the fix).
+
+## C53, step 2: the running times (27 November)
+
+C52's 12 instances, three seeds (default, 1, 2), release build `67d3ef81e6e5`; rows `loop` and `mloop` in `results/c52_runs.csv` (`tools/analysis/c52_runs.py report`). CPU seconds; the ratio is the geometric mean of the three seeds over MaxCDCL's; an unsolved run counts at the limit.
+
+| instance | MaxCDCL (s) | current place | new place | loop | MaxCDCL + loop rules |
+|---|---:|---:|---:|---:|---:|
+| railway-timetabling 085bf43f01 | 1,151 | 1.66 | 1.63 | 2.00 | 1.45 |
+| bcp c93d228053 | 783 | 1.12 | 0.89 | 1.10 | 1.06 |
+| minimizing-pentagons | 228 | 1.16 | 1.11 | 1.28 | 0.97 |
+| phylogenetic-trees | 323 | 1.57 | 1.34 | 1.41 | 1.22 |
+| max-cut 1aa2db9488 | 59 | 1.23 | 1.12 | 1.15 | 1.01 |
+| program-disambiguation ae0dee32c8 | 540 | 1.10 | 1.11 | 1.11 | 0.83 |
+| tpr 2b0032a646 | 167 | 1.47 | 0.90 | 1.80 | 1.78 |
+| pm1s_100.0 | 164 | 1.13 | 1.30 | 1.15 | 0.98 |
+| ihs-pathological | 581 | 0.74 | 0.87 | 0.74 | 1.00 |
+| spinglass5_3 | 171 | 0.65 | 0.55 | 0.55 | 0.99 |
+| spinglass5_6 | 300 (limit) | 0.78 | 0.74 | 0.73 | 1.00 |
+| circuit-debugging a2bc02ec50 | 81 | 0.57 | 1.31 | 0.75 | 0.90 |
+| geometric mean | | 1.04 | 1.03 | 1.07 | 1.08 |
+| sum: preprocessing + search (s) | 89 + 4,460 | 81 + 5,395 | 139 + 5,079 | 78 + 5,798 | 45 + 5,166 |
+
+- **The loop does not make the solver faster on these instances**: 1.07 over MaxCDCL, against 1.04 at the current place.
+- **The preprocessing is 2% of the time here** (89 of 4,549 s for MaxCDCL). These instances were chosen in C52 for the constraints' losses and gains, not for their preprocessing, so the loop's savings (683 → 499 s on the 66 instances) cannot show.
+- **The loop's rules change MaxCDCL's search, in both directions** (MaxCDCL + loop rules, no constraints; where the formula at the search start is the same, the runs are MaxCDCL's):
+  - `program-disambiguation` faster on all seeds (540 → 450 s). MaxCDCL's first simplification grows its formula (11.7 → 13.0 million literal occurrences in 4 rounds); the rule against more literal occurrences stops that after 1 round (6.9 million), and the later steps fix 177,070 variables instead of 140,675 and eliminate 94,572 instead of 45,244. Memory 967 MiB instead of 1,231.
+  - `tpr` slower on all seeds (167 → 297 s, two seeds at the limit). The same rule stops MaxCDCL's first simplification after 1 round instead of 3. The formula has 46% fewer literal occurrences (0.89 against 1.63 million), but the search needs more conflicts (184,000 against 144,000, gm), each 40% dearer (1.6 against 1.2 ms).
+  - `circuit-debugging`: the round cut stops MaxCDCL's elimination after its first round, which eliminates 160 variables; MaxCDCL's third round eliminates 224,194 (13.6 s). Preprocessing 27.3 → 2.1 s, search 54 → 71 s, total 81 → 73 s.
+  - `railway-timetabling` (1,151 → 1,673 s; the rule refuses 726 eliminations, which would also remove 3,647 clauses; 1.96 against 1.31 million conflicts at the same cost each) and `phylogenetic-trees` (323 → 395 s, nearly the same formula) lie within the seeds' spread (MaxCDCL alone 789 to 1,470 s on railway, 262 to 434 s on phylogenetic).
+- **A smaller formula does not mean a faster search.** Where the rules cut MaxCDCL's eliminations (`tpr`, `circuit-debugging`), the search slows; where they stop a growth and the later steps remove more variables (`program-disambiguation`), it speeds up. The variables left for the search are not recorded yet: `c prep` does not count those MaxCDCL's first simplification eliminates.
+- **Holding our clauses back costs part of the constraints' effect:**
+  - On `railway-timetabling` MaxCDCL's elimination removes a variable of 6,712 of our 6,741 clauses before they are added; 29 are added. There the loop is MaxCDCL with the loop's rules.
+  - On `circuit-debugging` the units of our clauses' propagation come too late (0.57 → 0.75; the formula at the search start is 1.3 to 1.7× the current place's on the 4 instances of that family).
+  - Where there is no preprocessing (`ihs-pathological`, the spin glasses) the constraints' gains stay: 0.74, 0.55, 0.73.
+- **Peak memory** (largest of the three seeds, MiB; MaxCDCL / current / new / loop / MaxCDCL + loop rules): `phylogenetic-trees` 5,294 / 7,516 / 8,476 / 6,414 / 5,235; `circuit-debugging` 2,282 / 2,938 / 5,431 / 3,317 / 2,060; `program-disambiguation` 1,231 / 1,546 / 1,473 / 1,466 / 967; `tpr` 334 / 374 / 377 / 382 / 314; `bcp` 235 / 262 / 259 / 329 / 235; the others below 170. The loop needs less than the current place on the large instances; MaxCDCL with the loop's rules needs at most MaxCDCL's.
+
+## circuit-debugging: why the loop eliminates 160 variables instead of 224,194 (27 November)
+
+The loop fails at simplification here; this is its main result on the instance. From the per-round record of MaxCDCL alone (debug build with `printElimVarsData`, scratch file `cd.base.diag.txt`, 27 Nov) and the code (`core/EliminateVars.cc`, `eliminate()`):
+
+- MaxCDCL's elimination runs three rounds, each with a larger allowance (`grow` = -2, 0, 2): round 1 takes only eliminations that add no literal occurrences, round 2 those that add no clauses, round 3 those that add at most 2 clauses per variable.
+- On `circuit-debugging` each eliminated variable sits in 8 clauses and gives 10 resolvents (exactly: 1,792,272 clauses removed and 2,240,340 resolvents added for 224,034 variables). So round 1 eliminates 160 of 767,381 candidates (0.16 s), round 2 none (0.17 s), round 3 224,034 (13.62 s).
+- Round 3's 13.62 s: 8.92 s are the subsumption of the new resolvents (5,423,389 checks, nothing subsumed), about 4.7 s the eliminations. Before the rounds, the backward subsumption takes about 11.7 s, also for nothing. Of MaxCDCL's 27.3 s of preprocessing, 4.7 s simplify and about 20.6 s find nothing.
+- The loop excludes round 3 twice: the round cut stops after round 1 (160 is below 1% of the candidates), and the rule against more literal occurrences would refuse each of round 3's eliminations (about 9 more literal occurrences each). The subsumption stop covers only the pass before the rounds (`backwardSubsume`), not the one inside them (`simplebackwardSubsume_`).
+- The cause is the design's gain measure (literal occurrences removed): it counts these eliminations as losses, and step 1 listed this elimination as "seconds for a larger formula" without checking what it produced.
+
+## C53, step 2b: the loop run to the end, on circuit-debugging (27 November)
+
+The user: "We should stop the simplification loop only if all possible procedures don't yield anything ... progress is any change on the formula that is allowed under the rules", then "yes, build it and run the check". `-acdc-preprocess` now runs MaxCDCL's simplifications (elimination with its subsumption and equivalent literals, swept until a sweep changes nothing; the shortening of clauses) in rounds until a whole round changes nothing, with MaxCDCL's rules and without its work budgets (`maxacdc/FORK.md`, C53 step 2b). `circuit-debugging` a2bc02ec50, preprocessing only (`-acdc-prep-only`), release build `260b9310e361`, one run each, load below 2; outputs in `results/raw/c53_fix/`.
+
+| | MaxCDCL | the loop |
+|---|---:|---:|
+| variables eliminated | 224,194 | 224,194 |
+| variables fixed | 0 | 0 |
+| formula at the search start | 8,359,178 clauses, 21,407,397 literal occurrences | the same |
+| preprocessing (CPU s) | 24.7 | 33.0 |
+| peak memory (MiB) | 1,736 | 1,798 |
+
+- **The loop simplifies as much as MaxCDCL, and shows that nothing more is possible under MaxCDCL's rules.** Its first elimination sweep eliminates 160 variables at grow -2, none at 0 and 224,034 at 2, as MaxCDCL's rounds do; a second sweep at all three allowances eliminates nothing, so there is no cascade. The shortening of clauses, run complete before and after the elimination, shortens nothing. Round 2 has nothing to run, and the loop ends.
+- **MaxCDCL's own shortening is not complete here**: its budget (100 million simplification propagations in all) ends it after 0.55 s. Run complete, it takes 3.7 s before the elimination and 4.1 s after it, and finds nothing.
+- **Where the loop's 33.0 s go**: about 4.7 s eliminate the 224,194 variables; about 27 s are checks that find nothing: subsumption about 18.5 s (9.6 s over the binary clauses before the elimination, about 9 s over the 2.24 million new clauses inside it), shortening 7.8 s, the second sweep 0.5 s; the rest (reading the soft clauses, bookkeeping) under 1 s.
+- **So the loop is 8.3 s slower than MaxCDCL here** (the two complete shortenings and the second sweep), with the same formula. To be faster, the checks that find nothing must become cheaper, not be cut short.
+- **Correctness**: the gate passed (`results/raw/c52_check/gate_c53fix.log`: both fuzzers 0 failures, the encoder tests, the unit tests and the real files), and without the switch the search is the frozen build's (12 runs, tag `identity53fix`).
+- **Two records of 27 Nov overwritten (my error, 28 Nov)**: I first wrote tonight's gate and identity logs under the names `gate_c53s2b.log` and `identity53s2b.log`, which step 2 had used on 27 Nov for a gate run I stopped and an identity run I killed after 3 of 12 runs, both on an intermediate build (`bd9f474bf046`). Their contents are lost; step 2's cited checks (`gate_c53s2c.log`, `identity53s2c`) are intact. Tonight's logs are now `gate_c53fix.log` and `identity53fix_mixed.log`; the latter's report mixes the 3 rows of 27 Nov with 9 of tonight's under the tag `identity53s2b` in `results/c52_check.csv`, so the identity check was run again under the fresh tag `identity53fix`.
+
+## C53, step 2c: our constraints in the loop, on circuit-debugging (28 November)
+
+The user: "Aren't our constraints used from the beginning?!? ... This is what the paper is all about!!!", then "work towards the goal to obtain maximum simplification". The loop (`-acdc-preprocess`, run until a whole round changes nothing) now runs our encoder too: at the current place with its units and, by `-acdc-prep-clauses`, its clauses at once (0), after the loop (1) or held back (2); in every round again, its units only. MaxCDCL's probing (`failedLiteralDetection`, complete) is a loop procedure as well. `maxacdc/FORK.md`, C53 step 2c. Rows in `results/c53_fix.csv` (`tools/analysis/c53_fix.py`), outputs in `results/raw/c53_fix/`. Release builds; times are CPU seconds; three seeds (default, 1, 2), each solution checked, optimum 1 in every run.
+
+**Simplification when the search starts:**
+
+| version | fixed | eliminated | soft literals | clauses | literal occurrences | preprocessing (s) |
+|---|---:|---:|---:|---:|---:|---:|
+| MaxCDCL | 0 | 224,194 | 2,223,029 | 8,359,178 | 21,407,397 | 25–32 |
+| current place | 23,942 | 33 | 2,153,197 | 12,507,959 | 35,823,244 | 9 |
+| loop, our clauses held back (p2n) | 297,879 | 281,073 | 1,879,324 | 7,493,799 | 19,593,686 | 141 |
+| loop, our clauses at once (p0n) | 928,356 | 290,579 | 1,248,784 | 5,482,644 | 14,659,909 | 166 |
+| loop, our clauses at once, not shortened (p0o) | 928,449 | 290,461 | 1,248,783 | 5,575,528 | 14,922,209 | 64 |
+
+- **The decisive step**: with our clauses in the formula, MaxCDCL's shortening of clauses run to its end fixes 904,151 soft literals (satisfied). MaxCDCL's budget stopped it after 15; without our clauses it fixes none.
+- **The elimination** is blocked by our clauses (33 variables, as at the current place) until those soft literals are fixed; then it cascades: 236,000 variables in the first round, about 190 sweeps, most of them eliminating 1 to 6 variables. Sweeps that test only the variables whose clauses changed (and a full sweep to confirm the end) give the same result in 66 s instead of 220.
+- **Probing** run complete before the search finds 17,957 equivalences (p0n) and nothing without our constraints.
+
+**Solving** (total; search = total less preprocessing):
+
+| version | total (s) | search (s) |
+|---|---:|---:|
+| MaxCDCL | 75–82 | 44–52 |
+| current place | 41–43 | 32–34 |
+| loop, our clauses shortened (p0n, sweeps before the change above) | 357–411 | 50–97 |
+| complete shortening only, our clauses shortened (p0V) | 100–143 | 59–104 |
+| the loop's elimination only (p0E) | 43–44 | 32–33 |
+| complete shortening of MaxCDCL's clauses only (p0Vo) | 48–49 | 27–29 |
+| **loop, our clauses not shortened (p0o)** | 86–88 | **22–23** |
+
+- **On this instance MaxCDCL's search is mostly simplification under the bound**: after proving cost at least 1 (at once), it searches with at most one soft clause false, and its elimination and probing then fix 2.12 to 2.19 million variables at level 0 in every version; about 70% of the search's samples are in that elimination's subsumption.
+- **Shortening our clauses before the search slows that phase** (search 50–104 s). Left as written, with the same simplification, the search is the fastest of all: 22–23 s, half of MaxCDCL's.
+- **What is left is the preprocessing's time** (p0o, 64 s): about 33 s of work (the first elimination 24 s, the first shortening 4.5 s, the encoder 4.7 s) and about 21 s of rounds that confirm nothing changes (subsumption before each elimination 3.9 s, each shortening 3.1 s, each encoder run 1.4 to 3.2 s).
+- **Not run to the end yet**: the loop's encoder runs skip the long escapes' tests (`-no-acdc-prep-esc-long`): run to the end, they took more than 20 minutes on these formulas; they can fix a literal only when all of a constraint's escapes are refuted. Placement 1 (our clauses after the loop) did not finish: its encoder, with every escape test made, took more than 20 minutes.
+- **One difference from MaxCDCL besides the formula**: the loop's probing fills MaxCDCL's decision heaps first (`rebuildOrderHeap`), which MaxCDCL itself does not do before its first search.

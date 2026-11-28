@@ -1,5 +1,7 @@
 # C39 design: a trial run that decides whether to add the constraints (20 November)
 
+**25 November: no longer the decision.** The user: "Oh, we are trying to predict if the constraints would work without even using the constraints??? This is nonsense, we must use the constraints' performance and then drop them if they don't work". The design that replaces sections 1 to 4: `notes/c39_drop_design.md`.
+
 ## The goal
 
 MaxACDC starts as MaxCDCL. During a trial of about a minute it measures how much its constraints would cut. Then it adds them to the same run, or goes on without them. This bounds the harm where the constraints do not help (C37) and keeps the gains where they do (C35).

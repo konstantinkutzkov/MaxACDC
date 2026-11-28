@@ -1,0 +1,117 @@
+family,file,kind,config,seed,binary_sha,limit,status,exit_code,user,real,rss,conflicts,started,ended
+railway-timetabling,data/mse/collection/files/085bf43f01b852422f2804e3cfadc3e5.wcnf.xz,loss,base,2,440dea0f4135,3600,ok,30,1313.49,1332.44,95354880,1465144,2026-11-27 12:17:07,2026-11-27 12:39:20
+railway-timetabling,data/mse/collection/files/085bf43f01b852422f2804e3cfadc3e5.wcnf.xz,loss,after,1,440dea0f4135,3600,ok,30,1347.17,1366.1,88965120,1329529,2026-11-27 12:17:07,2026-11-27 12:39:53
+railway-timetabling,data/mse/collection/files/085bf43f01b852422f2804e3cfadc3e5.wcnf.xz,loss,base,1,440dea0f4135,3600,ok,30,1470.4,1489.77,82395136,1684923,2026-11-27 12:17:07,2026-11-27 12:41:57
+bcp,data/mse/collection/files/c93d228053502299c82449e0f616ed0b.wcnf.xz,loss,after,d,440dea0f4135,3600,ok,30,565.37,566.51,183386112,164342,2026-11-27 12:39:53,2026-11-27 12:49:20
+bcp,data/mse/collection/files/c93d228053502299c82449e0f616ed0b.wcnf.xz,loss,after,1,440dea0f4135,3600,ok,30,536.65,537.61,271777792,149276,2026-11-27 12:41:57,2026-11-27 12:50:55
+railway-timetabling,data/mse/collection/files/085bf43f01b852422f2804e3cfadc3e5.wcnf.xz,loss,after,d,440dea0f4135,3600,ok,30,2095.58,2115.65,91734016,2126597,2026-11-27 12:17:07,2026-11-27 12:52:23
+railway-timetabling,data/mse/collection/files/085bf43f01b852422f2804e3cfadc3e5.wcnf.xz,loss,after,2,440dea0f4135,3600,ok,30,2336.86,2357.91,95797248,2327859,2026-11-27 12:17:07,2026-11-27 12:56:25
+railway-timetabling,data/mse/collection/files/085bf43f01b852422f2804e3cfadc3e5.wcnf.xz,loss,observe,1,440dea0f4135,3600,ok,30,2373.5,2394.44,102318080,2321457,2026-11-27 12:17:07,2026-11-27 12:57:02
+railway-timetabling,data/mse/collection/files/085bf43f01b852422f2804e3cfadc3e5.wcnf.xz,loss,observe,2,440dea0f4135,3600,ok,30,1243.47,1246.13,116801536,1240443,2026-11-27 12:39:20,2026-11-27 13:00:06
+minimizing-pentagons,data/mse/collection/files/6bafa65addb12024fbe9cfa24d0a60b9.wcnf.xz,loss,after,d,440dea0f4135,600,ok,30,244.18,244.96,33587200,76278,2026-11-27 13:00:06,2026-11-27 13:04:11
+bcp,data/mse/collection/files/c93d228053502299c82449e0f616ed0b.wcnf.xz,loss,observe,1,440dea0f4135,3600,ok,30,885.09,887.61,274759680,261209,2026-11-27 12:52:23,2026-11-27 13:07:11
+bcp,data/mse/collection/files/c93d228053502299c82449e0f616ed0b.wcnf.xz,loss,base,2,440dea0f4135,3600,ok,30,669.17,670.92,230801408,195846,2026-11-27 12:56:25,2026-11-27 13:07:36
+bcp,data/mse/collection/files/c93d228053502299c82449e0f616ed0b.wcnf.xz,loss,after,2,440dea0f4135,3600,ok,30,1112.67,1115.4,241893376,244114,2026-11-27 12:49:20,2026-11-27 13:07:55
+minimizing-pentagons,data/mse/collection/files/6bafa65addb12024fbe9cfa24d0a60b9.wcnf.xz,loss,after,1,440dea0f4135,600,ok,30,244.31,244.96,33767424,79346,2026-11-27 13:04:11,2026-11-27 13:08:16
+bcp,data/mse/collection/files/c93d228053502299c82449e0f616ed0b.wcnf.xz,loss,observe,2,440dea0f4135,3600,ok,30,762.01,764.29,251559936,257954,2026-11-27 12:57:02,2026-11-27 13:09:46
+bcp,data/mse/collection/files/c93d228053502299c82449e0f616ed0b.wcnf.xz,loss,base,1,440dea0f4135,3600,ok,30,1183.65,1187.27,246382592,302069,2026-11-27 12:50:55,2026-11-27 13:10:42
+max-cut,data/mse/collection/files/1aa2db9488acc29d56355b43647a7bd3.wcnf.xz,loss,after,d,440dea0f4135,600,ok,30,66.96,67.35,17481728,44521,2026-11-27 13:09:46,2026-11-27 13:10:53
+max-cut,data/mse/collection/files/1aa2db9488acc29d56355b43647a7bd3.wcnf.xz,loss,after,1,440dea0f4135,600,ok,30,64.27,64.65,17399808,43227,2026-11-27 13:10:42,2026-11-27 13:11:47
+minimizing-pentagons,data/mse/collection/files/6bafa65addb12024fbe9cfa24d0a60b9.wcnf.xz,loss,after,2,440dea0f4135,600,ok,30,275.07,276.44,32391168,90418,2026-11-27 13:07:11,2026-11-27 13:11:47
+max-cut,data/mse/collection/files/1aa2db9488acc29d56355b43647a7bd3.wcnf.xz,loss,after,2,440dea0f4135,600,ok,30,66.7,67.09,16744448,43381,2026-11-27 13:10:53,2026-11-27 13:12:00
+phylogenetic-trees,data/mse/collection/files/a888a7e5f20f5d4720be9828941a86eb.wcnf.xz,loss,after,1,440dea0f4135,600,ok,30,329.54,332.7,5560221696,5936,2026-11-27 13:07:55,2026-11-27 13:13:41
+phylogenetic-trees,data/mse/collection/files/a888a7e5f20f5d4720be9828941a86eb.wcnf.xz,loss,after,d,440dea0f4135,600,ok,30,562.03,566.58,6204637184,11990,2026-11-27 13:07:36,2026-11-27 13:17:16
+phylogenetic-trees,data/mse/collection/files/a888a7e5f20f5d4720be9828941a86eb.wcnf.xz,loss,after,2,440dea0f4135,600,ok,30,435.48,439.4,8887287808,8096,2026-11-27 13:13:41,2026-11-27 13:21:14
+program-disambiguation,data/mse/collection/files/ae0dee32c8c3a48486e3511433d3d1f3.wcnf.xz,loss,after,d,440dea0f4135,600,timeout,1,598.08,601.59,1545027584,1853968,2026-11-27 13:11:47,2026-11-27 13:21:48
+program-disambiguation,data/mse/collection/files/ae0dee32c8c3a48486e3511433d3d1f3.wcnf.xz,loss,after,1,440dea0f4135,600,timeout,1,598.06,601.61,1515765760,1801532,2026-11-27 13:11:47,2026-11-27 13:21:49
+program-disambiguation,data/mse/collection/files/ae0dee32c8c3a48486e3511433d3d1f3.wcnf.xz,loss,after,2,440dea0f4135,600,timeout,1,598.1,601.56,1518600192,1834798,2026-11-27 13:12:00,2026-11-27 13:22:02
+ihs-pathological,data/mse/collection/files/5f89487e224a81becab65339a007081c.wcnf.xz,gain,after,d,440dea0f4135,600,ok,30,522.72,525.2,150994944,5684614,2026-11-27 13:13:41,2026-11-27 13:22:27
+tpr,data/mse/collection/files/2b0032a6464cb7e491970883dd0cfce1.wcnf.xz,loss,after,d,440dea0f4135,300,ok,30,132.86,133.28,387858432,111909,2026-11-27 13:21:48,2026-11-27 13:24:02
+tpr,data/mse/collection/files/2b0032a6464cb7e491970883dd0cfce1.wcnf.xz,loss,after,2,440dea0f4135,300,ok,30,138.56,139.06,395542528,109283,2026-11-27 13:22:02,2026-11-27 13:24:22
+tpr,data/mse/collection/files/2b0032a6464cb7e491970883dd0cfce1.wcnf.xz,loss,after,1,440dea0f4135,300,ok,30,185.07,185.63,383877120,159747,2026-11-27 13:21:49,2026-11-27 13:24:55
+ihs-pathological,data/mse/collection/files/5f89487e224a81becab65339a007081c.wcnf.xz,gain,after,1,440dea0f4135,600,ok,30,517.95,519.7,153550848,5777090,2026-11-27 13:17:16,2026-11-27 13:25:56
+spin glass,data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass5_3.pm3.wcnf,gain,after,d,440dea0f4135,300,ok,30,84.51,84.61,27033600,117072,2026-11-27 13:24:55,2026-11-27 13:26:20
+pm1s,data/converted/data/biqmac/all/mac/rudy/pm1s_100.0.wcnf,loss,after,d,440dea0f4135,300,ok,30,276.56,277.1,28884992,175443,2026-11-27 13:22:27,2026-11-27 13:27:04
+pm1s,data/converted/data/biqmac/all/mac/rudy/pm1s_100.0.wcnf,loss,after,1,440dea0f4135,300,ok,30,194.43,194.69,23511040,120247,2026-11-27 13:24:02,2026-11-27 13:27:17
+pm1s,data/converted/data/biqmac/all/mac/rudy/pm1s_100.0.wcnf,loss,after,2,440dea0f4135,300,ok,30,181.78,181.97,24297472,117661,2026-11-27 13:24:22,2026-11-27 13:27:24
+spin glass,data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass5_3.pm3.wcnf,gain,after,2,440dea0f4135,300,ok,30,78.6,78.69,25149440,104239,2026-11-27 13:26:20,2026-11-27 13:27:39
+spin glass,data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass5_3.pm3.wcnf,gain,after,1,440dea0f4135,300,ok,30,128.79,128.95,35717120,172991,2026-11-27 13:25:56,2026-11-27 13:28:05
+ihs-pathological,data/mse/collection/files/5f89487e224a81becab65339a007081c.wcnf.xz,gain,after,2,440dea0f4135,600,ok,30,479.19,480.16,169377792,6078963,2026-11-27 13:21:14,2026-11-27 13:29:14
+circuit-debugging,data/mse/collection/files/a2bc02ec50e92e85b7218f2afe7fd2b7.wcnf.xz,gain,after,d,440dea0f4135,300,ok,30,108.84,109.6,5644795904,121,2026-11-27 13:27:39,2026-11-27 13:29:30
+circuit-debugging,data/mse/collection/files/a2bc02ec50e92e85b7218f2afe7fd2b7.wcnf.xz,gain,after,1,440dea0f4135,300,ok,30,110.25,110.93,5695307776,121,2026-11-27 13:28:05,2026-11-27 13:29:57
+spin glass,data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass5_6.pm3.wcnf,gain,after,d,440dea0f4135,300,ok,30,208.05,208.35,53641216,263233,2026-11-27 13:27:04,2026-11-27 13:30:32
+spin glass,data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass5_6.pm3.wcnf,gain,after,1,440dea0f4135,300,ok,30,198.38,198.7,55001088,273234,2026-11-27 13:27:17,2026-11-27 13:30:36
+circuit-debugging,data/mse/collection/files/a2bc02ec50e92e85b7218f2afe7fd2b7.wcnf.xz,gain,after,2,440dea0f4135,300,ok,30,101.33,102.2,5633523712,121,2026-11-27 13:29:30,2026-11-27 13:31:13
+spin glass,data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass5_6.pm3.wcnf,gain,after,2,440dea0f4135,300,ok,30,263.53,264.29,54870016,325549,2026-11-27 13:27:24,2026-11-27 13:31:48
+railway-timetabling,data/mse/collection/files/085bf43f01b852422f2804e3cfadc3e5.wcnf.xz,loss,mloop,d,67d3ef81e6e5,3600,ok,30,1271.38,1272.6,105463808,1476700,2026-11-27 16:29:01,2026-11-27 16:50:13
+railway-timetabling,data/mse/collection/files/085bf43f01b852422f2804e3cfadc3e5.wcnf.xz,loss,loop,1,67d3ef81e6e5,3600,ok,30,1299.49,1300.8,92930048,1478819,2026-11-27 16:29:01,2026-11-27 16:50:42
+railway-timetabling,data/mse/collection/files/085bf43f01b852422f2804e3cfadc3e5.wcnf.xz,loss,mloop,2,67d3ef81e6e5,3600,ok,30,1581.58,1583.16,101711872,1899682,2026-11-27 16:29:01,2026-11-27 16:55:24
+bcp,data/mse/collection/files/c93d228053502299c82449e0f616ed0b.wcnf.xz,loss,loop,d,67d3ef81e6e5,3600,ok,30,815.69,816.52,270499840,274580,2026-11-27 16:50:13,2026-11-27 17:03:50
+bcp,data/mse/collection/files/c93d228053502299c82449e0f616ed0b.wcnf.xz,loss,mloop,d,67d3ef81e6e5,3600,ok,30,977.33,978.26,246136832,213847,2026-11-27 16:50:42,2026-11-27 17:07:00
+railway-timetabling,data/mse/collection/files/085bf43f01b852422f2804e3cfadc3e5.wcnf.xz,loss,mloop,1,67d3ef81e6e5,3600,ok,30,2327.3,2329.62,103137280,2675803,2026-11-27 16:29:01,2026-11-27 17:07:51
+railway-timetabling,data/mse/collection/files/085bf43f01b852422f2804e3cfadc3e5.wcnf.xz,loss,loop,2,67d3ef81e6e5,3600,ok,30,2616.36,2618.91,118636544,3059838,2026-11-27 16:29:01,2026-11-27 17:12:40
+bcp,data/mse/collection/files/c93d228053502299c82449e0f616ed0b.wcnf.xz,loss,loop,1,67d3ef81e6e5,3600,ok,30,1037.35,1038.36,315883520,291295,2026-11-27 16:55:24,2026-11-27 17:12:42
+bcp,data/mse/collection/files/c93d228053502299c82449e0f616ed0b.wcnf.xz,loss,mloop,1,67d3ef81e6e5,3600,ok,30,559.27,559.81,210075648,153720,2026-11-27 17:03:50,2026-11-27 17:13:10
+minimizing-pentagons,data/mse/collection/files/6bafa65addb12024fbe9cfa24d0a60b9.wcnf.xz,loss,mloop,d,67d3ef81e6e5,600,ok,30,230.49,230.68,29114368,115560,2026-11-27 17:12:42,2026-11-27 17:16:33
+minimizing-pentagons,data/mse/collection/files/6bafa65addb12024fbe9cfa24d0a60b9.wcnf.xz,loss,loop,d,67d3ef81e6e5,600,ok,30,293.51,293.74,34324480,101225,2026-11-27 17:12:40,2026-11-27 17:17:34
+minimizing-pentagons,data/mse/collection/files/6bafa65addb12024fbe9cfa24d0a60b9.wcnf.xz,loss,loop,1,67d3ef81e6e5,600,ok,30,305.21,305.45,35684352,109330,2026-11-27 17:13:10,2026-11-27 17:18:15
+bcp,data/mse/collection/files/c93d228053502299c82449e0f616ed0b.wcnf.xz,loss,loop,2,67d3ef81e6e5,3600,ok,30,760.12,760.85,344817664,292878,2026-11-27 17:07:00,2026-11-27 17:19:41
+minimizing-pentagons,data/mse/collection/files/6bafa65addb12024fbe9cfa24d0a60b9.wcnf.xz,loss,mloop,1,67d3ef81e6e5,600,ok,30,221.73,221.94,30326784,104797,2026-11-27 17:16:33,2026-11-27 17:20:15
+minimizing-pentagons,data/mse/collection/files/6bafa65addb12024fbe9cfa24d0a60b9.wcnf.xz,loss,mloop,2,67d3ef81e6e5,600,ok,30,209.75,210.0,26984448,105808,2026-11-27 17:18:15,2026-11-27 17:21:45
+minimizing-pentagons,data/mse/collection/files/6bafa65addb12024fbe9cfa24d0a60b9.wcnf.xz,loss,loop,2,67d3ef81e6e5,600,ok,30,275.94,276.26,33800192,87575,2026-11-27 17:17:34,2026-11-27 17:22:10
+phylogenetic-trees,data/mse/collection/files/a888a7e5f20f5d4720be9828941a86eb.wcnf.xz,loss,mloop,d,67d3ef81e6e5,600,ok,30,240.38,241.54,4801642496,7193,2026-11-27 17:20:15,2026-11-27 17:24:30
+bcp,data/mse/collection/files/c93d228053502299c82449e0f616ed0b.wcnf.xz,loss,mloop,2,67d3ef81e6e5,3600,ok,30,1039.32,1040.42,231751680,246953,2026-11-27 17:07:51,2026-11-27 17:25:11
+railway-timetabling,data/mse/collection/files/085bf43f01b852422f2804e3cfadc3e5.wcnf.xz,loss,loop,d,67d3ef81e6e5,3600,timeout,1,3596.99,3600.65,120455168,3971643,2026-11-27 16:29:01,2026-11-27 17:29:02
+phylogenetic-trees,data/mse/collection/files/a888a7e5f20f5d4720be9828941a86eb.wcnf.xz,loss,loop,d,67d3ef81e6e5,600,timeout,1,609.14,610.79,6725681152,,2026-11-27 17:19:41,2026-11-27 17:29:52
+max-cut,data/mse/collection/files/1aa2db9488acc29d56355b43647a7bd3.wcnf.xz,loss,loop,d,67d3ef81e6e5,600,ok,30,69.02,69.14,18579456,46353,2026-11-27 17:29:02,2026-11-27 17:30:11
+max-cut,data/mse/collection/files/1aa2db9488acc29d56355b43647a7bd3.wcnf.xz,loss,mloop,d,67d3ef81e6e5,600,ok,30,55.39,55.59,17203200,42394,2026-11-27 17:29:52,2026-11-27 17:30:49
+phylogenetic-trees,data/mse/collection/files/a888a7e5f20f5d4720be9828941a86eb.wcnf.xz,loss,loop,2,67d3ef81e6e5,600,ok,30,372.14,373.83,5882249216,14813,2026-11-27 17:24:30,2026-11-27 17:30:57
+max-cut,data/mse/collection/files/1aa2db9488acc29d56355b43647a7bd3.wcnf.xz,loss,loop,1,67d3ef81e6e5,600,ok,30,63.5,63.61,17924096,43227,2026-11-27 17:30:11,2026-11-27 17:31:14
+max-cut,data/mse/collection/files/1aa2db9488acc29d56355b43647a7bd3.wcnf.xz,loss,mloop,1,67d3ef81e6e5,600,ok,30,59.3,59.4,15450112,46686,2026-11-27 17:30:49,2026-11-27 17:31:49
+max-cut,data/mse/collection/files/1aa2db9488acc29d56355b43647a7bd3.wcnf.xz,loss,loop,2,67d3ef81e6e5,600,ok,30,71.31,71.41,16089088,45586,2026-11-27 17:30:57,2026-11-27 17:32:08
+max-cut,data/mse/collection/files/1aa2db9488acc29d56355b43647a7bd3.wcnf.xz,loss,mloop,2,67d3ef81e6e5,600,ok,30,63.95,64.03,14843904,49058,2026-11-27 17:31:14,2026-11-27 17:32:18
+phylogenetic-trees,data/mse/collection/files/a888a7e5f20f5d4720be9828941a86eb.wcnf.xz,loss,loop,1,67d3ef81e6e5,600,ok,30,424.39,426.3,6388531200,17711,2026-11-27 17:30:57,2026-11-27 17:38:17
+phylogenetic-trees,data/mse/collection/files/a888a7e5f20f5d4720be9828941a86eb.wcnf.xz,loss,mloop,1,67d3ef81e6e5,600,ok,30,512.67,514.7,5077663744,18829,2026-11-27 17:29:52,2026-11-27 17:38:40
+program-disambiguation,data/mse/collection/files/ae0dee32c8c3a48486e3511433d3d1f3.wcnf.xz,loss,mloop,d,67d3ef81e6e5,600,ok,30,477.61,478.63,1013825536,2193108,2026-11-27 17:32:08,2026-11-27 17:40:10
+program-disambiguation,data/mse/collection/files/ae0dee32c8c3a48486e3511433d3d1f3.wcnf.xz,loss,loop,d,67d3ef81e6e5,600,timeout,1,599.17,600.33,1358118912,1362399,2026-11-27 17:31:49,2026-11-27 17:41:49
+program-disambiguation,data/mse/collection/files/ae0dee32c8c3a48486e3511433d3d1f3.wcnf.xz,loss,loop,1,67d3ef81e6e5,600,timeout,1,605.25,606.42,1537212416,1332848,2026-11-27 17:32:18,2026-11-27 17:42:25
+program-disambiguation,data/mse/collection/files/ae0dee32c8c3a48486e3511433d3d1f3.wcnf.xz,loss,mloop,1,67d3ef81e6e5,600,ok,30,433.36,434.17,994000896,2237060,2026-11-27 17:38:17,2026-11-27 17:45:34
+phylogenetic-trees,data/mse/collection/files/a888a7e5f20f5d4720be9828941a86eb.wcnf.xz,loss,mloop,2,67d3ef81e6e5,600,ok,30,499.2,500.78,5489786880,14319,2026-11-27 17:38:17,2026-11-27 17:46:51
+program-disambiguation,data/mse/collection/files/ae0dee32c8c3a48486e3511433d3d1f3.wcnf.xz,loss,mloop,2,67d3ef81e6e5,600,ok,30,439.64,440.49,979812352,2193725,2026-11-27 17:40:10,2026-11-27 17:47:33
+program-disambiguation,data/mse/collection/files/ae0dee32c8c3a48486e3511433d3d1f3.wcnf.xz,loss,loop,2,67d3ef81e6e5,600,timeout,1,599.3,600.29,1490042880,1606274,2026-11-27 17:38:40,2026-11-27 17:48:41
+ihs-pathological,data/mse/collection/files/5f89487e224a81becab65339a007081c.wcnf.xz,gain,loop,d,67d3ef81e6e5,600,ok,30,442.59,443.12,144736256,5134972,2026-11-27 17:41:49,2026-11-27 17:49:12
+ihs-pathological,data/mse/collection/files/5f89487e224a81becab65339a007081c.wcnf.xz,gain,mloop,d,67d3ef81e6e5,600,ok,30,562.31,563.02,176078848,6653303,2026-11-27 17:42:25,2026-11-27 17:51:48
+ihs-pathological,data/mse/collection/files/5f89487e224a81becab65339a007081c.wcnf.xz,gain,loop,1,67d3ef81e6e5,600,ok,30,422.76,423.24,152076288,4985735,2026-11-27 17:45:34,2026-11-27 17:52:37
+tpr,data/mse/collection/files/2b0032a6464cb7e491970883dd0cfce1.wcnf.xz,loss,loop,d,67d3ef81e6e5,300,timeout,1,299.73,300.08,381501440,124801,2026-11-27 17:49:12,2026-11-27 17:54:13
+ihs-pathological,data/mse/collection/files/5f89487e224a81becab65339a007081c.wcnf.xz,gain,loop,2,67d3ef81e6e5,600,ok,30,422.67,423.15,158482432,4976692,2026-11-27 17:47:33,2026-11-27 17:54:36
+ihs-pathological,data/mse/collection/files/5f89487e224a81becab65339a007081c.wcnf.xz,gain,mloop,1,67d3ef81e6e5,600,ok,30,588.4,589.12,159891456,6883927,2026-11-27 17:46:51,2026-11-27 17:56:40
+tpr,data/mse/collection/files/2b0032a6464cb7e491970883dd0cfce1.wcnf.xz,loss,mloop,d,67d3ef81e6e5,300,timeout,1,299.75,300.09,270254080,148843,2026-11-27 17:51:48,2026-11-27 17:56:48
+tpr,data/mse/collection/files/2b0032a6464cb7e491970883dd0cfce1.wcnf.xz,loss,loop,1,67d3ef81e6e5,300,timeout,1,299.73,300.1,376520704,117038,2026-11-27 17:52:37,2026-11-27 17:57:37
+ihs-pathological,data/mse/collection/files/5f89487e224a81becab65339a007081c.wcnf.xz,gain,mloop,2,67d3ef81e6e5,600,timeout,1,599.45,600.13,137052160,6872078,2026-11-27 17:48:41,2026-11-27 17:58:41
+tpr,data/mse/collection/files/2b0032a6464cb7e491970883dd0cfce1.wcnf.xz,loss,mloop,1,67d3ef81e6e5,300,timeout,1,299.72,300.08,307314688,158857,2026-11-27 17:54:13,2026-11-27 17:59:13
+tpr,data/mse/collection/files/2b0032a6464cb7e491970883dd0cfce1.wcnf.xz,loss,loop,2,67d3ef81e6e5,300,timeout,1,299.76,300.13,400867328,126553,2026-11-27 17:54:36,2026-11-27 17:59:36
+pm1s,data/converted/data/biqmac/all/mac/rudy/pm1s_100.0.wcnf,loss,loop,d,67d3ef81e6e5,300,ok,30,204.45,204.67,27262976,131155,2026-11-27 17:56:48,2026-11-27 18:00:13
+pm1s,data/converted/data/biqmac/all/mac/rudy/pm1s_100.0.wcnf,loss,mloop,d,67d3ef81e6e5,300,ok,30,175.46,175.66,23691264,132907,2026-11-27 17:57:37,2026-11-27 18:00:33
+tpr,data/mse/collection/files/2b0032a6464cb7e491970883dd0cfce1.wcnf.xz,loss,mloop,2,67d3ef81e6e5,300,ok,30,292.06,292.41,329187328,262733,2026-11-27 17:56:40,2026-11-27 18:01:33
+pm1s,data/converted/data/biqmac/all/mac/rudy/pm1s_100.0.wcnf,loss,loop,1,67d3ef81e6e5,300,ok,30,184.73,184.91,22740992,119188,2026-11-27 17:58:41,2026-11-27 18:01:46
+pm1s,data/converted/data/biqmac/all/mac/rudy/pm1s_100.0.wcnf,loss,mloop,1,67d3ef81e6e5,300,ok,30,154.46,154.61,21626880,118151,2026-11-27 17:59:13,2026-11-27 18:01:48
+spin glass,data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass5_3.pm3.wcnf,gain,loop,d,67d3ef81e6e5,300,ok,30,83.82,83.9,25591808,117072,2026-11-27 18:00:33,2026-11-27 18:01:57
+pm1s,data/converted/data/biqmac/all/mac/rudy/pm1s_100.0.wcnf,loss,loop,2,67d3ef81e6e5,300,ok,30,179.92,180.06,27721728,117530,2026-11-27 17:59:36,2026-11-27 18:02:36
+pm1s,data/converted/data/biqmac/all/mac/rudy/pm1s_100.0.wcnf,loss,mloop,2,67d3ef81e6e5,300,ok,30,155.4,155.52,19644416,122414,2026-11-27 18:00:13,2026-11-27 18:02:49
+spin glass,data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass5_3.pm3.wcnf,gain,loop,2,67d3ef81e6e5,300,ok,30,78.07,78.14,26869760,104239,2026-11-27 18:01:57,2026-11-27 18:03:15
+spin glass,data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass5_3.pm3.wcnf,gain,loop,1,67d3ef81e6e5,300,ok,30,127.67,127.79,32669696,172991,2026-11-27 18:01:46,2026-11-27 18:03:54
+spin glass,data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass5_3.pm3.wcnf,gain,mloop,d,67d3ef81e6e5,300,ok,30,166.98,167.13,34422784,317584,2026-11-27 18:01:33,2026-11-27 18:04:20
+spin glass,data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass5_3.pm3.wcnf,gain,mloop,1,67d3ef81e6e5,300,ok,30,190.42,190.57,31948800,357025,2026-11-27 18:01:48,2026-11-27 18:04:58
+spin glass,data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass5_3.pm3.wcnf,gain,mloop,2,67d3ef81e6e5,300,ok,30,154.16,154.3,34045952,283066,2026-11-27 18:02:36,2026-11-27 18:05:10
+spin glass,data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass5_6.pm3.wcnf,gain,loop,d,67d3ef81e6e5,300,ok,30,204.42,204.6,57475072,263233,2026-11-27 18:02:49,2026-11-27 18:06:13
+spin glass,data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass5_6.pm3.wcnf,gain,loop,1,67d3ef81e6e5,300,ok,30,194.7,194.88,55148544,273234,2026-11-27 18:03:54,2026-11-27 18:07:09
+circuit-debugging,data/mse/collection/files/a2bc02ec50e92e85b7218f2afe7fd2b7.wcnf.xz,gain,loop,d,67d3ef81e6e5,300,ok,30,61.02,61.47,3441377280,392,2026-11-27 18:06:13,2026-11-27 18:07:16
+circuit-debugging,data/mse/collection/files/a2bc02ec50e92e85b7218f2afe7fd2b7.wcnf.xz,gain,mloop,d,67d3ef81e6e5,300,ok,30,63.2,63.77,2151907328,362,2026-11-27 18:07:09,2026-11-27 18:08:14
+spin glass,data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass5_6.pm3.wcnf,gain,mloop,d,67d3ef81e6e5,300,timeout,1,299.81,300.06,51068928,498792,2026-11-27 18:03:15,2026-11-27 18:08:15
+circuit-debugging,data/mse/collection/files/a2bc02ec50e92e85b7218f2afe7fd2b7.wcnf.xz,gain,loop,1,67d3ef81e6e5,300,ok,30,63.26,63.76,3478536192,392,2026-11-27 18:07:16,2026-11-27 18:08:21
+spin glass,data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass5_6.pm3.wcnf,gain,mloop,1,67d3ef81e6e5,300,timeout,1,299.8,300.05,57229312,497053,2026-11-27 18:04:20,2026-11-27 18:09:20
+circuit-debugging,data/mse/collection/files/a2bc02ec50e92e85b7218f2afe7fd2b7.wcnf.xz,gain,mloop,1,67d3ef81e6e5,300,ok,30,66.3,66.57,2159542272,450,2026-11-27 18:08:14,2026-11-27 18:09:22
+spin glass,data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass5_6.pm3.wcnf,gain,loop,2,67d3ef81e6e5,300,ok,30,264.21,264.45,55181312,325549,2026-11-27 18:04:58,2026-11-27 18:09:23
+circuit-debugging,data/mse/collection/files/a2bc02ec50e92e85b7218f2afe7fd2b7.wcnf.xz,gain,mloop,2,67d3ef81e6e5,300,ok,30,92.88,93.2,2144960512,1183,2026-11-27 18:08:21,2026-11-27 18:09:56
+spin glass,data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/spinGlass/HanLin/spinglass5_6.pm3.wcnf,gain,mloop,2,67d3ef81e6e5,300,timeout,1,299.78,300.05,49840128,499436,2026-11-27 18:05:10,2026-11-27 18:10:11
+circuit-debugging,data/mse/collection/files/a2bc02ec50e92e85b7218f2afe7fd2b7.wcnf.xz,gain,loop,2,67d3ef81e6e5,300,ok,30,59.57,60.04,3442049024,345,2026-11-27 18:09:22,2026-11-27 18:10:23

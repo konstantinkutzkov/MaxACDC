@@ -199,6 +199,7 @@ bool Solver::addClauseByResolution(vec<Lit>& ps, int lbd) {
         }
         if (lbd == 0 && elim_heap.inHeap(var(c[i])))
           elim_heap.increase(var(c[i]));
+        if (prepDirtyOn) prepMarkDirty(var(c[i]));  // MaxACDC (C53, step 2c)
       }
     } else
       for (int i = 0; i < c.size(); i++) {
@@ -1020,10 +1021,9 @@ bool Solver::eliminateVar(Var v, int& savedTrailSize) {
   } else
     for (int i = 0; i < pos.size(); i++)
       for (int j = 0; j < neg.size(); j++) {
-        if (merge(ca[pos[i]], ca[neg[j]], v, clause_size) &&
-            (++cnt > limit ||
-             (clause_limit != -1 && clause_size > rslvSizeLimit)))
-          return true;
+        if (merge(ca[pos[i]], ca[neg[j]], v, clause_size)) {
+          if (++cnt > limit || (clause_limit != -1 && clause_size > rslvSizeLimit)) return true;
+        }
       }
 
   if (cnt > 0) {
@@ -1173,8 +1173,9 @@ bool Solver::eliminate_() {
       }
 
       checkGarbageForElimVars();
-      if (s_ticks - saved_s_ticks > simplifyTicksLimit ||
-          rslvLength - savedrslvLength > rslvLengthLimit)
+      // MaxACDC (C53, step 2b): with -acdc-preprocess no work budget
+      if (!prepLoop && (s_ticks - saved_s_ticks > simplifyTicksLimit ||
+                        rslvLength - savedrslvLength > rslvLengthLimit))
         elim_heap.clear();
     }
   }
@@ -1253,6 +1254,28 @@ void Solver::buildElimHeap() {
 #endif
 }
 
+// MaxACDC (C53, step 2c): buildElimHeap's test of a candidate, for a heap built from a list of variables (the
+// variables whose clauses changed in the sweep before); our auxiliary variables only when pure, as in buildElimHeap
+bool Solver::elimCandidate(Var v) {
+  if (v >= staticNbVars || auxiVar(v) || value(v) != l_Undef || isEliminated(v)) return false;
+  const int p = n_occ[toInt(mkLit(v))], n = n_occ[toInt(~mkLit(v))];
+  if (!(p > 0 || n > 0) || !(p < 50 || n < 50)) return false;
+  return !(encIsAux(v) && p > 0 && n > 0);
+}
+
+void Solver::buildElimHeapFrom(std::vector<Var>& cands) {
+  vec<Var> vs;
+  vec<double>& activity = VSIDS ? activity_VSIDS : activity_CHB;
+  std::sort(cands.begin(), cands.end());
+  cands.erase(std::unique(cands.begin(), cands.end()), cands.end());
+  for (Var v : cands)
+    if (elimCandidate(v)) {
+      vs.push(v);
+      curr_activity[v] = activity[v];
+    }
+  elim_heap.build(vs);
+}
+
 void Solver::collectLocalClauses(vec<CRef>& clauseSet, int learntType) {
   int i, j;
 
@@ -1294,6 +1317,7 @@ bool Solver::eliminate(bool checkOcc) {
   if (prevUB != UB) prevUB = UB;
 
   nbOriClsLits = 0;
+  const double prepSb0 = cpuTime();  // MaxACDC (C53, step 2b): the subsumption's time, for the line c prep-elim
   if (!backwardSubsumeAndEliminateEqLits()) {
 #ifdef analyzeRunRimes
     elimTime2 += cpuTime() - debutElimTime;
@@ -1325,6 +1349,7 @@ bool Solver::eliminate(bool checkOcc) {
   }
   prevNbOriClsLits = nbOriClsLits;
   previousTrail = trail.size();
+  const double prepSbCpu = cpuTime() - prepSb0;
 
   nbUnitViviResolv = 0, shortened = 0, nbSimplifing = 0, nbRemovedLits = 0;
   saved_s_up = s_propagations;
@@ -1382,8 +1407,34 @@ bool Solver::eliminate(bool checkOcc) {
   int mySavedEliminatedVars = eliminatedVars.size();
   bool limited = staticNbVars > 0 && clauses.size() / staticNbVars > 20;
 
-  for (grow = -2; (grow < 0 || !limited) && grow < growLimit &&
-                  s_ticks - saved_s_ticks <= simplifyTicksLimit;
+  // MaxACDC (C53, step 2b; the user: "We should stop the simplification loop only if all possible procedures don't
+  // yield anything"): with -acdc-preprocess the rounds are swept again, from grow -2, as long as a sweep changes the
+  // formula (prepFingerprint), and no work budget stops them. The allowances stay MaxCDCL's: grow below its limit at
+  // its first call (prepGrowLimit; 4, so the rounds -2, 0 and 2), the resolvents' size limits, the candidates' limit
+  // of 50 occurrences. The line c prep-elim gives, per sweep, each round's [grow, variables eliminated, CPU seconds].
+  if (prepLoop) {
+    prepElimCalls++;
+    if (prepGrowLimit < 0) prepGrowLimit = growLimit;
+  }
+  const int roundsGrowLimit = prepLoop ? prepGrowLimit : growLimit;
+  std::string prepSweepsOut;
+  PrepFp prepSweepFp;
+  if (prepLoop) prepSweepFp = prepFingerprint();
+  // C53, step 2c: a sweep is full (every candidate) first and when it must confirm the end; otherwise its rounds test
+  // the variables whose clauses changed in the sweep before and in its own earlier rounds
+  std::vector<Var> prepPrev;
+  bool prepFull = true;
+  for (int prepSweep = 1;; prepSweep++) {
+  std::string prepSw;
+  if (prepLoop) {
+    for (Var v : prepDirty) prepDirtyMark[v] = 0;
+    prepDirty.clear();
+    prepDirtyOn = true;
+    if (prepFull) prepElimFull++;
+  }
+  const int prepElim0 = eliminatedVars.size(), prepTrail0 = trail.size();
+  for (grow = -2; (grow < 0 || !limited) && grow < roundsGrowLimit &&
+                  (prepLoop || s_ticks - saved_s_ticks <= simplifyTicksLimit);
        grow += 2) {
 #ifdef printElimVarsData
     int savednbRemovedClausesByElim = nbRemovedClausesByElim,
@@ -1398,12 +1449,26 @@ bool Solver::eliminate(bool checkOcc) {
              mysavedSticks = s_ticks;
     double begTime = cpuTime();
 #endif
-    buildElimHeap();
+    const int prepElimBefore = eliminatedVars.size();  // MaxACDC (C53, step 2b): for the line c prep-elim
+    const double prepRoundT0 = cpuTime();
+    if (!prepLoop || prepFull)
+      buildElimHeap();
+    else {  // C53, step 2c
+      std::vector<Var> cands(prepPrev);
+      cands.insert(cands.end(), prepDirty.begin(), prepDirty.end());
+      buildElimHeapFrom(cands);
+    }
     if (!eliminate_()) {
 #ifdef analyzeRunRimes
       elimTime2 += cpuTime() - debutElimTime;
 #endif
       return false;
+    }
+    if (prepLoop) {
+      char pb[96];
+      snprintf(pb, sizeof pb, "%s[%d, %d, %.3f]", prepSw.empty() ? "" : ", ", grow,
+               eliminatedVars.size() - prepElimBefore, cpuTime() - prepRoundT0);
+      prepSw += pb;
     }
 
 #ifdef printElimVarsData
@@ -1429,8 +1494,35 @@ bool Solver::eliminate(bool checkOcc) {
            cpuTime() - begTime, rslvLength - savedrslvLength);
 #endif
   }
-  if (mySavedEliminatedVars == eliminatedVars.size() && growLimit < 16)
+  if (!prepLoop) break;
+  prepDirtyOn = false;
+  prepElimSweeps++;
+  prepSweepsOut += std::string(prepSweep > 1 ? ", [" : "[") + (prepFull ? "\"full\", " : "") + prepSw + "]";
+  // C53, step 2c: a sweep that dirtied no variable, eliminated none and fixed none changed nothing (every change to a
+  // clause goes through the heap's update or a resolvent); a full sweep checks the end by the fingerprint as well
+  const bool prepNone = prepDirty.empty() && eliminatedVars.size() == prepElim0 && trail.size() == prepTrail0;
+  if (prepFull) {
+    const PrepFp prepAfter = prepFingerprint();
+    if (prepNone && prepAfter == prepSweepFp) break;
+    prepSweepFp = prepAfter;
+    prepFull = false;
+  } else if (prepNone)
+    prepFull = true;  // confirm the end with a full sweep
+  prepPrev = prepDirty;
+  }
+  if (prepLoop) {
+    for (Var v : prepDirty) prepDirtyMark[v] = 0;
+    prepDirty.clear();
+  }
+  // MaxCDCL's allowance for its later calls; with -acdc-preprocess only the loop's first call sets it, as MaxCDCL's
+  // own call does
+  if ((!prepLoop || prepElimCalls == 1) && mySavedEliminatedVars == eliminatedVars.size() && growLimit < 16)
     growLimit += 4;
+  if (prepLoop)
+    printf("c prep-elim {\"call\": %d, \"subsume_cpu\": %.3f, \"sweeps\": [%s]}\n", prepElimCalls, prepSbCpu,
+           prepSweepsOut.c_str());
+  else
+    (void)prepSbCpu;
   // else if (growLimit > 4)
   //    growLimit -= 4;
 
@@ -1896,8 +1988,9 @@ bool Solver::simplebackwardSubsume_(int& savedTrailSize, bool verbose) {
     //  int initQueueSize=subsumptionQueue.size();
     for (int i = 0; i < subsumptionQueue.size(); i++) {
       //  if (sbsmAbsFail > mysbsmLimit)
-      if (sbsmAbsFail > sbsmLimit ||
-          rslvLength - savedrslvLength > rslvLengthLimit)
+      // MaxACDC (C53, step 2b): with -acdc-preprocess no work budget
+      if (!prepLoop && (sbsmAbsFail > sbsmLimit ||
+                        rslvLength - savedrslvLength > rslvLengthLimit))
         break;
       else if (i == initQueueSize) {
         initQueueSize = subsumptionQueue.size();
