@@ -1,0 +1,12 @@
+--- a/solver/maxacdc/code/core/EliminateVars.cc
++++ b/solver/maxacdc/code/core/EliminateVars.cc
+@@ -1996,7 +1996,8 @@
+         initQueueSize = subsumptionQueue.size();
+         //	printf("c subsumption queue grows to %d\n", initQueueSize);
+         int j, k;
+-        for (j = 0, k = i + 1; k < subsumptionQueue.size(); k++)
++        // In the C53 loop, keep entry i: it is the first task the current batch has not processed.
++        for (j = 0, k = prepLoop ? i : i + 1; k < subsumptionQueue.size(); k++)
+           subsumptionQueue[j++] = subsumptionQueue[k];
+         subsumptionQueue.shrink(k - j);
+         sort(subsumptionQueue, clauseSize_lt(ca));

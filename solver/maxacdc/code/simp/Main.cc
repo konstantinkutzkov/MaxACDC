@@ -37,6 +37,8 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 **************************************************************************************************/
 
+#include <algorithm>
+#include <string>
 #include <errno.h>
 #include <signal.h>
 #include <sys/resource.h>
@@ -46,6 +48,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 #include "core/Dimacs.h"
 #include "core/PrintFlags.h"
 #include "simp/SimpSolver.h"
+#include "simp/LowDegreeInput.h"
 #include "utils/Options.h"
 #include "utils/ParseUtils.h"
 #include "utils/System.h"
@@ -152,6 +155,14 @@ static Solver* solver;
 // that relocation may be moving, and write files) are not safe. It now runs
 // from search() at the top of its loop, a safe point, through Solver::onStop;
 // its output is the same as before.
+static void printWarmEnd(const Solver& s, const char* reason) {
+  if (s.encWarm && !s.encWarmDecided) {
+    printf("c acdc-warm-end {\"checkpoint\":false,\"reason\":\"%s\"", reason);
+    s.warmPrintFeatures();
+    printf("}\n");
+  }
+}
+
 static void interruptedExit() {
   printf("\n");
   printf("c *** INTERRUPTED ***\n");
@@ -161,6 +172,7 @@ static void interruptedExit() {
     printf("\n");
     printf("c *** INTERRUPTED ***\n");
   }
+  printWarmEnd(*solver, "interrupted");
   if (solver->encOn) solver->encPrint();     // MaxACDC (C18)
   if (solver->trailOut) fflush(solver->trailOut);  // MaxACDC (C20): -acdc-conflict-trail
   fflush(stdout);                            // MaxACDC: _exit() does not flush
@@ -195,6 +207,7 @@ static void SIGINT_stop(int signum) {
 // Main:
 
 int main(int argc, char** argv) {
+  const double processStart = Solver::warmWallTime();
   try {
     setUsageHelp("USAGE: %s [options] <input-file>\n\n  where "
         "input may be either in plain or gzipped DIMACS.\n");
@@ -321,6 +334,17 @@ int main(int argc, char** argv) {
                                       "estimated encodings until they reach <k> times the formula's clauses, "
                                       "apart from -acdc-budget; 0 keeps all (C33).",
                                       0, DoubleRange(0, true, 1e9, true));
+    IntOption warm_action("MAXACDC", "acdc-warm",
+                          "Collect dormant constraints during plain search and decide at a root restart "
+                          "after a feasible incumbent: 0 off, 1 stay plain, 2 activate, 3 read stay or activate "
+                          "on stdin at the checkpoint (requires an input file). Uses native preprocessing.",
+                          0, IntRange(0, 3));
+    BoolOption warm_fingerprint("MAXACDC", "acdc-warm-fingerprint",
+                                "With -acdc-warm, scan the solver state at the checkpoint to verify matched replays.",
+                                false);
+    Int64Option warm_conflicts("MAXACDC", "acdc-warm-conflicts",
+                               "With -acdc-warm, minimum total search conflicts before the checkpoint.",
+                               0, Int64Range(0, INT64_MAX));
     DoubleOption c39_trial("MAXACDC", "acdc-trial",
                            "With -acdc-encode, a trial of <seconds> of CPU in which the constraints are built "
                            "but dormant, so that MaxCDCL's search runs as without them; 0: off (C39; working name).",
@@ -340,6 +364,11 @@ int main(int argc, char** argv) {
                               "nothing, with its rules and without its work budgets; with -acdc-encode our units "
                               "first and our other clauses after the loop (C53, steps 2 and 2b; working name).",
                               false);
+    BoolOption c53_prep_audit("MAXACDC", "acdc-prep-audit",
+                              "With -acdc-preprocess, repeat all enabled loop procedures when the scheduler would "
+                              "stop; report which change the formula and continue until a confirmation round makes "
+                              "no change.",
+                              false);
     IntOption c53_prep_clauses("MAXACDC", "acdc-prep-clauses",
                                "With -acdc-preprocess and -acdc-encode, when our clauses enter the formula: 0 at "
                                "once, 1 written after the loop on the final formula, 2 held back and released "
@@ -357,6 +386,9 @@ int main(int argc, char** argv) {
                              "not again, 4 no encoder runs in the loop, 8 no probing in the loop, 16 the shortening "
                              "leaves our clauses as they are; a sum combines them.",
                              0, IntRange(0, 31));
+    BoolOption low_degree("MAXACDC", "acdc-low-degree",
+                          "Exactly project input variables with at most two distinct neighbors "
+                          "before simplification and reconstruct their original assignments.", true);
     BoolOption c53_prep_only("MAXACDC", "acdc-prep-only",
                              "Stop when the search starts, after the line c prep {...} that gives the "
                              "preprocessing's steps (C53, step 1; for measuring the preprocessing alone).",
@@ -392,6 +424,8 @@ int main(int argc, char** argv) {
                            IntRange(0, INT32_MAX));
 #endif
 
+    // -no-pre disables the default pass; callers can still request projection by itself.
+    const bool requestedLowDegree = std::find(argv + 1, argv + argc, std::string("-acdc-low-degree")) != argv + argc;
     parseOptions(argc, argv, true);
 
     SimpSolver S;
@@ -452,6 +486,10 @@ int main(int argc, char** argv) {
     S.encEscTicksMax = (uint64_t)(int)c51_esc_ticks;  // MaxACDC (C51)
     S.encEscSeed = (uint64_t)(int)c51_esc_seed;
     S.encEscYield = (uint64_t)(int)c51_esc_yield;
+    S.encWarm = warm_action;
+    S.encWarmConflicts = warm_conflicts;
+    S.warmFingerprint = warm_fingerprint;
+    S.encWarmStartWall = processStart;
     S.encTrial = c39_trial;  // MaxACDC (C39)
     S.encTrialObserve = c39_observe;
     S.encTrialProbes = c39_probes;
@@ -459,6 +497,11 @@ int main(int argc, char** argv) {
     S.encAfter = c52_after;  // MaxACDC (C52)
     S.prepOnly = c53_prep_only;  // MaxACDC (C53, step 1)
     S.prepLoop = c53_preprocess;  // MaxACDC (C53, step 2)
+    S.prepAudit = c53_prep_audit;
+    if (S.prepAudit && !S.prepLoop) {
+      printf("c acdc-prep-audit needs -acdc-preprocess\n");
+      exit(1);
+    }
     S.prepClauses = c53_prep_clauses;  // MaxACDC (C53, step 2c)
     S.encUnitsLong = c53_prep_esc_long;
     S.prepPlain = c53_prep_plain;
@@ -524,6 +567,19 @@ int main(int argc, char** argv) {
     }
     if (S.encDedup && !S.encOn) {
       printf("c acdc-dedup needs -acdc-encode\n");
+      exit(1);
+    }
+    if (S.encWarm && (!S.encOn || S.encAfter || S.prepLoop || requestedLowDegree || S.encTrial > 0 ||
+                      S.encDummyLong || S.useOn || S.dropOn || drup || strlen(drup_file))) {
+      printf("c acdc-warm needs -acdc-encode and native preprocessing, without dummy clauses, trials, use/drop instrumentation or DRUP\n");
+      exit(1);
+    }
+    if (S.encWarm == 3 && (argc < 2 || strcmp(argv[1], "-") == 0)) {
+      printf("c acdc-warm=3 needs an input file; stdin receives the checkpoint action\n");
+      exit(1);
+    }
+    if ((S.encWarmConflicts || S.warmFingerprint) && !S.encWarm) {
+      printf("c acdc-warm-conflicts and acdc-warm-fingerprint need a nonzero acdc-warm mode\n");
       exit(1);
     }
     if (S.encTrial > 0 && !S.encOn) {  // MaxACDC (C39)
@@ -647,8 +703,20 @@ int main(int argc, char** argv) {
           "            |\n");
     }
 
-    parse_DIMACS(in, S);
-    gzclose(in);
+    LowDegreeInput projection;
+    const bool useProjection = (pre || requestedLowDegree) && low_degree && !S.drup_file && !S.encWarm;
+    if (useProjection) {
+      parse_DIMACS(in, projection);
+      gzclose(in);
+      S.prepEnd();
+      S.prepBegin("low_degree");
+      projection.project(S, argc == 1);
+    } else {
+      if (low_degree && S.drup_file) printf("c low-degree skipped for DRUP output\n");
+      parse_DIMACS(in, S);
+      if (S.encWarm) S.warmInputVars = std::max(S.nVars(), S.nbOriVars);
+      gzclose(in);
+    }
 
     if (S.verbosity > 0) {
       printf("c initial UB: %" PRIu64 "\n", S.initUB);
@@ -686,7 +754,12 @@ int main(int argc, char** argv) {
           "            |\n");
     }
 
-    if (!S.okay()) {
+    // The native search can restart from scratch if a supplied bound is
+    // below its initial cost. A proven projection offset already closes it.
+    const bool closedBound = useProjection && user_init_ub < INT64_MAX &&
+                             S.solutionCost > S.initUB && !S.prepOnly;
+    if (!S.okay() || closedBound) {
+      if (!S.okay() && useProjection) bestsol = 0;
       if (S.verbosity > 0) {
         printf(
             "c "
@@ -711,6 +784,8 @@ int main(int argc, char** argv) {
      // }
     }
 
+    if (useProjection && ret == l_True && S.feasible) projection.lift(S);
+    printWarmEnd(S, "finished");
     if (S.encOn) S.encPrint();  // MaxACDC (C18)
     printf(bestsol > 0 ? "\ns OPTIMUM FOUND\n" : "\ns UNSATISFIABLE\n");
 #ifdef FLAG_MAXHS
@@ -743,8 +818,15 @@ int main(int argc, char** argv) {
 
 #ifndef NDEBUG
     if (ret == l_True) {
-      gzFile myin = (argc == 1) ? gzdopen(0, "rb") : gzopen(argv[1], "rb");
-      check_solution_DIMACS(myin, S);
+      if (useProjection && argc == 1) {
+        projection.checkStdin(S);
+      } else {
+        gzFile myin = (argc == 1) ? gzdopen(0, "rb") : gzopen(argv[1], "rb");
+        if (myin) {
+          check_solution_DIMACS(myin, S);
+          gzclose(myin);
+        }
+      }
     }
 #endif
 

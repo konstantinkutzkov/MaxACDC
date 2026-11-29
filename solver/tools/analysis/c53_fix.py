@@ -29,6 +29,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import c19_dev as D  # noqa: E402
+from solver_input import original_input_flags  # noqa: E402
 import c19_progress as P  # noqa: E402
 import c49_runs as R  # noqa: E402
 
@@ -58,6 +59,12 @@ FIELDS = ["tag", "mode", "config", "seed", "binary_sha", "status", "user", "real
           "prep", "started", "ended"]
 
 
+def config_flags(binary, name):
+    if name in ("base", "mloop"):
+        return original_input_flags(binary) + CONFIGS[name]
+    return list(CONFIGS[name])
+
+
 def load():
     return list(csv.DictReader(open(OUT))) if OUT.exists() else []
 
@@ -82,7 +89,7 @@ def do_run(a, mode):
 
     def one(j):
         cfg, sd = j
-        flags = CONFIGS[cfg] + ([] if sd == "d" else [f"-rnd-seed={sd}"])
+        flags = config_flags(binary, cfg) + ([] if sd == "d" else [f"-rnd-seed={sd}"])
         if mode == "prep":
             flags = flags + ["-acdc-prep-only"]
         started = time.strftime("%Y-%m-%d %H:%M:%S")

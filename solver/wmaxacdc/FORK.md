@@ -17,6 +17,8 @@ WMaxACDC adds MaxACDC's constraints, with weights, to WMaxCDCL 2026, and the swi
 
 ## Changes against WMaxCDCL 2026
 
+- Both native forks enable exact low-degree preprocessing by default. The weighted solver preserves residual soft weights and lifts the reported model to the original variables. Use `-no-acdc-low-degree` with the encoder off for the plain WMaxCDCL comparison. [Preprocessing order](README.md#preprocessing)
+
 Each change is marked "WMaxACDC" in the code.
 
 - `code/simp/Makefile`: the binary is `wmaxacdc` instead of `wmaxcdcl`.

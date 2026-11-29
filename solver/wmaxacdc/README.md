@@ -1,4 +1,39 @@
-# WMaxCDCL
+# WMaxACDC
+
+## Preprocessing
+
+Build the project fork with `make -C code/simp` (assertions and final model check)
+or `make -C code/simp r` (release). Run from this directory, for example:
+
+```sh
+code/simp/wmaxacdc -acdc-encode instance.wcnf.gz
+```
+
+Low-degree elimination is enabled by default, including when the encoder is off.
+Use `-no-acdc-low-degree` to disable it. `-no-pre` also skips it unless
+`-acdc-low-degree` is explicitly enabled. It projects a variable when its
+incident hard and soft clauses together contain at most two distinct other
+variables. The preprocessing records the best extension for each assignment
+of those neighbors, the unavoidable cost, and any residual hard or weighted
+constraints. Elimination continues as neighbors become eligible. Objective
+values, supplied bounds and the final model refer to the original input.
+The `c low-degree` line reports the eliminated variable count, offset,
+feasibility and CPU seconds spent reducing the clauses.
+
+For lexicographically weighted instances, WMaxACDC also uses the reduced
+formula in its temporary weight-layer hardening trials. The final weighted
+solver first simplifies the hard clauses. With `-acdc-encode`, it then
+propagates the encoder's root units and installs the selected comparison
+constraints as hard clauses before creating the soft-clause indicators.
+The temporary hardening trials skip this encoding. Native preprocessing
+and search operate on the resulting formula.
+
+The weight sums must fit below `INT64_MAX` for the solver's exclusive bound.
+If encoding the residual penalties would exceed that limit, the solver uses
+the original formula. With `-drup` it uses the original formula so the proof
+refers to that input.
+
+## Upstream WMaxCDCL build instructions
 
 ## Build without SCIP
 

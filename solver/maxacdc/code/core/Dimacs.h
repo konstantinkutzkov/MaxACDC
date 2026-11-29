@@ -30,15 +30,61 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 namespace Minisat {
 
+template <class B>
+static uint64_t readWcnfWeight(B& in) {
+  skipWhitespace(in);
+  if (*in == '+') ++in;
+  if (*in < '0' || *in > '9') {
+    fprintf(stderr, "Expected a nonnegative WCNF weight.\n");
+    exit(3);
+  }
+  uint64_t value = 0;
+  while (*in >= '0' && *in <= '9') {
+    const unsigned digit = *in - '0';
+    if (value > (UINT64_MAX - digit) / 10) {
+      fprintf(stderr, "WCNF weight exceeds the 64-bit input range.\n");
+      exit(3);
+    }
+    value = value * 10 + digit;
+    ++in;
+  }
+  return value;
+}
+
+// The optional top weight must be on the header line, including for CRLF input.
+template <class B>
+static uint64_t readWcnfTop(B& in) {
+  while (*in == ' ' || *in == '\t') ++in;
+  if (*in == '\r' || *in == '\n' || *in == EOF) return 0;
+  return readWcnfWeight(in);
+}
+
+// The native unweighted API uses unsigned clause weights. Compare the original
+// 64-bit values first. Only the hard marker needs an internal representation.
+static inline unsigned nativeWcnfTop(uint64_t top) {
+  return top > UINT_MAX ? UINT_MAX : static_cast<unsigned>(top);
+}
+
+template <class B>
+static unsigned readUnweightedClauseWeight(B& in, uint64_t top) {
+  const uint64_t weight = readWcnfWeight(in);
+  if (top && weight >= top) return nativeWcnfTop(top);
+  if (weight != 1) {
+    fprintf(stderr, "Expected a unit-weight soft clause in unweighted WCNF.\n");
+    exit(3);
+  }
+  return 1;
+}
+
 //=================================================================================================
 // DIMACS Parser:
 
 template <class B, class Solver>
-static void readClause(B& in, Solver& S, vec<Lit>& lits, unsigned& weight) {
+static void readClause(B& in, Solver& S, vec<Lit>& lits, uint64_t top, unsigned& weight) {
   int parsed_lit, var;
   lits.clear();
   if (S.instanceType != 0)
-    weight = parseInt(in);
+    weight = readUnweightedClauseWeight(in, top);
   else
     weight = 1;
   for (;;) {
@@ -63,10 +109,21 @@ static void readClause_new(B& in, Solver& S, vec<Lit>& lits) {
   }
 }
 
+// The search treats UB as exclusive. Before there is a model, cost equal
+// to the sum of all soft weights must still be feasible, including zero.
+static inline void addInputSoftWeight(int64_t& total, unsigned weight) {
+  if (total >= INT64_MAX - (int64_t)weight) {
+    fprintf(stderr, "Input objective exceeds representable exclusive cost bound.\n");
+    exit(3);
+  }
+  total += weight;
+}
+
 // Format pre-2022
 template <class B, class Solver>
 static void parse_DIMACS_old(B& in, Solver& S) {
   vec<Lit> lits;
+  uint64_t top = 0;
   int vars = 0;
   int clauses = 0;
   int cnt = 0;
@@ -81,15 +138,12 @@ static void parse_DIMACS_old(B& in, Solver& S) {
   } else if (eagerMatch(in, "wcnf")) {
     vars = parseInt(in);
     clauses = parseInt(in);
-    while (*in == 32) ++in;
-    if (*in == '\n')
-      S.hardWeight = 0;
-    else
-      S.hardWeight = parseInt(in);
+    top = readWcnfTop(in);
+    S.hardWeight = nativeWcnfTop(top);
     S.instanceType = 1;
     S.nbOriVars = vars;
     S.nbOrignalVars = vars;
-    S.UB = S.hardWeight;
+    S.UB = S.hardWeight == 0 ? INT64_MAX : S.hardWeight;
     S.totalWeight = 0;
   } else
     printf("PARSE ERROR! Unexpected char: %c\n", *in), exit(3);
@@ -102,13 +156,14 @@ static void parse_DIMACS_old(B& in, Solver& S) {
     else {
       cnt++;
       unsigned weight;
-      readClause(in, S, lits, weight);
+      readClause(in, S, lits, top, weight);
       S.addClause_(lits, weight);
       if (S.hardWeight == 0 ||
           weight < S.hardWeight)  // if this is a soft clause
-        S.totalWeight += weight;  // if hardWeight==0, all clauses are soft
+        addInputSoftWeight(S.totalWeight, weight);  // if hardWeight==0, all clauses are soft
     }
   }
+  if (S.instanceType == 1 && S.hardWeight == 0) S.UB = S.totalWeight + 1;
   if (vars != S.nVars())
     fprintf(stderr,
             "WARNING! DIMACS header mismatch: wrong number of variables.\n");
@@ -146,7 +201,7 @@ static void parse_DIMACS_new(B& in, Solver& S) {
       } else {
         weight = parseInt(in);
         assert(weight == 1);
-        S.totalWeight += weight;
+        addInputSoftWeight(S.totalWeight, weight);
       }
       skipWhitespace(in);
       readClause_new(in, S, lits);
@@ -154,7 +209,7 @@ static void parse_DIMACS_new(B& in, Solver& S) {
       S.addClause_(lits, weight);
     }
   }
-  S.UB = S.totalWeight;
+  S.UB = S.totalWeight + 1;
   S.nbOriVars = S.nVars();
   S.nbOrignalVars = S.nVars();
 }
@@ -201,6 +256,7 @@ static void check_solution_DIMACS_main(B& in, Solver& S) {
   int cnt = 0, unsatcnt = 0;
   unsigned cost = 0;
   bool newFormat = true;
+  uint64_t top = 0;
   S.hardWeight = INT_MAX;
   S.instanceType = 1;
   for (;;) {
@@ -217,11 +273,8 @@ static void check_solution_DIMACS_main(B& in, Solver& S) {
       } else if (eagerMatch(in, "wcnf")) {
         vars = parseInt(in);
         clauses = parseInt(in);
-        while (*in == 32) ++in;
-        if (*in == '\n')
-          S.hardWeight = 0;
-        else
-          S.hardWeight = parseInt(in);
+        top = readWcnfTop(in);
+        S.hardWeight = nativeWcnfTop(top);
         S.instanceType = 1;
         newFormat = false;
       } else {
@@ -240,6 +293,8 @@ static void check_solution_DIMACS_main(B& in, Solver& S) {
         if (newFormat && *in == 'h') {
           weight = S.hardWeight;
           ++in;
+        } else if (!newFormat) {
+          weight = readUnweightedClauseWeight(in, top);
         } else
           weight = parseInt(in);
       } else

@@ -6575,17 +6575,10 @@ lbool Solver::solve_() {
 
       inf = UB;  // Infeasible: increase the lower bound.
 
-      if (UB < 8) {
-        if (2 * UB < (inf + sup + 1) / 2)
-          UB = 2 * UB;
-        else
-          UB = (inf + sup + 1) / 2;
-      } else {
-        if (3 * UB / 2 < (inf + sup + 1) / 2)
-          UB = 3 * UB / 2;
-        else
-          UB = (inf + sup + 1) / 2;
-      }
+      // Both endpoints fit in an int64, but their sum (or 3 * UB) need not.
+      const int64_t midpoint = sup - (sup - inf) / 2;
+      const int64_t step = UB < 8 ? UB : UB / 2;
+      UB += std::min(step, midpoint - UB);
 
       // UB should not be larger than the provided UB.
       if (UB > providedUB) {
@@ -6641,7 +6634,7 @@ lbool Solver::solve_() {
       }
 
       // Calculate the new UB.
-      UB = (inf + sup + 1) / 2;
+      UB = sup - (sup - inf) / 2;
 
       falseLits.clear();
       countedWeight = 0;

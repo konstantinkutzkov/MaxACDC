@@ -18,3 +18,5 @@
 -acdc-encode -acdc-budget=0.3 -acdc-nonstrict -acdc-nonstrict-budget=0.3 -acdc-budget-measure=1   # C47 step 2: small budgets, so that the new measure chooses on small instances
 -acdc-encode -acdc-max-delay=5 -acdc-budget=2 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only -acdc-nonstrict -acdc-nonstrict-budget=2 -acdc-esc-ticks=1   # C51 (23 Nov): the escape tests stop after the first, so the escapes stay untested
 -acdc-encode -acdc-max-delay=5 -acdc-budget=2 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only -acdc-nonstrict -acdc-nonstrict-budget=2 -acdc-esc-ticks=300   # C51: the escape tests stop part way
+-no-acdc-low-degree   # Plain WMaxCDCL (no encoder and no projection).
+-no-acdc-low-degree -acdc-encode

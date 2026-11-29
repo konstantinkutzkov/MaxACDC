@@ -690,7 +690,7 @@ class Solver {
   uint64_t encEscSwitches = 0, encEscCarried = 0;
   double encTime = 0;  // CPU seconds spent in encInit
   std::vector<Lit> encPendingUnits;  // the encodings' unit clauses until encInit sets them (C21: then freed)
-  void encInit();
+  bool encInit();
   // C52 (27 Nov; notes/c52_design.md, option A): -acdc-encode-after. encInit runs on the problem MaxCDCL's search
   // solves, after its own simplification (initialization, after eliminate), and MaxCDCL simplifies again. That
   // problem is read by encReadInstance: the hard clauses MaxCDCL holds and, as soft clauses, the literals of
@@ -727,6 +727,7 @@ class Solver {
   // prepFingerprint. Step 2's four stops (the round cut, the literal rule, the subsumption's and the shortening's
   // yield stops) are gone.
   bool prepLoop = false;
+  bool prepAudit = false;  // repeat every enabled loop procedure when the scheduler would stop
   bool encHold = false;
   std::vector<Lit> encHeldLits;
   std::vector<uint64_t> encHeldBeg;
@@ -927,7 +928,31 @@ class Solver {
   // and the last phase of decisions is off. So MaxCDCL's search runs as without the constraints.
   double encTrial = 0;           // the trial's CPU seconds; 0: off
   bool encTrialObserve = false;  // never attach the dormant constraints (C39, steps 1 to 3)
-  bool encDormant() const { return encTrial > 0; }
+  int encWarm = 0;  // root checkpoint: 1 stays plain, 2 activates, 3 reads a controller decision
+  uint64_t encWarmConflicts = 0;
+  bool warmFingerprint = false;  // optional matched-replay validation scan
+  bool encWarmDecided = false;
+  uint64_t warmInputWidths[2][11] = {};  // soft/hard, width 10 includes longer clauses
+  int warmInputVars = 0;
+  double encWarmStartWall = 0;
+  double warmObservationCpu = 0;
+  struct WarmObservation {
+    uint64_t samples = 0, checked = 0, unknown = 0, unit = 0, broken = 0, reads = 0;
+  };
+  WarmObservation warmFailed, warmOpen;
+  uint64_t warmBranches = 0;
+  void warmSample(WarmObservation& observation);
+  void warmOpenNode() {
+    ++warmBranches;
+    if (warmOpen.samples < 16 && warmBranches == (uint64_t(1) << warmOpen.samples)) warmSample(warmOpen);
+  }
+  static double warmWallTime();
+  void warmPrintFeatures() const;
+  uint64_t warmStateHash();
+  void warmPrintCheckpoint();
+  bool trialActivateAtRoot();
+  void trialDiscardAtRoot();
+  bool encDormant() const { return encTrial > 0 || (encWarm && !encWarmDecided); }
   std::vector<std::vector<Lit>> encDormClauses;  // the dormant clauses of two or more literals
   std::vector<Lit> encDormUnits;  // the dormant units: the first round's fixed literals, the encodings' units
   // C39, step 2: the conflict check. encInit keeps the definitions of the dormant constraints (EncT: as
@@ -1205,7 +1230,7 @@ class Solver {
   FILE* trailOut = nullptr;
   void trailWrite(char kind);
 
-  void addHardClausesForSoftClauses();
+  bool addHardClausesForSoftClauses();
   bool auxiVar(Var v);
   vec<Lit> falseLits;
   vec<int> falseLits_lim;

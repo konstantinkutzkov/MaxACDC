@@ -4,6 +4,10 @@ Research code for the practical phase of the Max 2-SAT project. MaxACDC is a for
 
 This repository is private. It was split off on 12 November 2026 from the local branch `solver` of the paper repository, and its history keeps only `solver/` and `data/`.
 
+The native solvers use low-degree elimination by default. The ordinary MaxACDC configuration adds its comparison constraints during preprocessing with `-acdc-encode`. [Preprocessing order and command lines](solver/maxacdc/README.md#run)
+
+The [unweighted portfolio](solver/tools/portfolio.py) routes all-soft inputs directly to default MaxACDC. On a mixed input it collects and observes constraints while running native MaxCDCL, then can activate them after finding an incumbent. [CLI and default policy](solver/maxacdc/README.md#choosing-the-solver-path) · [Paired experiments](solver/notes/solver_selection.md)
+
 ## Layout
 
 - `solver/PLAN.md`: the tickets (part 2, MaxACDC: C01 to C22; part 1, AccuSolver: the DPLL prototype, retired) and the conventions.

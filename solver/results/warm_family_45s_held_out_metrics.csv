@@ -1,0 +1,4 @@
+split,policy,roster,unmeasured,no_checkpoint,zero_candidates,censored_prefix,censored_target,known_target,eligible_known_target,subsecond_eligible_pair,solved,unique_vs_stay,lost_vs_stay,mean_par2_s,mean_capped_s,mean_family_par2_gain_s,faster_over_10pct,slower_over_10pct
+held-out,stay,5,0,3,0,0,1,4,2,1,4,0,0,0.56629333325,0.56629333325,0.0,0,0
+held-out,activate,5,0,3,0,0,1,4,2,1,4,0,0,0.5615425832500001,0.5615425832500001,0.004750749999999991,1,0
+held-out,selector,5,0,3,0,0,1,4,2,1,4,0,0,0.56629333325,0.56629333325,0.0,0,0

@@ -123,8 +123,21 @@ void Solver::encReadInstance() {
   encReadSkip.clear();
   encReadVar.assign((size_t)nv, 0);
   encReadBack = encReadUnit = encReadChanged = encReadHard = encReadClauses = 0;
-  // the occurrences of each free literal in the clauses that are neither removed nor satisfied
-  std::vector<std::vector<CRef>> occ(2 * (size_t)nv);
+  // Only free allSoftLits that also occur in nonUnitSoftLits are tested for a definition.
+  // Index both signs of those variables, including occurrences outside the possible definition.
+  std::vector<int> defSlot;
+  int nDefs = 0;
+  if (nonUnitSoftLits.size() > 0) {
+    const int nonUnit = -2;
+    defSlot.assign(nv, -1);
+    for (int i = 0; i < nonUnitSoftLits.size(); i++) defSlot[var(nonUnitSoftLits[i])] = nonUnit;
+    for (int i = 0; i < allSoftLits.size(); i++) {
+      const Lit p = allSoftLits[i];
+      if (defSlot[var(p)] == nonUnit && value(p) == l_Undef) defSlot[var(p)] = nDefs++;
+    }
+  }
+  struct DefOcc { std::vector<CRef> bySign[2]; };
+  std::vector<DefOcc> occ(nDefs);
   for (int i = 0; i < clauses.size(); i++) {
     const CRef cr = clauses[i];
     if (removed(cr)) continue;
@@ -133,22 +146,25 @@ void Solver::encReadInstance() {
     for (int k = 0; k < c.size() && !sat; k++) sat = value(c[k]) == l_True;
     if (sat) continue;
     encReadClauses++;
-    for (int k = 0; k < c.size(); k++)
-      if (value(c[k]) == l_Undef) occ[toInt(c[k])].push_back(cr);
+    if (nDefs > 0)
+      for (int k = 0; k < c.size(); k++) {
+        const Lit l = c[k];
+        const int slot = defSlot[var(l)];
+        if (slot >= 0) occ[slot].bySign[sign(l)].push_back(cr);
+      }
   }
-  std::vector<char> nonUnit((size_t)nv, 0);
-  for (int i = 0; i < nonUnitSoftLits.size(); i++) nonUnit[var(nonUnitSoftLits[i])] = 1;
   std::vector<Lit> C, rest;
   for (int i = 0; i < allSoftLits.size(); i++) {
     const Lit p = allSoftLits[i];
     if (value(p) != l_Undef) continue;
     bool read = false;
-    if (nonUnit[var(p)] && occ[toInt(~p)].size() == 1) {
-      const Clause& d = ca[occ[toInt(~p)][0]];
+    const int slot = nDefs > 0 ? defSlot[var(p)] : -1;
+    if (slot >= 0 && occ[slot].bySign[!sign(p)].size() == 1) {
+      const Clause& d = ca[occ[slot].bySign[!sign(p)][0]];
       C.clear();
       for (int k = 0; k < d.size(); k++)
         if (d[k] != ~p && value(d[k]) == l_Undef) C.push_back(d[k]);
-      const std::vector<CRef>& pos = occ[toInt(p)];
+      const std::vector<CRef>& pos = occ[slot].bySign[sign(p)];
       bool ok = !C.empty() && pos.size() == C.size();
       rest.clear();
       for (size_t k = 0; ok && k < pos.size(); k++) {  // each (p v -l), with only these two literals free
@@ -170,7 +186,7 @@ void Solver::encReadInstance() {
       }
       if (ok) {
         encReadSoft.push_back(C);
-        encReadSkip.push_back(occ[toInt(~p)][0]);
+        encReadSkip.push_back(occ[slot].bySign[!sign(p)][0]);
         for (CRef cr : pos) encReadSkip.push_back(cr);
         encReadVar[var(p)] = 1;
         encReadBack++;
@@ -179,7 +195,7 @@ void Solver::encReadInstance() {
     }
     if (!read) {
       encReadSoft.push_back(std::vector<Lit>(1, p));
-      if (nonUnit[var(p)]) encReadChanged++;
+      if (slot >= 0) encReadChanged++;
       else encReadUnit++;
     }
   }
@@ -939,7 +955,7 @@ static void encMemLine(const char* when, double cpu) {
   fflush(stdout);
 }
 
-void Solver::encInit() {
+bool Solver::encInit() {
   // Called in addHardClausesForSoftClauses before MaxCDCL turns the soft clauses into soft literals,
   // after its preprocessing: clauses holds the hard clauses left, softClauses the soft clauses. The
   // constraints follow tools/analysis/c17_inventory.py (build, classify_void): Lemma 2.4' in the
@@ -958,6 +974,19 @@ void Solver::encInit() {
     const double t = cpuTime();
     tStage[k] += t - tLap;
     tLap = t;
+  };
+
+  // Every feasible instance has an optimum satisfying these units. A contradictory unit or
+  // hard propagation conflict therefore proves infeasibility. A soft bound hit is separate.
+  auto applyUnits = [&](const std::vector<Lit>& units) {
+    assert(decisionLevel() == 0);
+    const int before = trail.size();
+    for (Lit u : units)
+      if (!enqueue(u)) return false;
+    if (trail.size() == before) return true;
+    const bool consistent = propagate() == CRef_Undef;
+    softConflictFlag = false;
+    return consistent;
   };
   const int n = nVars();
   if (!encUnitsOnly) encAuxLo = n;  // C18, step 6: the auxiliary variables are n, n + 1, ... (encNewAux); C53 step
@@ -1036,7 +1065,6 @@ void Solver::encInit() {
 
   std::vector<EncC> cs;    // the constraints of the round (EncC, above)
   std::vector<EncC> ns;    // C33: the non-strict constraints of the round (-acdc-nonstrict)
-  std::vector<Lit> units;  // C18, step 7c: the fixed literals are set during the rounds; empty here
   std::string dumpLines;   // the last round's constraint lines for -acdc-encode-dump
   // C51 (24 Nov): pass 1's output, in the order of the variables: a dump line (a variable gone, a constraint void by
   // its count) or a constraint, finished in pass 3 after the tests (res: per escape, 1 when refuted)
@@ -1476,28 +1504,14 @@ void Solver::encInit() {
     if (encDormant()) {  // C39, step 1: no literal is set at level 0; the round's units stay dormant
       encEscDead = deadRound;
       encDormUnits.insert(encDormUnits.end(), fix.begin(), fix.end());
-      encTrialFix = fix;  // C39, step 2: for the conflict check
+      if (!encWarm) encTrialFix = fix;  // C39, step 2: for the conflict check
       break;
     }
     if (fix.empty()) {  // the last round: its constraints are written
       encEscDead = deadRound;
       break;
     }
-    bool enq = false;
-    for (Lit u : fix) {
-      if (value(u) == l_True) continue;
-      assert(value(u) == l_Undef && "C18: a unit of encInit is false at level 0");
-      if (value(u) == l_Undef) {
-        uncheckedEnqueue(u);
-        enq = true;
-      }
-    }
-    if (enq) {
-      CRef confl = propagate();
-      assert(confl == CRef_Undef);
-      (void)confl;
-      softConflictFlag = false;
-    }
+    if (!applyUnits(fix)) return ok = false;
     lap(4);
   }
   if (encUnitsOnly) {  // C53, step 2c: the loop's run of the units only: the rounds above set them; nothing is written
@@ -1508,7 +1522,7 @@ void Solver::encInit() {
            encEscTests);
     fflush(stdout);
     encTime += cpuTime() - t0;
-    return;
+    return true;
   }
   if (encDump) {  // the formula the constraints are computed from (tools/analysis/c18_encode_test.py)
     printf("c acdc-enc vars %d\n", n);
@@ -1544,7 +1558,7 @@ void Solver::encInit() {
   }
   delete encWritten;  // C47 step 2
   encWritten = nullptr;
-  if (encDormant()) {  // C39, step 2: the definitions of the dormant constraints, for the conflict check
+  if (encDormant() && !encWarm) {  // the legacy trial evaluates the definitions, warm sampling reads emitted CNF
     for (const EncC& c : cs) {
       EncT t;
       t.pref = c.pref;
@@ -1623,30 +1637,9 @@ void Solver::encInit() {
   encFlush();
   lap(9);
 
-  // The units at level 0, propagated at once, as simplifyOriginalClauses propagates the units it
-  // finds: the fixed preferred literals and the unit clauses of the encodings. The optimal assignment
-  // of Lemma 3.1 satisfies them, the encodings and the hard clauses, so there is no conflict. The soft
-  // conflict that propagate() may report here is MaxCDCL's test of the bound, UB, which still holds the
-  // parser's total weight: it fires when there is no soft clause (UB = 0), means nothing before the
-  // soft literals exist, and is cleared.
-  units.insert(units.end(), encPendingUnits.begin(), encPendingUnits.end());
-  std::vector<Lit>().swap(encPendingUnits);  // C21 (the review's Q4.9): consumed, not read again
-  assert(!encDormant() || units.empty());  // C39: dormant units go to encDormUnits, nothing is set here
-  bool enq = false;
-  for (Lit u : units) {
-    if (value(u) == l_True) continue;
-    assert(value(u) == l_Undef && "C18: a unit of encInit is false at level 0");
-    if (value(u) == l_Undef) {
-      uncheckedEnqueue(u);
-      enq = true;
-    }
-  }
-  if (enq) {
-    CRef confl = propagate();
-    assert(confl == CRef_Undef);
-    (void)confl;
-    softConflictFlag = false;
-  }
+  assert(!encDormant() || encPendingUnits.empty());  // Dormant units go to encDormUnits.
+  if (!applyUnits(encPendingUnits)) return ok = false;
+  std::vector<Lit>().swap(encPendingUnits);
   lap(10);
   printf("c acdc-time copies %.2f candidates %.2f tests %.2f finish %.2f units %.2f select %.2f escapes %.2f "
          "constraints %.2f inline %.2f flush %.2f rest %.2f total %.2f rounds %" PRIu64 "\n",
@@ -1656,6 +1649,7 @@ void Solver::encInit() {
   encMemLine("end", cpuTime());
   encTime += cpuTime() - t0;  // C53, step 2c: summed over the calls (one call before step 2c)
   if (encDump) fflush(stdout);
+  return true;
 }
 
 // C47 step 2 (23 Nov): encInit's escape writer, a function of its own since a candidate written alone
@@ -2404,8 +2398,173 @@ void Solver::encWriteDummies(const std::vector<std::vector<Lit>>& H, const std::
   }
 }
 
+void Solver::trialDiscardAtRoot() {
+  assert(decisionLevel() == 0);
+  std::vector<std::vector<Lit>>().swap(encDormClauses);
+  std::vector<Lit>().swap(encDormUnits);
+  std::vector<char>().swap(encAuxNeg);
+  encOn = false;
+}
+
+bool Solver::trialActivateAtRoot() {
+  assert(encWarmDecided && feasible && decisionLevel() == 0);
+  const double start = cpuTime();
+  const Var sourceAux = encAuxLo;
+  const Var staticEnd = staticNbVars;
+  // MaxCDCL recycles its entire dynamic suffix for cardinality. A persistent
+  // variable can be appended only while that suffix is empty.
+  const bool canAllocate = nVars() == staticEnd;
+  encAuxLo = nVars();
+  std::vector<char> roles;
+  roles.swap(encAuxNeg);
+  std::vector<Var> real(roles.size(), var_Undef);
+  uint64_t added = 0, units = 0, subst = 0, eliminated = 0, sat = 0, auxSkipped = 0;
+  vec<Lit> ps;
+  std::vector<Lit> newAux;
+  auto attach = [&](const Lit* input, size_t size) -> bool {
+    ps.clear();
+    newAux.clear();
+    for (size_t i = 0; i < size; ++i) {
+      Lit l = input[i];
+      if (var(l) >= sourceAux) {
+        const size_t k = var(l) - sourceAux;
+        assert(k < roles.size());
+        if (!canAllocate) {
+          ++auxSkipped;
+          return true;
+        }
+        if (real[k] == var_Undef) {
+          newAux.push_back(l);
+          continue;
+        }
+        l = mkLit(real[k], sign(l));
+      } else {
+        l = getRpr(l);
+        subst += l != input[i];
+        // A forgotten variable or a recyclable representative cannot occur in
+        // a permanent clause. Drop the entire clause, including for a unit.
+        if (isEliminated(var(l)) || var(l) >= staticEnd) {
+          ++eliminated;
+          return true;
+        }
+      }
+      if (value(l) == l_True) {
+        ++sat;
+        return true;
+      }
+      if (value(l) == l_Undef) ps.push(l);
+    }
+    for (Lit l : newAux) {
+      const size_t k = var(l) - sourceAux;
+      if (real[k] == var_Undef) {
+        real[k] = newVar(roles[k], false);
+        encAuxNeg.push_back(roles[k]);
+        staticNbVars = nVars();
+      }
+      ps.push(mkLit(real[k], sign(l)));
+    }
+    sort(ps);
+    int j = 0;
+    for (int i = 0; i < ps.size(); ++i) {
+      if (j && ps[i] == ps[j - 1]) continue;
+      if (j && ps[i] == ~ps[j - 1]) {
+        ++sat;
+        return true;
+      }
+      ps[j++] = ps[i];
+    }
+    ps.shrink(ps.size() - j);
+    if (!j) return false;
+    if (j == 1) {
+      uncheckedEnqueue(ps[0]);
+      ++units;
+    } else {
+      encAttach(ps, -1);
+      ++added;
+    }
+    return true;
+  };
+
+  bool consistent = true;
+  for (Lit u : encDormUnits)
+    if (!(consistent = attach(&u, 1))) break;
+  if (consistent)
+    for (const auto& c : encDormClauses)
+      if (!(consistent = attach(c.data(), c.size()))) break;
+  std::vector<std::vector<Lit>>().swap(encDormClauses);
+  std::vector<Lit>().swap(encDormUnits);
+  // The incumbent belongs to the original problem. A conflict at this point
+  // closes its strict improvement bound. Keep that incumbent and its model.
+  if (consistent && units)
+    consistent = lPropagate() == CRef_Undef && !softConflictFlag;
+  printf("c acdc-activation {\"clauses\": %" PRIu64 ", \"units\": %" PRIu64 ", \"aux\": %zu"
+         ", \"remapped\": %" PRIu64 ", \"eliminated\": %" PRIu64 ", \"satisfied\": %" PRIu64
+         ", \"aux_skipped\": %" PRIu64 ", \"conflict\": %d, \"seconds\": %.6f}\n",
+         added, units, encAuxNeg.size(), subst, eliminated, sat, auxSkipped, !consistent, cpuTime() - start);
+  fflush(stdout);
+  return consistent;
+}
+
+// At geometrically spaced failed or open nodes, read a rotating, stratified
+// slice of the emitted clauses. Treat virtual and projected variables as
+// unavailable, and cap both representative-chain and CNF reads.
+void Solver::warmSample(WarmObservation& observation) {
+  const double sampleStart = cpuTime();
+  const size_t n = encDormClauses.size() + encDormUnits.size();
+  ++observation.samples;
+  const size_t count = std::min<size_t>(16, n);
+  for (size_t i = 0; i < count; ++i) {
+    const size_t k = (i * n / count + (observation.samples - 1) * 37) % n;
+    const bool unit = k < encDormUnits.size();
+    const Lit* begin = unit ? &encDormUnits[k] : encDormClauses[k - encDormUnits.size()].data();
+    const size_t len = unit ? 1 : encDormClauses[k - encDormUnits.size()].size();
+    size_t reads = 0, open = 0;
+    Lit openLits[64];
+    bool unknown = false, satisfied = false;
+    for (size_t j = 0; j < len; ++j) {
+      Lit l = begin[j];
+      if (reads == 64 || var(l) >= encAuxLo) {
+        unknown = true;
+        break;
+      }
+      ++reads;
+      while (rpr[toInt(l)] != lit_Undef && reads < 64) {
+        l = rpr[toInt(l)];
+        ++reads;
+      }
+      if (rpr[toInt(l)] != lit_Undef || isEliminated(var(l)) || dynVar(var(l))) {
+        unknown = true;
+        break;
+      }
+      if (value(l) == l_True) {
+        satisfied = true;
+        break;
+      }
+      if (value(l) == l_Undef) openLits[open++] = l;
+    }
+    observation.reads += reads;
+    if (unknown) ++observation.unknown;
+    else {
+      if (!satisfied && open > 1) {
+        std::sort(openLits, openLits + open);
+        open = std::unique(openLits, openLits + open) - openLits;
+        for (size_t j = 1; j < open; ++j)
+          if (openLits[j] == ~openLits[j - 1]) satisfied = true;
+      }
+      ++observation.checked;
+      observation.broken += !satisfied && open == 0;
+      observation.unit += !satisfied && open == 1;
+    }
+  }
+  warmObservationCpu += cpuTime() - sampleStart;
+}
+
 void Solver::trialConflict() {
-  // C39, step 2: called at every conflict of the trial, at the conflict's level, before the backtrack.
+  // Called before backtracking, with the conflict assignment still available.
+  if (encWarm) {
+    if (warmFailed.samples < 16 && conflicts == (uint64_t(1) << warmFailed.samples)) warmSample(warmFailed);
+    return;
+  }
   if (trialOver) return;
   if ((conflicts & 255) == 0 && cpuTime() >= encTrial) {
     trialOver = true;
@@ -2528,7 +2687,7 @@ void Solver::trialConflict() {
 
 void Solver::trialProbeStart() {
   // C39, step 3: called in search() after the propagation, without conflict, just before the lookahead.
-  if (trialOver || encTrialProbes <= 0 || trialPending) return;
+  if (encWarm || trialOver || encTrialProbes <= 0 || trialPending) return;
   const double now = cpuTime();
   if (now < trialNextProbe) return;
   trialNextProbe = now + encTrial / encTrialProbes;
@@ -2779,7 +2938,7 @@ void Solver::trialPrint() {
 }
 
 void Solver::encPrint() {
-  if (encDormant()) trialPrint();  // C39, step 2: when the run ends before the trial does
+  if (encTrial > 0) trialPrint();  // C39, step 2: when the run ends before the trial does
   printf("c acdc-encode {\"units\": %" PRIu64 ", \"one_clause\": %" PRIu64 ", \"counting\": %" PRIu64
          ", \"void_count\": %" PRIu64 ", \"void_alo\": %" PRIu64 ", \"skip_fixed\": %" PRIu64
          ", \"skip_gone\": %" PRIu64 ", \"form_plain\": %" PRIu64 ", \"form_seq\": %" PRIu64

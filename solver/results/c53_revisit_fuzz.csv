@@ -1,0 +1,7 @@
+draw,placement,drawn,four_reached,normal_calls,audit_calls,revisit_calls,revisit_audit_calls,normal_productive_audits,revisit_productive_audits,normal_audit_different_counts,revisit_audit_different_counts,revisit_vs_fullaudit_different_counts
+partial,0,67,63,204,468,232,484,2,0,2,0,0
+partial,1,67,67,347,887,373,913,2,0,3,3,3
+partial,2,66,63,311,823,331,839,1,0,0,0,0
+two,0,67,67,278,550,314,582,1,0,1,0,0
+two,1,67,67,480,1044,556,1092,8,0,7,1,1
+two,2,66,66,463,1037,549,1076,9,1,7,2,2

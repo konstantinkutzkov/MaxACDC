@@ -1,0 +1,4 @@
+split,policy,roster,unmeasured,no_checkpoint,zero_candidates,censored_prefix,censored_target,known_target,eligible_known_target,subsecond_eligible_pair,solved,unique_vs_stay,lost_vs_stay,mean_par2_s,mean_capped_s,mean_family_par2_gain_s,faster_over_10pct,slower_over_10pct
+development,stay,8,0,2,0,0,3,5,3,2,5,0,0,3.0110383250000003,3.0110383250000003,0.0,0,0
+development,activate,8,0,2,0,0,3,5,3,2,5,0,0,3.0407549250000003,3.0407549250000003,-0.02971660000000016,2,1
+development,selector,8,0,2,0,0,3,5,3,2,5,0,0,3.0110383250000003,3.0110383250000003,0.0,0,0

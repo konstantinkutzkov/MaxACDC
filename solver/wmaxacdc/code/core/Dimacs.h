@@ -30,6 +30,14 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 namespace Minisat {
 
+// The optional top weight must be on the header line, including for CRLF input.
+template <class B>
+static int64_t readWcnfTop(B& in) {
+  while (*in == ' ' || *in == '\t') ++in;
+  if (*in == '\r' || *in == '\n' || *in == EOF) return 0;
+  return parseUint64(in);
+}
+
 //=================================================================================================
 // DIMACS Parser:
 
@@ -93,6 +101,9 @@ class Parser {
     solver_.nbOriginalVars = solver_.nVars();
   }
 
+  virtual void onDeclaredVars(int) {}
+  virtual int parsedVars() const { return solver_.nVars(); }
+
   virtual void onParseVar(int var) {
     while (var >= solver_.nVars()) {
       solver_.newVar();
@@ -154,21 +165,18 @@ class Parser {
       nbVars = parseInt(in_);
       clauses = parseInt(in_);
       inst_type_ = 1;
-      while (*in_ == 32) ++in_;
-      if (*in_ != '\n') {
-        hardWeight = parseUint64(in_);
-      }
+      hardWeight = readWcnfTop(in_);
       onParseMetaData(hardWeight);
     } else {
       printf("PARSE ERROR! Unexpected char: %c\n", *in_), exit(3);
     }
 
+    onDeclaredVars(nbVars);
     for (;;) {
       skipWhitespace(in_);
       if (*in_ == EOF)
         break;
-      else if (*in_ == 'p') {
-      } else if (*in_ == 'c' || *in_ == 'p')
+      else if (*in_ == 'c' || *in_ == 'p')
         skipLine(in_);
       else {
         cnt++;
@@ -182,7 +190,7 @@ class Parser {
         }
       }
     }
-    if (nbVars != solver_.nVars())
+    if (nbVars != parsedVars())
       fprintf(stderr,
               "WARNING! DIMACS header mismatch: wrong number of variables.\n");
     if (cnt != clauses)
@@ -252,11 +260,7 @@ static void check_solution_DIMACS_main(B& in, Solver& S) {
       } else if (eagerMatch(in, "wcnf")) {
         vars = parseInt(in);
         clauses = parseInt(in);
-        while (*in == 32) ++in;
-        if (*in == '\n')
-          S.hardWeight = 0;
-        else
-          S.hardWeight = parseInt(in);
+        S.hardWeight = readWcnfTop(in);
         S.instanceType = 1;
         newFormat = false;
       } else {

@@ -1,0 +1,10 @@
+instance,file,release,seed,optimum,ordinary_prep_cpu_s,ordinary_search_cpu_s,ordinary_user_cpu_s,ordinary_wall_s,ordinary_conflicts,c53_p0_prep_cpu_s,c53_p0_search_cpu_s,c53_p0_user_cpu_s,c53_p0_wall_s,c53_p0_conflicts,ordinary_status,c53_p0_status,ordinary_cpu_limit_s,c53_p0_cpu_limit_s
+circuit-debugging,data/mse/collection/files/a2bc02ec50e92e85b7218f2afe7fd2b7.wcnf.xz,65b978890dd1,default,1,8.381,29.909647,38.290647,39.01081,966,,,604.699688,612.2675,,optimum,cpu-limit,180,600
+reg4,data/converted/data/generated/maxcut-reg4/maxcut-reg4_s3.mc.wcnf,65b978890dd1,default,40,0.006,11.093629,11.099629,11.4676,36788,0.007,11.822151,11.829151,11.97479,38526,optimum,optimum,60,60
+program-disambiguation,data/mse/collection/files/bd455c48d9b8cfd3addf543a847eded1.wcnf.xz,65b978890dd1,default,0,3.053,0.068264,3.121264,3.15648,1688,6.768,0.100413,6.868413,6.93251,6857,optimum,optimum,60,60
+tpr,data/mse/collection/files/df62ff26ffd87d980fa08d17e27ac370.wcnf.xz,65b978890dd1,default,83,1.672,0.318274,1.990274,2.01629,876,4.352,0.308834,4.660834,4.69894,858,optimum,optimum,60,60
+oblique-decision-trees,data/mse/collection/files/cec8d37d09ef7098b2ab993adc0cad2c.wcnf.xz,65b978890dd1,default,1,0.206,0.010188,0.216188,0.23504,205,1.183,0.009586,1.192586,1.21485,195,optimum,optimum,60,60
+packup,data/mse/collection/files/9fc734d7baae62b1d3d4bac4e5255eae.wcnf.xz,65b978890dd1,default,447,0.383,0.296433,0.679433,0.70006,256,0.43,0.201448,0.631448,0.65337,404,optimum,optimum,60,60
+drmx-cryptogen,data/mse/collection/files/f25d7efb6c2da42178173aad4888ee57.wcnf.xz,65b978890dd1,default,9288,0.508,1.084201,1.592201,1.62026,20656,0.479,0.572162,1.051162,1.07482,15925,optimum,optimum,60,60
+optimizing-bdds,data/mse/collection/files/797989a68d696c5cef459153fad5ca9a.wcnf.xz,65b978890dd1,default,60,1.475,3.21657,4.69157,4.73303,12513,1.517,3.369903,4.886903,4.93123,15574,optimum,optimum,60,60
+security-weakness-witnesses,data/mse/collection/files/c8516bbef43076abd714a50af25ee87b.wcnf.xz,65b978890dd1,default,9,0.378,0.011751,0.389751,0.42694,0,0.378,0.011725,0.389725,0.4275,0,optimum,optimum,60,60

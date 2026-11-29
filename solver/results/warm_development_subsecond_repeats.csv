@@ -1,0 +1,13 @@
+family,instance,hash,round,first_arm,checkpoint_fingerprint,candidates,stay_verified,activate_verified,optimum,stay_common_par2_s,activate_common_par2_s,gain_s,activate_over_10pct_faster,activate_over_10pct_slower,raw_dir
+bcp,bcp-5c54168e45,5c54168e45c95d9a2b0a2e86dc293307,1,stay,1fdc2657d4bf62f6,744,yes,yes,75,0.121961,0.018799,0.103162,1,0,raw/warm_subsecond_repeats_01/round1
+drmx-atmostk,drmx-atmostk-35bb5a0b87,35bb5a0b8772f57d63f309797be92395,1,activate,6029b53ce84f9bef,302,yes,yes,28,0.500224,0.518654,-0.01843,0,0,raw/warm_subsecond_repeats_01/round1
+bcp,bcp-5c54168e45,5c54168e45c95d9a2b0a2e86dc293307,2,activate,1fdc2657d4bf62f6,744,yes,yes,75,0.021704,0.104025,-0.082321,0,1,raw/warm_subsecond_repeats_01/round2
+drmx-atmostk,drmx-atmostk-35bb5a0b87,35bb5a0b8772f57d63f309797be92395,2,stay,6029b53ce84f9bef,302,yes,yes,28,0.521588,0.539888,-0.0183,0,0,raw/warm_subsecond_repeats_01/round2
+bcp,bcp-5c54168e45,5c54168e45c95d9a2b0a2e86dc293307,3,stay,1fdc2657d4bf62f6,744,yes,yes,75,0.109275,0.024475,0.0848,1,0,raw/warm_subsecond_repeats_01/round3
+drmx-atmostk,drmx-atmostk-35bb5a0b87,35bb5a0b8772f57d63f309797be92395,3,activate,6029b53ce84f9bef,302,yes,yes,28,0.562171,0.52428,0.037891,0,0,raw/warm_subsecond_repeats_01/round3
+bcp,bcp-5c54168e45,5c54168e45c95d9a2b0a2e86dc293307,4,activate,1fdc2657d4bf62f6,744,yes,yes,75,0.023048,0.219,-0.195952,0,1,raw/warm_subsecond_repeats_01/round4
+drmx-atmostk,drmx-atmostk-35bb5a0b87,35bb5a0b8772f57d63f309797be92395,4,stay,6029b53ce84f9bef,302,yes,yes,28,0.508059,0.65109,-0.143031,0,1,raw/warm_subsecond_repeats_01/round4
+bcp,bcp-5c54168e45,5c54168e45c95d9a2b0a2e86dc293307,5,stay,1fdc2657d4bf62f6,744,yes,yes,75,0.191146,0.054369,0.136777,1,0,raw/warm_subsecond_repeats_01/round5
+drmx-atmostk,drmx-atmostk-35bb5a0b87,35bb5a0b8772f57d63f309797be92395,5,activate,6029b53ce84f9bef,302,yes,yes,28,0.572512,0.527954,0.044558,0,0,raw/warm_subsecond_repeats_01/round5
+bcp,bcp-5c54168e45,5c54168e45c95d9a2b0a2e86dc293307,6,activate,1fdc2657d4bf62f6,744,yes,yes,75,0.033306,0.121328,-0.088022,0,1,raw/warm_subsecond_repeats_01/round6
+drmx-atmostk,drmx-atmostk-35bb5a0b87,35bb5a0b8772f57d63f309797be92395,6,stay,6029b53ce84f9bef,302,yes,yes,28,0.563361,0.660959,-0.097598,0,1,raw/warm_subsecond_repeats_01/round6

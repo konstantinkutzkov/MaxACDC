@@ -32,3 +32,5 @@
 -acdc-encode -acdc-preprocess -acdc-drop-observe -acdc-drop-first=1 -acdc-use=/dev/null   # C53 step 2: every constraint held back and released, with the observe mode and the counters
 -acdc-encode -acdc-max-delay=5 -acdc-budget=2 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only -acdc-nonstrict -acdc-nonstrict-budget=2 -acdc-preprocess -acdc-prep-clauses=0 -no-acdc-prep-esc-long -acdc-prep-plain=16   # C53 step 2c (28 Nov): our clauses at once, the loop run to the end with our encoder's units and MaxCDCL's probing, our clauses not shortened
 -acdc-encode -acdc-preprocess -acdc-prep-clauses=1   # C53 step 2c: our clauses written after the loop on the final formula, then the loop again
+-no-acdc-low-degree   # Plain MaxCDCL (no encoder and no projection).
+-no-acdc-low-degree -acdc-encode -acdc-max-delay=5 -acdc-budget=2 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only -acdc-nonstrict -acdc-nonstrict-budget=2

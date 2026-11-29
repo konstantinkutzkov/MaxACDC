@@ -49,6 +49,7 @@ import acdcw as A  # noqa: E402
 import c17_inventory as inv  # noqa: E402
 from c18_encode_test import extends  # noqa: E402
 from fuzz import instance_text, random_instance  # noqa: E402
+from solver_input import original_input_flags  # noqa: E402
 from wcnf import read as wcnf_read  # noqa: E402
 
 SOLVER = HERE.parents[1]
@@ -94,8 +95,8 @@ def parse_dump(text):
 
 
 def run(binary, flags, path, limit=20):
-    out = subprocess.run([str(binary)] + flags + ["-acdc-encode-dump", f"-cpu-lim={limit}", str(path)],
-                         capture_output=True, text=True, timeout=10 * limit + 60).stdout
+    cmd = [str(binary), *original_input_flags(binary), *flags, "-acdc-encode-dump", f"-cpu-lim={limit}", str(path)]
+    out = subprocess.run(cmd, capture_output=True, text=True, timeout=10 * limit + 60).stdout
     return parse_dump(out)
 
 
@@ -364,8 +365,8 @@ def do_maxacdc(args):
             for flags in configs:
                 mine = run(args.binary, flags + (["-acdc-delay-maxacdc"] if "-acdc-max-delay=5" in flags else [])
                            + (["-acdc-orient-short"] if args.orient_short else []), path)
-                out = subprocess.run([str(args.maxacdc)] + flags + ["-acdc-encode-dump", str(path)], capture_output=True,
-                                     text=True, timeout=120).stdout
+                cmd = [str(args.maxacdc), *original_input_flags(args.maxacdc), *flags, "-acdc-encode-dump", str(path)]
+                out = subprocess.run(cmd, capture_output=True, text=True, timeout=120).stdout
                 theirs = parse_dump(out.replace("c acdc-enc soft ", "c acdc-enc soft 1 "))
                 if mine["vars"] is None or theirs["vars"] is None:
                     outcome["no dump"] += 1

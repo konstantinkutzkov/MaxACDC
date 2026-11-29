@@ -6,7 +6,7 @@ once and record the number of instructions permanently for each instance. Not th
     python3 tools/analysis/maxcdcl_baseline.py run --instance NAME=PATH [NAME=PATH ...] [--seeds 30] [--jobs 4]
     python3 tools/analysis/maxcdcl_baseline.py show
 
-MaxCDCL is the fork without switches (maxacdc/code/simp/maxacdc), run with -rnd-seed under /usr/bin/time -l, as in the
+MaxCDCL is the fork with its ACDC encoder and low-degree input pass disabled, run with -rnd-seed under /usr/bin/time -l, as in the
 grids (tools/analysis/c13_grid.py). A run is made only for an (instance, seed) pair that is not in the store, and a
 stored row is never replaced: the grids read MaxCDCL's numbers from here and never run it again. Its search does not
 depend on our switches (the runs without them repeat the earlier grids' conflicts, decisions and propagations); the

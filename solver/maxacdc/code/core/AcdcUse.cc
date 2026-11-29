@@ -561,8 +561,8 @@ Solver::PrepFp Solver::prepFingerprint() {
 // -acdc-preprocess MaxCDCL's simplifications run in rounds until a whole round changes nothing. A round: the
 // elimination (eliminate(): MaxCDCL's backward subsumption and equivalent literals, then its elimination rounds, swept
 // again as long as a sweep changes the formula), then the shortening of the original clauses
-// (simplifyOriginalClauses). A procedure runs only when the formula differs from what its own last run left: run on
-// the same formula, it would find nothing. Each run is a step of `c prep` (r<round>_elimination,
+// (simplifyOriginalClauses). By default a procedure runs only when the formula differs from what its own last run
+// left. With -acdc-prep-audit, a full round checks that stopping decision. Each run is a step of `c prep` (r<round>_elimination,
 // r<round>_vivification). The shortening's first run is MaxCDCL's own, before the incompatible soft literals;
 // prepFpViv is what it left.
 bool Solver::prepFixpoint() {
@@ -570,11 +570,14 @@ bool Solver::prepFixpoint() {
   // the elimination runs at least once in each call
   PrepFp fpElim;
   bool elimRan = false;
+  bool audit = false;
+  // The only formula changes in this loop happen in the four procedures below. Each one updates f; carry its
+  // value into the next round. A second invocation after releasing clauses gets a fresh initial fingerprint.
+  PrepFp f = prepFingerprint();
   for (;;) {
     prepRounds++;
-    bool changed = false;
-    PrepFp f = prepFingerprint();
-    if ((!elimRan || !(f == fpElim)) && !((prepPlain & 1) && prepElimDone)) {
+    bool elimChanged = false, vivChanged = false, encChanged = false, probeChanged = false;
+    if ((audit || !elimRan || !(f == fpElim)) && !((prepPlain & 1) && prepElimDone)) {
       prepBegin(("r" + std::to_string(prepRounds) + "_elimination").c_str());
       if (prepPlain & 1) {  // MaxCDCL's elimination, once (its sweep and budgets: the loop's rules are off for it)
         prepLoop = false;
@@ -587,36 +590,37 @@ bool Solver::prepFixpoint() {
       fpElim = prepFingerprint();
       prepEnd();
       elimRan = true;
-      if (!(fpElim == f)) changed = true;
+      elimChanged = !(fpElim == f);
       f = fpElim;
     }
-    if (!(prepPlain & 2) && !(f == prepFpViv)) {
+    if (!(prepPlain & 2) && (audit || !(f == prepFpViv))) {
       prepBegin(("r" + std::to_string(prepRounds) + "_vivification").c_str());
       if (!simplifyOriginalClauses()) return false;
       prepFpViv = prepFingerprint();
       prepEnd();
-      if (!(prepFpViv == f)) changed = true;
+      vivChanged = !(prepFpViv == f);
       f = prepFpViv;
     }
     // C53, step 2c: our encoder, its units only, on the formula read back as the problem MaxCDCL's search solves
-    if (encOn && !encDormant() && !(prepPlain & 4) && !(f == prepFpEnc)) {
+    if (encOn && !encDormant() && !(prepPlain & 4) && (audit || !(f == prepFpEnc))) {
       prepBegin(("r" + std::to_string(prepRounds) + "_encoder").c_str());
       const bool after0 = encAfter;
       encAfter = true;
       encUnitsOnly = true;
       encReadInstance();
-      encInit();
+      const bool consistent = encInit();
       encUnitsOnly = false;
       encAfter = after0;
+      if (!consistent) return false;
       prepEncRuns++;
       prepFpEnc = prepFingerprint();
       prepEnd();
-      if (!(prepFpEnc == f)) changed = true;
+      encChanged = !(prepFpEnc == f);
       f = prepFpEnc;
     }
     // C53, step 2c: MaxCDCL's probing (failedLiteralDetection: failed literals, literals implied both ways, equivalent
     // literals, which the next elimination substitutes), one complete pass per run
-    if (!(prepPlain & 8) && !(f == prepFpProbe)) {
+    if (!(prepPlain & 8) && (audit || !(f == prepFpProbe))) {
       prepBegin(("r" + std::to_string(prepRounds) + "_probing").c_str());
       // the decision heaps hold every free decision variable, so that the pass probes them all (MaxCDCL builds them
       // when its search starts, rebuildOrderHeap, and builds them again then)
@@ -624,9 +628,19 @@ bool Solver::prepFixpoint() {
       if (!failedLiteralDetection()) return false;
       prepFpProbe = prepFingerprint();
       prepEnd();
-      if (!(prepFpProbe == f)) changed = true;
+      probeChanged = !(prepFpProbe == f);
+      f = prepFpProbe;
     }
-    if (!changed) break;
+    const bool changed = elimChanged || vivChanged || encChanged || probeChanged;
+    if (audit) {
+      printf("c prep-audit {\"round\": %d, \"changed\": %d, \"elimination\": %d, \"vivification\": %d, "
+             "\"encoder\": %d, \"probing\": %d}\n", prepRounds, changed, elimChanged, vivChanged, encChanged, probeChanged);
+      fflush(stdout);
+    }
+    if (!changed && (!prepAudit || audit)) break;
+    // An ordinary unchanged round requests confirmation. A productive audit resumes normal scheduling, so all
+    // downstream reductions are applied and the next stopping decision is checked again.
+    audit = !changed;
     if (prepRounds >= 100000) {  // a guard against a defect only: every change removes a variable or a literal
       printf("c prep-loop stopped after %d rounds (a defect: the rounds should end by themselves)\n", prepRounds);
       break;

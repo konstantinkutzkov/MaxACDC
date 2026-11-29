@@ -1,0 +1,83 @@
+--- a/solver/maxacdc/code/core/AcdcUse.cc
++++ b/solver/maxacdc/code/core/AcdcUse.cc
+@@ -598,10 +598,10 @@
+ // -acdc-preprocess MaxCDCL's simplifications run in rounds until a whole round changes nothing. A round: the
+ // elimination (eliminate(): MaxCDCL's backward subsumption and equivalent literals, then its elimination rounds, swept
+ // again as long as a sweep changes the formula), then the shortening of the original clauses
+-// (simplifyOriginalClauses). By default a procedure runs only when the formula differs from what its own last run
+-// left. With -acdc-prep-audit, a full round checks that stopping decision. Each run is a step of `c prep` (r<round>_elimination,
++// (simplifyOriginalClauses). By default a procedure runs only when the formula differs from the input to its
++// last run. With -acdc-prep-audit, a full round checks that stopping decision. Each run is a step of `c prep` (r<round>_elimination,
+ // r<round>_vivification). The shortening's first run is MaxCDCL's own, before the incompatible soft literals;
+-// prepFpViv is what it left.
++// prepFpViv is the input to that first run.
+ bool Solver::prepFixpoint() {
+   // C53, step 2c: called again after our clauses come in (-acdc-prep-clauses 1 and 2); the rounds go on counting, and
+   // the elimination runs at least once in each call
+@@ -624,19 +624,19 @@
+         if (!ok1) return false;
+       } else if (!eliminate())
+         return false;
+-      fpElim = prepFingerprint();
++      fpElim = f;  // input last tested; a productive one-pass rule may apply again
++      f = prepFingerprint();
+       prepEnd();
+       elimRan = true;
+       elimChanged = !(fpElim == f);
+-      f = fpElim;
+     }
+     if (!(prepPlain & 2) && (audit || !(f == prepFpViv))) {
+       prepBegin(("r" + std::to_string(prepRounds) + "_vivification").c_str());
+       if (!simplifyOriginalClauses()) return false;
+-      prepFpViv = prepFingerprint();
++      prepFpViv = f;  // input last tested; a productive one-pass rule may apply again
++      f = prepFingerprint();
+       prepEnd();
+       vivChanged = !(prepFpViv == f);
+-      f = prepFpViv;
+     }
+     // C53, step 2c: our encoder, its units only, on the formula read back as the problem MaxCDCL's search solves
+     if (encOn && !encDormant() && !(prepPlain & 4) && (audit || !(f == prepFpEnc))) {
+@@ -649,10 +649,10 @@
+       encAfter = after0;
+       if (!consistent) return false;
+       prepEncRuns++;
+-      prepFpEnc = prepFingerprint();
++      prepFpEnc = f;  // input last tested; a productive one-pass rule may apply again
++      f = prepFingerprint();
+       prepEnd();
+       encChanged = !(prepFpEnc == f);
+-      f = prepFpEnc;
+     }
+     // C53, step 2c: MaxCDCL's probing (failedLiteralDetection: failed literals, literals implied both ways, equivalent
+     // literals, which the next elimination substitutes), one complete pass per run
+@@ -662,10 +662,10 @@
+       // when its search starts, rebuildOrderHeap, and builds them again then)
+       rebuildOrderHeap();
+       if (!failedLiteralDetection()) return false;
+-      prepFpProbe = prepFingerprint();
++      prepFpProbe = f;  // input last tested; a productive one-pass rule may apply again
++      f = prepFingerprint();
+       prepEnd();
+       probeChanged = !(prepFpProbe == f);
+-      f = prepFpProbe;
+     }
+     const bool changed = elimChanged || vivChanged || encChanged || probeChanged;
+     if (audit) {
+--- a/solver/maxacdc/code/core/Solver.cc
++++ b/solver/maxacdc/code/core/Solver.cc
+@@ -8426,13 +8426,13 @@
+   prepEnd();
+ 
+   prepBegin("vivification");  // MaxACDC (C53, step 1)
++  if (prepLoop) prepFpViv = prepFingerprint();  // input tested by this first shortening pass
+   if (!simplifyOriginalClauses()) {
+ #ifdef BIN_DRUP
+     if (drup_file) binDRUP_flush(drup_file);
+ #endif
+     return false;  // l_False;
+   }
+-  if (prepLoop) prepFpViv = prepFingerprint();  // MaxACDC (C53, step 2b): what the shortening left, for the loop
+   prepEnd();
+ 
+   prepBegin("incompatible_soft");  // MaxACDC (C53, step 1)

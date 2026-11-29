@@ -49,6 +49,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent))
 import c18_grid as G  # noqa: E402
 import maxcdcl_baseline as mb  # noqa: E402
+from solver_input import original_input_flags  # noqa: E402
 from wcnf import read as wcnf_read, write_wcnf  # noqa: E402
 
 g = G.g
@@ -395,7 +396,7 @@ def do_maxcdcl(a):
 
     def task(j):
         grp, fam, path = j
-        row = run_one(binary, path, [], SEED, LIMIT, MAXCDCL_RAW)
+        row = run_one(binary, path, original_input_flags(binary), SEED, LIMIT, MAXCDCL_RAW)
         row.update(group=grp, family=fam, instance=path, config="plain", seed=SEED, limit=LIMIT, binary_sha=bsha,
                    commit=cm)
         return row

@@ -1,0 +1,20 @@
+c Reduced warm_exactness short seed 9. The incumbent improves after installing both clauses and a unit.
+h -4 -1 0
+h 2 1 0
+1 4 7 0
+1 -3 0
+1 -9 -7 0
+1 -10 -3 0
+1 0
+1 -2 -7 0
+1 10 0
+1 -7 5 0
+1 3 -8 0
+1 -9 -5 0
+1 -8 3 7 0
+1 2 0
+1 -2 -3 0
+1 3 8 0
+1 1 -7 0
+1 -2 -4 0
+1 -8 10 0

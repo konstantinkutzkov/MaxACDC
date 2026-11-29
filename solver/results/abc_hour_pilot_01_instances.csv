@@ -1,0 +1,9 @@
+family,instance,hash,input,role,optimum
+circuit-debugging,circuit-a2bc02ec50,a2bc02ec50e92e85b7218f2afe7fd2b7,data/mse/collection/files/a2bc02ec50e92e85b7218f2afe7fd2b7.wcnf.xz,Priority control,1
+railway-timetabling,SingleDay_2,085bf43f01b852422f2804e3cfadc3e5,data/mse/collection/files/085bf43f01b852422f2804e3cfadc3e5.wcnf.xz,Fallback control,6150
+asp-optimization,Connect-0107,fadd7804a3c4213d2ae54187fb53f403,data/mse/collection/files/fadd7804a3c4213d2ae54187fb53f403.wcnf.xz,Outcome-blind within family,94
+inconsistency-measurement,im-forgetting-A-2-WS_300_16_90_30,eb4d2a530ccd59f2917cba220841d946,data/mse/collection/files/eb4d2a530ccd59f2917cba220841d946.wcnf.xz,Previous one-hour timeout for both solvers,34
+SeanSafarpour,SeanSafarpour-80c990ab54,80c990ab54e96b248ab29e8f1ad015b9,data/mse/collection/files/80c990ab54e96b248ab29e8f1ad015b9.wcnf.xz,Long prior gain,2
+judgment-aggregation,ja-maxham-preflib-00049-00000293,01deb2118dd569a7a3a4c6affbb86373,data/mse/collection/files/01deb2118dd569a7a3a4c6affbb86373.wcnf.xz,Outcome-blind within family,43
+ihs-pathological,ihs-5f89487e22,5f89487e224a81becab65339a007081c,data/mse/collection/files/5f89487e224a81becab65339a007081c.wcnf.xz,Prior gain across three seeds,38
+single-machine-scheduling,sms-a0f00d71a8,a0f00d71a8fea3f7276ff26dfc3e261e,data/mse/collection/files/a0f00d71a8fea3f7276ff26dfc3e261e.wcnf.xz,Near-tie control,75

@@ -1,0 +1,9 @@
+family,instance,hash,input,role,stratum,hard_clauses,soft_clauses,choice
+circuit-debugging,circuit-debugging-6bdbc55571,6bdbc55571802e3a02364a60bdc7d971,data/mse/collection/files/6bdbc55571802e3a02364a60bdc7d971.wcnf.xz,sibling,census,0,168471,C
+SeanSafarpour,SeanSafarpour-d92e0a0b5d,d92e0a0b5def26967fd12e5dc15ac345,data/mse/collection/files/d92e0a0b5def26967fd12e5dc15ac345.wcnf.xz,sibling,census,0,1581471,C
+max-cut,max-cut-116eca7dc4,116eca7dc4f0609074a7debd508ba94a,data/mse/collection/files/116eca7dc4f0609074a7debd508ba94a.wcnf.xz,outside pilot families,census,0,750,C
+max-cut,max-cut-f6c3969b3a,f6c3969b3a39b5627565c100c3cbe4e3,data/mse/maxcut/maxsat_instances/master_set/unweighted/maxcut/bipartite/maxcut-140-630-0.8-1.wcnf,outside pilot families,open,0,1258,C
+set-covering,set-covering-1104f1f5c1,1104f1f5c12f9257ad172cb9404784b5,data/mse/collection/files/1104f1f5c12f9257ad172cb9404784b5.wcnf.xz,outside pilot families,census,0,721,C
+set-covering,set-covering-119c43b966,119c43b96680bbca8eed5a3091409409,data/mse/set-covering/maxsat_instances/master_set/unweighted/set-covering/crafted/scpcyc/scpcyc06_maxsat.wcnf,outside pilot families,open,0,432,C
+ramsey-numbers,ramsey-numbers-9c8c005206,9c8c0052064e82366a9f734b970884e9,data/mse/collection/files/9c8c0052064e82366a9f734b970884e9.wcnf.xz,outside pilot families,census,0,210,C
+ramsey-numbers,ramsey-numbers-9df8d445ca,9df8d445ca8ad9442542c09166d0164b,data/mse/ramsey/maxsat_instances/master_set/unweighted/ramsey/ram_k3_n11.ra0.wcnf,outside pilot families,open,0,495,C

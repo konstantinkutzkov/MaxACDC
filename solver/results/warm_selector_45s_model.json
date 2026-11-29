@@ -1,0 +1,94 @@
+{
+  "deployment": "research only",
+  "coverage": {
+    "development": {
+      "roster": 8,
+      "known_target": 5,
+      "eligible_known_target": 3,
+      "subsecond_eligible_pair": 2,
+      "no_checkpoint": 2,
+      "censored_target": 3
+    }
+  },
+  "development_cross_validation": [
+    {
+      "max_depth": 0,
+      "family_par2_gain_s": 0.0,
+      "net_solves": 0
+    },
+    {
+      "max_depth": 1,
+      "family_par2_gain_s": 0.0,
+      "net_solves": 0
+    },
+    {
+      "max_depth": 2,
+      "family_par2_gain_s": 0.0,
+      "net_solves": 0
+    }
+  ],
+  "training_features": [
+    "conflicts",
+    "decisions",
+    "propagations",
+    "starts",
+    "incumbent",
+    "strict_ub",
+    "lb",
+    "soft_conflicts",
+    "lookaheads",
+    "lookahead_successes",
+    "lookahead_ticks",
+    "hard",
+    "soft",
+    "candidates",
+    "clauses",
+    "units",
+    "aux",
+    "samples",
+    "checked",
+    "unknown",
+    "unit",
+    "broken",
+    "reads"
+  ],
+  "training_instances": 1,
+  "training_families": 1,
+  "min_training_runtime_s": 1.0,
+  "selected_max_depth": null,
+  "tree": {
+    "action": "stay"
+  },
+  "development_out_of_fold_known_targets_only": {
+    "stay": {
+      "solved": 5,
+      "unique_vs_stay": 0,
+      "lost_vs_stay": 0,
+      "mean_par2_s": 3.0110383250000003,
+      "mean_capped_s": 3.0110383250000003,
+      "mean_family_par2_gain_s": 0.0,
+      "faster_over_10pct": 0,
+      "slower_over_10pct": 0
+    },
+    "activate": {
+      "solved": 5,
+      "unique_vs_stay": 0,
+      "lost_vs_stay": 0,
+      "mean_par2_s": 3.0407549250000003,
+      "mean_capped_s": 3.0407549250000003,
+      "mean_family_par2_gain_s": -0.02971660000000016,
+      "faster_over_10pct": 2,
+      "slower_over_10pct": 1
+    },
+    "selector": {
+      "solved": 5,
+      "unique_vs_stay": 0,
+      "lost_vs_stay": 0,
+      "mean_par2_s": 3.0110383250000003,
+      "mean_capped_s": 3.0110383250000003,
+      "mean_family_par2_gain_s": 0.0,
+      "faster_over_10pct": 0,
+      "slower_over_10pct": 0
+    }
+  }
+}

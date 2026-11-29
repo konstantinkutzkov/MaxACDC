@@ -38,6 +38,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import c19_dev as D  # noqa: E402
+from solver_input import original_input_flags  # noqa: E402
 import c35_enccheck as E  # noqa: E402
 import c46_check as C46  # noqa: E402
 import c49_enccheck as B  # noqa: E402
@@ -86,7 +87,8 @@ def enc_lines(text):
 def run_enc(binary, path, extra, outfile):
     text = ""
     for limit in LIMITS:
-        cmd = [str(binary)] + E.DEFAULT + extra + ["-acdc-encode-dump", "-rnd-seed=1", f"-cpu-lim={limit}", path]
+        cmd = [str(binary), *original_input_flags(binary), *E.DEFAULT, *extra,
+               "-acdc-encode-dump", "-rnd-seed=1", f"-cpu-lim={limit}", path]
         text = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=4 * limit + 120).stdout
         if complete(text):
             break

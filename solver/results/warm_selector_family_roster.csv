@@ -1,0 +1,14 @@
+family,instance,hash,input,role,stratum,variables,hard,soft
+bcp,bcp-5c54168e45,5c54168e45c95d9a2b0a2e86dc293307,data/mse/collection/files/5c54168e45c95d9a2b0a2e86dc293307.wcnf.xz,development,smallest census,150,373,150
+drmx-atmostk,drmx-atmostk-35bb5a0b87,35bb5a0b8772f57d63f309797be92395,data/mse/collection/files/35bb5a0b8772f57d63f309797be92395.wcnf.xz,development,smallest census,194,479,40
+frb,frb-7090f0b72a,7090f0b72a28dbd1e0603a58f1968181,data/mse/collection/files/7090f0b72a28dbd1e0603a58f1968181.wcnf.xz,development,smallest census,220,5601,220
+lights-out,lights-out-a472fe1291,a472fe1291e53715dc95cd18dbe3949c,data/mse/collection/files/a472fe1291e53715dc95cd18dbe3949c.wcnf.xz,development,smallest census,947,3113,225
+max-realizability-power-distribution-sparse,max-realizability-power-distribution-sparse-5cb2a6cbed,5cb2a6cbedea0d128ad24091af05fef5,data/mse/collection/files/5cb2a6cbedea0d128ad24091af05fef5.wcnf.xz,development,smallest census,203,1433,3
+minimizing-pentagons,minimizing-pentagons-0bd5ad46e5,0bd5ad46e514cbca1c9b67f3b65e580b,data/mse/collection/files/0bd5ad46e514cbca1c9b67f3b65e580b.wcnf.xz,development,smallest census,3458,35041,3003
+maximum-common-subgraph,maximum-common-subgraph-a08c9c43af,a08c9c43af031305f93219c581b10560,data/mse/collection/files/a08c9c43af031305f93219c581b10560.wcnf.xz,development,smallest census,550,14542,59
+maximum-common-subgraph,maximum-common-subgraph-7e028e8f4b,7e028e8f4b2ddf67d06184d2550aaf0a,data/mse/collection/files/7e028e8f4b2ddf67d06184d2550aaf0a.wcnf.xz,development,metadata open,1212,58703,39
+jobshop,jobshop-db8565c182,db8565c182a1d940a900734ca325b476,data/mse/collection/files/db8565c182a1d940a900734ca325b476.wcnf.xz,held-out,smallest census,35772,359553,130
+kbtree,kbtree-6a83fc5425,6a83fc54252f5ec2d080e36d59dda66f,data/mse/collection/files/6a83fc54252f5ec2d080e36d59dda66f.wcnf.xz,held-out,smallest census,280,364,643
+minimum-fill-in,minimum-fill-in-de9576b8fa,de9576b8fa08763095536f9b258b1580,data/mse/collection/files/de9576b8fa08763095536f9b258b1580.wcnf.xz,held-out,smallest census,594,2535,35
+minimum-fill-in,minimum-fill-in-cfccbc4b1c,cfccbc4b1c707e54e6079ac274241296,data/mse/collection/files/cfccbc4b1c707e54e6079ac274241296.wcnf.xz,held-out,metadata open,90752,963522,5021
+oblique-decision-trees,oblique-decision-trees-cec8d37d09,cec8d37d09ef7098b2ab993adc0cad2c,data/mse/collection/files/cec8d37d09ef7098b2ab993adc0cad2c.wcnf.xz,held-out,smallest census,528,21232,280

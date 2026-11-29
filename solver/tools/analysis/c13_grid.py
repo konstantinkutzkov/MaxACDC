@@ -9,7 +9,7 @@ given seed, do not depend on the load of the machine, and include the work of th
 the counters that explain them are recorded in every run. Running times are recorded, not compared.
 
 Configurations (the fork, maxacdc/code/simp/maxacdc):
-    plain    no switches: MaxCDCL 2026
+    plain    MaxCDCL on the original input
     check    -acdc-fixed: the constraints in the main search only
     c13      -acdc-fixed -acdc-lookahead: and in the first phase of the lookahead
     family   -acdc-fixed -acdc-clauses=1000000: every family written as permanent clauses (not for gnp-d16_s9,
@@ -35,6 +35,9 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from solver_input import original_input_flags  # noqa: E402
 
 SOLVER_DIR = Path(__file__).resolve().parents[2]
 REPO_DIR = SOLVER_DIR.parent
@@ -102,7 +105,8 @@ def parse_run(stdout: str, stderr: str) -> dict:
 
 def run_one(binary, instance, config, seed, timeout):
     path = REPO_DIR / INSTANCES[instance]
-    cmd = ["/usr/bin/time", "-l", str(binary), *CONFIGS[config], f"-rnd-seed={seed}", str(path)]
+    flags = original_input_flags(binary) + CONFIGS[config] if config == "plain" else CONFIGS[config]
+    cmd = ["/usr/bin/time", "-l", str(binary), *flags, f"-rnd-seed={seed}", str(path)]
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
     try:
         stdout, stderr = proc.communicate(timeout=timeout)

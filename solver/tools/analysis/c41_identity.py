@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""C41, step 1 (21 Nov): the identity check of the fork. Without switches, WMaxACDC must search as WMaxCDCL 2026
-does: the same o, s and v lines, conflicts, decisions and propagations, seed 1.
+"""C41, step 1 (21 Nov): the identity check of the fork. With the ACDC encoder and low-degree input pass disabled,
+WMaxACDC must search as WMaxCDCL 2026 does: the same o, s and v lines, conflicts, decisions and propagations, seed 1.
 
     python3 -I tools/analysis/c41_identity.py ising [--jobs 6] [--binary B]
     python3 -I tools/analysis/c41_identity.py random [--count 200] [--seed 1] [--jobs 6] [--binary B]
@@ -27,6 +27,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent))
 import c19_dev as D  # noqa: E402
+from solver_input import original_input_flags  # noqa: E402
 import fuzz  # noqa: E402
 
 FROZEN = D.RES / "raw" / "c07_screen" / "wmaxcdcl"
@@ -56,7 +57,7 @@ def differences(a_row, a_out, b_row, b_out):
 
 def run(binary, path, raw_dir, limit):
     raw_dir.mkdir(parents=True, exist_ok=True)
-    row = D.run_one(binary, path, [], 1, limit, raw_dir)
+    row = D.run_one(binary, path, original_input_flags(binary), 1, limit, raw_dir)
     out = (raw_dir / D.raw_name(path, 1)).read_text()
     return row, out
 

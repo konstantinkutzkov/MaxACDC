@@ -157,6 +157,8 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 #include <unistd.h>
 
 #include <algorithm>
+#include <chrono>
+#include <cstring>
 #include <limits>
 
 #include "core/PrintFlags.h"
@@ -5141,6 +5143,105 @@ bool Solver::removeLitsFromclauses() {
   return true;
 }
 
+double Solver::warmWallTime() {
+  return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+// The same prefix features remain observable if the run finishes before a decision is possible.
+void Solver::warmPrintFeatures() const {
+  printf(",\"input_vars\":%d,\"open_nodes\":%" PRIu64, warmInputVars, warmBranches);
+  for (int hard = 0; hard <= 1; ++hard) {
+    printf(",\"input_%s_widths\":[", hard ? "hard" : "soft");
+    for (int w = 0; w <= 10; ++w) printf("%s%" PRIu64, w ? "," : "", warmInputWidths[hard][w]);
+    printf("]");
+  }
+  auto observations = [](const char* prefix, const decltype(warmFailed)& sample) {
+    printf(",\"%ssamples\":%" PRIu64 ",\"%schecked\":%" PRIu64 ",\"%sunknown\":%" PRIu64
+           ",\"%sunit\":%" PRIu64 ",\"%sbroken\":%" PRIu64 ",\"%sreads\":%" PRIu64,
+           prefix, sample.samples, prefix, sample.checked, prefix, sample.unknown,
+           prefix, sample.unit, prefix, sample.broken, prefix, sample.reads);
+  };
+  observations("", warmFailed);
+  observations("open_", warmOpen);
+  printf(",\"collection_cpu_s\":%.9f,\"observation_cpu_s\":%.9f,\"seconds\":%.9f",
+         encTime, warmObservationCpu, warmWallTime() - encWarmStartWall);
+}
+
+uint64_t Solver::warmStateHash() {
+  // Compare replayed prefixes at the decision itself. Use only stable numbers, never addresses,
+  // elapsed time or the requested action. Clause and heap ordering affect subsequent search.
+  uint64_t hash = UINT64_C(14695981039346656037);
+  auto mix = [&](uint64_t value) { hash = (hash ^ value) * UINT64_C(1099511628211); };
+  auto mixDouble = [&](double value) {
+    uint64_t bits;
+    static_assert(sizeof(bits) == sizeof(value), "expected 64-bit double");
+    memcpy(&bits, &value, sizeof(bits));
+    mix(bits);
+  };
+  mix(conflicts); mix(decisions); mix(propagations); mix(starts); mix(UB); mix(infeasibleUB);
+  mix(ticks); mix(s_ticks); mix(lk_ticks); mix(VSIDS); mixDouble(random_seed);
+  mix(trail.size());
+  for (int i = 0; i < trail.size(); ++i) mix(toInt(trail[i]));
+  mix(model.size());
+  for (int i = 0; i < model.size(); ++i) mix(toInt(model[i]));
+  mix(nVars());
+  for (Var v = 0; v < nVars(); ++v) {
+    mixDouble(activity_VSIDS[v]); mixDouble(activity_CHB[v]); mix(polarity[v]);
+  }
+  mix(order_heap_VSIDS.size());
+  for (int i = 0; i < order_heap_VSIDS.size(); ++i) mix(order_heap_VSIDS[i]);
+  mix(order_heap_CHB.size());
+  for (int i = 0; i < order_heap_CHB.size(); ++i) mix(order_heap_CHB[i]);
+  auto mixClauses = [&](const vec<CRef>& refs) {
+    mix(refs.size());
+    for (int i = 0; i < refs.size(); ++i) {
+      CRef cr = refs[i];
+      mix(cr);
+      if (cr == CRef_Undef || removed(cr)) continue;
+      const Clause& c = ca[cr];
+      mix(c.size());
+      for (int j = 0; j < c.size(); ++j) mix(toInt(c[j]));
+    }
+  };
+  mixClauses(clauses); mixClauses(learnts_core); mixClauses(learnts_tier2); mixClauses(learnts_local);
+  mixClauses(hardens); mixClauses(redundants);
+  mix(encDormClauses.size());
+  for (const auto& clause : encDormClauses) {
+    mix(clause.size());
+    for (Lit p : clause) mix(toInt(p));
+  }
+  mix(encDormUnits.size());
+  for (Lit p : encDormUnits) mix(toInt(p));
+
+  return hash;
+}
+
+void Solver::warmPrintCheckpoint() {
+  assert(feasible && decisionLevel() == 0);
+  double hashCpu = 0;
+  printf("c acdc-warm-checkpoint {\"fingerprint\":");
+  if (warmFingerprint) {
+    double start = cpuTime();
+    uint64_t hash = warmStateHash();
+    hashCpu = cpuTime() - start;
+    printf("\"%016" PRIx64 "\"", hash);
+  } else printf("null");
+  const int64_t offset = solutionCost + fixedCostBySearch + derivedCost + nbCompSoftLitPairs;
+  printf(",\"fingerprint_cpu_s\":%.9f,\"conflicts\":%" PRIu64
+         ",\"decisions\":%" PRIu64 ",\"propagations\":%" PRIu64 ",\"starts\":%" PRIu64
+         ",\"incumbent\":%" PRId64 ",\"strict_ub\":%" PRId64 ",\"lb\":%" PRId64
+         ",\"soft_conflicts\":%" PRIu64 ",\"lookaheads\":%" PRIu64 ",\"lookahead_successes\":%" PRIu64
+         ",\"lookahead_ticks\":%" PRIu64 ",\"hard\":%" PRIu64 ",\"soft\":%" PRIu64
+         ",\"candidates\":%zu,\"clauses\":%zu,\"units\":%zu,\"aux\":%zu",
+         hashCpu, conflicts, decisions, propagations, starts, (int64_t)UB + offset, (int64_t)UB,
+         (int64_t)infeasibleUB + offset, softConflicts, LOOKAHEAD, nbLKsuccess, lk_ticks,
+         encFormulaHard, encFormulaSoft, encDormClauses.size() + encDormUnits.size(),
+         encDormClauses.size(), encDormUnits.size(), encAuxNeg.size());
+  warmPrintFeatures();
+  printf("}\n");
+  fflush(stdout);
+}
+
 /*_________________________________________________________________________________________________
  |
  |  search : (nof_conflicts : int) (params : const SearchParams&)  ->  [lbool]
@@ -5188,6 +5289,27 @@ lbool Solver::search(int& nof_conflicts) {
     searchTime += cpuTime() - debutSearchTime;
 #endif
     return l_False;
+  }
+  // A real incumbent makes the current strict improvement bound monotone. Earlier failed
+  // opening caps can still be relaxed, which would invalidate their root assignments.
+  if (encWarm && !encWarmDecided && feasible && model.size() && decisionLevel() == 0 &&
+      conflicts >= encWarmConflicts) {
+    warmPrintCheckpoint();
+    encWarmDecided = true;
+    bool activate = encWarm == 2;
+    if (encWarm == 3) {
+      // The checkpoint line has been flushed. An incomplete or overlong reply, EOF or
+      // a read error selects plain search. There is only one decision per process.
+      char reply[16];
+      const bool received = fgets(reply, sizeof(reply), stdin) != nullptr;
+      activate = received && strcmp(reply, "activate\n") == 0;
+      const bool valid = activate || (received && strcmp(reply, "stay\n") == 0);
+      printf("c acdc-warm-action {\"action\":\"%s\",\"source\":\"%s\"}\n",
+             activate ? "activate" : "stay", valid ? "controller" : "fallback");
+      fflush(stdout);
+    }
+    if (!activate) trialDiscardAtRoot();
+    else if (!trialActivateAtRoot()) return l_False;
   }
   if (trail.size() - previousTrail >
       (staticNbVars - initTrail - eliminatedVars.size()) / 100) {
@@ -5317,12 +5439,12 @@ lbool Solver::search(int& nof_conflicts) {
     if (dropOn) dropInEv = false;  // MaxACDC (C39 part 2): uses outside a conflict's analysis do not count
     CRef confl = lPropagate();
     // MaxACDC (C39, step 3): a lookahead probe in copies of the process, just before the lookahead
-    if (encOn && encDormant() && confl == CRef_Undef && !softConflictFlag) trialProbeStart();
+    if (encTrialProbes > 0 && confl == CRef_Undef && !softConflictFlag) trialProbeStart();
     // MaxACDC (C18, step 6): no lookahead in the last phase of decisions, where
     // every soft literal is assigned and the lookahead has nothing to bound.
     if (confl != CRef_Undef || softConflictFlag ||
         (!(encOn && encInComp()) && !lookahead())) {
-      if (encOn && encDormant()) trialProbeEnd(false);  // MaxACDC (C39, step 3): MaxCDCL closed the node
+      if (trialPending) trialProbeEnd(false);  // MaxACDC (C39, step 3): MaxCDCL closed the node
       // MaxACDC (C20, 17 Nov): the kind of the conflict for -acdc-conflict-trail: p a clause false
       // under propagation, s the soft-conflict flag, l the lookahead's bound
       const char trailKind = confl != CRef_Undef ? 'p' : (softConflictFlag ? 's' : 'l');
@@ -5461,7 +5583,7 @@ lbool Solver::search(int& nof_conflicts) {
       if (VSIDS) varDecayActivity();
       claDecayActivity();
     } else {
-      if (encOn && encDormant()) trialProbeEnd(true);  // MaxACDC (C39, step 3): the node stays open
+      if (trialPending) trialProbeEnd(true);  // MaxACDC (C39, step 3): the node stays open
       if (qhead < trail.size()) continue;
       // NO CONFLICT
       bool restart = false;
@@ -5697,6 +5819,8 @@ lbool Solver::search(int& nof_conflicts) {
 #endif
         return l_Undef;
       } else {
+        // The native path survived propagation and lookahead and has a real branch to take.
+        if (encWarm && !encWarmDecided) warmOpenNode();
         // Increase decision level and enqueue 'next'
         falseLits_lim.push(falseLits.size());
         unLockVars_lim.push(unLockVars.size());
@@ -6783,7 +6907,7 @@ bool Solver::lookahead_() {
 // v and add a hard equivalence v <--> 1 2 3, meaning: add a hard clause -v 1 2
 // 3
 //    then add 3 hard clauses v -1, v -2, v -3
-void Solver::addHardClausesForSoftClauses() {
+bool Solver::addHardClausesForSoftClauses() {
   vec<Lit> lits;
   int nbNonUnitSoft = 0;
   hardSoftClauses.clear();
@@ -6795,10 +6919,11 @@ void Solver::addHardClausesForSoftClauses() {
     // the final formula (1: here the units only)
     encHold = prepLoop && prepClauses == 2;
     encUnitsOnly = prepLoop && prepClauses == 1;
-    encInit();
+    const bool consistent = encInit();
     encHold = false;
     encUnitsOnly = false;
     prepEnd();
+    if (!consistent) return false;
   }
   prepBegin("soft_literals");  // MaxACDC (C53, step 1): ended in initialization
   unitSoftLits.clear();
@@ -6923,6 +7048,7 @@ void Solver::addHardClausesForSoftClauses() {
   }
   softClauses.clear();
   checkGarbage();
+  return true;
 }
 
 void Solver::insertAuxiVarOrder(Var x) {
@@ -8379,7 +8505,8 @@ void Solver::nLevelsMTO(vec<Lit>& x, int lIndex, int m, vec<Lit>& result) {
 }
 
 bool Solver::initialization() {
-  addHardClausesForSoftClauses();
+  feasible = false;
+  if (!addHardClausesForSoftClauses()) return false;
 
   add_tmp.clear();
   softConflictFlag = false;
@@ -8395,7 +8522,6 @@ bool Solver::initialization() {
   totalPrunedLB = 0;
   totalPrunedLB2 = 0;
   derivedCost = 0;
-  feasible = false;
   infeasibleUB = 0;
   nbHardens = 0;
   fixedByHardens = 0;
@@ -8568,8 +8694,9 @@ bool Solver::initialization() {
       } else {
         encAfter = true;
         encReadInstance();
-        encInit();
+        const bool consistent = encInit();
         encAfter = false;
+        if (!consistent) return false;
         staticNbVars = nVars();  // as C52's place: our auxiliary variables stay below MaxCDCL's dynamic ones
       }
       prepEnd();
@@ -8591,7 +8718,7 @@ bool Solver::initialization() {
     const int beforeEnc = trail.size();
     prepBegin("encoder_after");  // MaxACDC (C53, step 1)
     encReadInstance();
-    encInit();
+    if (!encInit()) return false;
     staticNbVars = nVars();
     prepEnd();
     prepBegin("elimination2");

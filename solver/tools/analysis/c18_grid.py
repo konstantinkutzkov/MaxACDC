@@ -10,7 +10,7 @@ Groups and configurations (the fork, maxacdc/code/simp/maxacdc):
             encode (-acdc-encode) and check (-acdc-fixed); MaxCDCL is read from the store;
             a CPU limit of 1,800 s.
     new     the C17 sample (513), the MaxSAT Lib families maxcut (227) and ramsey (48), seed 1, a CPU limit of 60 s:
-            plain (MaxCDCL, no switches) and encode. MaxCDCL runs only where the store has no row for the instance
+            plain (MaxCDCL on the original input) and encode. MaxCDCL runs only where the store has no row for the instance
             and seed; its solved runs go into the store (results/maxcdcl_baseline.csv), named by their path, and
             its timeouts, which depend on the limit, stay in this grid's CSV.
 The solver stops itself at the CPU limit (-cpu-lim): it prints its statistics, and its last o line is the best cost
@@ -37,6 +37,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import c13_grid as g  # noqa: E402
 import maxcdcl_baseline as mb  # noqa: E402
+from solver_input import original_input_flags  # noqa: E402
 
 SOLVER = g.SOLVER_DIR
 REPO = g.REPO_DIR
@@ -92,7 +93,8 @@ def header_counts(path):
 
 
 def run_one(binary, group, family, instance, config, seed, limit):
-    cmd = ["/usr/bin/time", "-l", str(binary), *CONFIGS[config], f"-rnd-seed={seed}", f"-cpu-lim={limit}",
+    flags = original_input_flags(binary) if config == "plain" else CONFIGS[config]
+    cmd = ["/usr/bin/time", "-l", str(binary), *flags, f"-rnd-seed={seed}", f"-cpu-lim={limit}",
            str(REPO / instance)]
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
     try:

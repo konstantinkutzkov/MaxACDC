@@ -29,6 +29,8 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 **************************************************************************************************/
 
+#include <algorithm>
+#include <string>
 #include <errno.h>
 #include <signal.h>
 #include <sys/resource.h>
@@ -40,6 +42,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 #include "core/Dimacs.h"
 #include "core/PrintFlags.h"
 #include "simp/BLO.h"
+#include "simp/LowDegreeInput.h"
 #include "simp/SimpSolver.h"
 #include "utils/Logger.h"
 #include "utils/Options.h"
@@ -254,7 +257,8 @@ SimpSolver* checkOrCreateBLOInstance(SimpSolver* solver, const char* inst_file,
                                      bool pre, int verb, bool drup,
                                      const char* drup_file,
                                      WeightType user_init_ub,
-                                     WeightType user_init_lb) {
+                                     WeightType user_init_lb,
+                                     const LowDegreeInput* projected) {
   vec<WeightType> bmo_layers;
   if (solver->isBMOInstance(bmo_layers)) {
     printf("c Detected instance is a BMO instance with %d layers.\n",
@@ -275,8 +279,12 @@ SimpSolver* checkOrCreateBLOInstance(SimpSolver* solver, const char* inst_file,
       solver = createSolverInstance();
       initialSolver(*solver, pre, 0);
       solver->isBMOHardenMode = true;
-      BMOParser<SimpSolver> bmo_parser(*solver, inst_file, cur_weight, true);
-      parseInstance(*solver, &bmo_parser);
+      if (projected) {
+        projected->install(*solver, cur_weight, true);
+      } else {
+        BMOParser<SimpSolver> bmo_parser(*solver, inst_file, cur_weight, true);
+        parseInstance(*solver, &bmo_parser);
+      }
       ResultType result = simpleSolve(*solver);
       if (result == UNSAT) {
         Log(verb, Log::Info)
@@ -304,8 +312,12 @@ SimpSolver* checkOrCreateBLOInstance(SimpSolver* solver, const char* inst_file,
     initialSolver(*solver, pre, verb, drup, drup_file, user_init_ub,
                   user_init_lb);
 
-    BMOParser<SimpSolver> bmo_parser(*solver, inst_file, min_harden_weight);
-    parseInstance(*solver, &bmo_parser);
+    if (projected) {
+      projected->install(*solver, min_harden_weight);
+    } else {
+      BMOParser<SimpSolver> bmo_parser(*solver, inst_file, min_harden_weight);
+      parseInstance(*solver, &bmo_parser);
+    }
   }
   return solver;
 }
@@ -435,6 +447,9 @@ int main(int argc, char** argv) {
                    IntRange(0, 2));
     BoolOption pre("MAIN", "pre", "Completely turn on/off any preprocessing.",
                    true);
+    BoolOption low_degree("WMAXACDC", "acdc-low-degree",
+                         "Exactly eliminate variables with at most two distinct neighbors before weighted search.",
+                         true);
     IntOption cpu_lim("MAIN", "cpu-lim",
                       "Limit on CPU time allowed in seconds.\n", INT32_MAX,
                       IntRange(0, INT32_MAX));
@@ -540,6 +555,8 @@ int main(int argc, char** argv) {
                              "below one result per <n> propagation ticks (C51, as MaxACDC); 0: never.",
                              10000000, IntRange(0, INT32_MAX));
 
+    // -no-pre disables the default pass; callers can still request projection by itself.
+    const bool requestedLowDegree = std::find(argv + 1, argv + argc, std::string("-acdc-low-degree")) != argv + argc;
     parseOptions(argc, argv, true);
 
     // WMaxACDC (C41, step 2): a switch that would have no effect stops the
@@ -597,15 +614,37 @@ int main(int argc, char** argv) {
     SimpSolver* solver = createSolverInstance();
     initialSolver(*solver, pre, verb, drup, drup_file, user_init_ub,
                   user_init_lb);
-    Parser<SimpSolver> parser(*solver, inst_file);
-    parseInstance(*solver, &parser);
-    solver = checkOrCreateBLOInstance(solver, inst_file, pre, verb, drup,
-                                      drup_file, user_init_ub, user_init_lb);
+    LowDegreeInput projection;
+    // A DRUP proof would otherwise describe a different input formula.
+    if (low_degree && drup) printf("c low-degree: using the original formula for DRUP.\n");
+    const bool projected = (pre || requestedLowDegree) && low_degree && !drup && projection.prepare(*solver, inst_file);
+    if (projected) {
+      projection.install(*solver);
+    } else {
+      Parser<SimpSolver> parser(*solver, inst_file);
+      parseInstance(*solver, &parser);
+    }
+    const bool cutoffAtInput = projected && solver->initUB < solver->solutionCost;
+    if (!cutoffAtInput && (!projected || solver->okay()))
+      solver = checkOrCreateBLOInstance(solver, inst_file, pre, verb, drup,
+                                        drup_file, user_init_ub, user_init_lb,
+                                        projected ? &projection : nullptr);
+    projection.releaseClauses();
 #ifdef FLAG_USE_SCIP
     solver->setScipTimeLimit(scip_cpu_lim);
     solver->setScipMemLimit(mem_lim);
 #endif
-    ResultType result = simpleSolve(*solver);
+    ResultType result;
+    if (cutoffAtInput) {
+      result = UNSAT;  // No solution strictly improves the supplied incumbent.
+    } else if (projected && projection.empty()) {
+      result = OPTIMUM;
+      solver->optimal = solver->solutionCost;
+      printf("o %" PRId64 "\n", solver->optimal);
+    } else {
+      result = simpleSolve(*solver);
+    }
+    if (projected && result == OPTIMUM) projection.lift(*solver);
     printResults(*solver, result);
 
 #ifndef NDEBUG
@@ -613,6 +652,7 @@ int main(int argc, char** argv) {
     if (result == OPTIMUM) {
       gzFile myin = gzopen(inst_file, "rb");
       check_solution_DIMACS(myin, *solver);
+      gzclose(myin);
     }
 #endif
 

@@ -190,6 +190,12 @@ lbool SimpSolver::solve_(bool do_simp, bool turn_off_simp) {
 }
 
 bool SimpSolver::addClause_(vec<Lit>& ps, unsigned weight) {
+  // The mixed warm run parses directly into this solver. Observe the original clause before
+  // implied clauses, duplicate literals or literals already fixed by input units are removed.
+  if (encWarm && parsing) {
+    const int hard = hardWeight != 0 && weight >= hardWeight;
+    ++warmInputWidths[hard][ps.size() < 10 ? ps.size() : 10];
+  }
 #ifndef NDEBUG
   for (int i = 0; i < ps.size(); i++) assert(!isEliminated(var(ps[i])));
 #endif

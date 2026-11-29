@@ -13,6 +13,25 @@ some publishable experimental results". One ticket per part: C35 (part 1), C36 (
 MaxACDC means its default since the evening of 19 Nov: both kinds of constraint at a budget of 2 each (PLAN.md, C33).
 MaxCDCL runs only in its default version, as the benchmark.
 
+## MaxSAT without hard clauses
+
+When every clause of the original unweighted formula is soft, we choose default MaxACDC and enable its budgeted pruning constraints during preprocessing. This is the setting in which the constraints were originally derived for Max 2-SAT. Every complete assignment is feasible, so flipping one variable requires only a comparison of the two objective values. The same argument applies to clauses of any length. [Derivation of the pruning rule](practical_design_notes.md)
+
+Fix a variable $v$, a preferred value $p_v$, and an assignment $y$ to its neighbours. Let $s_b(y)$ count the clauses containing either polarity of $v$ that are satisfied when $v=b$. Only those clauses can change under the flip. The original constraint allows the nonpreferred value $1-p_v$ only when $s_{1-p_v}(y)>s_{p_v}(y)$. Its companion allows the preferred value only when $s_{p_v}(y)\ge s_{1-p_v}(y)$. Together they retain the better value, with ties going to $p_v$. The preferences can have either polarity.
+
+To see why several such constraints can be added together, take an optimal assignment that maximizes the number of variables at their preferred values. A strictly improving flip would contradict its optimality. A tied flip from a nonpreferred to a preferred value would contradict the second choice. This single assignment therefore satisfies every comparison, including any subset selected by the encoder's budget.
+
+| All-soft input | Plain MaxCDCL | Default MaxACDC | Run limit |
+|---|---:|---:|---:|
+| circuit-debugging `a2bc02ec50` | 75.24 s | 59.21 s | 1 hour |
+| SeanSafarpour `80c990ab54` | 2,284.91 s | 602.07 s | 1 hour |
+| circuit-debugging `6bdbc55571` | 0.63 s | 0.93 s | 20 s |
+| SeanSafarpour `d92e0a0b5d` | 6.10 s | timeout | 20 s |
+
+The times include preprocessing and search at the default seed. Each solver was faster on two of the four inputs in these tests. The all-soft default follows the structure of the dominance rule. Its runtime benefit remains an empirical question, including within a single application family. [One-hour pilot](../results/raw/abc_hour_pilot_01/runs.csv) · [Additional instances](../results/raw/selector_v1_sibling20/runs.csv)
+
+The separate six-case challenge fixes two cases each from Max-Cut, set covering and Ramsey numbers. On the completed Max-Cut case `116eca7dc4`, plain MaxCDCL proved cost 75 in 44.68 s and default MaxACDC proved and verified the same cost in 20.37 s. Both runs allowed one hour. The table for the full roster records every case, including its status and the original witness check. [Six-case challenge](../results/selector_v1_allsoft_hour.csv)
+
 ## 1. The theorem: every variable becomes a function of its neighbours (C36)
 
 **Setting.**
@@ -192,9 +211,10 @@ their best value. The bound is a worst case.
 The user, 25 Nov: "we don't really have a rule for the predictor. The new runs can give us some more observations to
 analyze. We should in fact present this in a section in the paper, what we observed about MaxACDC and how we designed a
 predictor from these observations." The goal it serves, the user's words the same day: "Never be much worse than MaxCDCL,
-win whenever you can." The predictor is part of the solver: MaxACDC starts as MaxCDCL, runs a trial of about a minute
-with its constraints dormant, then adds them to the same run or goes on without them (C39; `notes/c39_design.md`). It
-decides from the solver's behaviour in the trial, not from structural features (the user's design, 20 Nov).
+win whenever you can." For inputs containing hard clauses, we propose starting with plain MaxCDCL and observing
+candidate constraints while they are dormant. A model would combine these observations with formula and search
+features to decide whether to activate the constraints in the same run. The cost of observing them and the gain
+from activating them both count toward the one-hour limit. [Trial design](c39_design.md)
 
 **The section, in three steps.**
 1. *The observations.* Per instance, both configurations' outcomes (MaxCDCL, and MaxACDC with the constraints from the
@@ -202,8 +222,11 @@ decides from the solver's behaviour in the trial, not from structural features (
    saved, the constraints written. Sources so far: C39's calibration (50 Max-Cut instances, 20 Nov), C35's hour runs, C49's
    gains check (57 instances chosen for their gains). The sample for the rule (the user, 25 Nov): "a diverse set of
    easier but not too easy instances", run with (W)MaxCDCL, (W)MaxACDC and the trial.
-2. *The predictor.* The rule fitted on part of the observations and checked on the rest and on other seeds; then the
-   switch that adds the dormant constraints at the next restart with a solution (C39, steps 4 and 5).
+2. *The predictor for mixed formulas.* At a root restart with an incumbent, compare two continuations from the same
+   observed state. One continues plain and the other activates the collected constraints. The difference in their
+   remaining solve costs supplies the training label. The pilot runs above establish the costs of choosing a solver
+   at startup. These paired continuations would measure the value of switching during search. Evaluate the rule on
+   held-out families and include the observation time in the one-hour limit. [Selector design](solver_selection.md)
 3. *The finished solver against MaxCDCL* on the evaluation's instances (C49 with the switch).
 
 **What the observations show so far** (each with its source in `notes/results.md`):

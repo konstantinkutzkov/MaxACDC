@@ -147,7 +147,7 @@ def same_kind(v, c, entry, what):
 def test_one(inst_text, tmp, ns=False):
     path = Path(tmp) / "inst.wcnf"
     path.write_text(inst_text)
-    out = subprocess.run([str(FORK), "-acdc-encode"] + (["-acdc-nonstrict"] if ns else [])
+    out = subprocess.run([str(FORK), "-no-acdc-low-degree", "-acdc-encode"] + (["-acdc-nonstrict"] if ns else [])
                          + (["-acdc-orient-short"] if inv.ORIENT_SHORT else []) + EXTRA + ["-acdc-encode-dump",
                          str(path)], capture_output=True, text=True, timeout=60).stdout
     d = parse_dump(out)
