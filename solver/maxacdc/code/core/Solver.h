@@ -675,143 +675,64 @@ class Solver {
   uint64_t encVoidCount = 0, encVoidAlo = 0, encFormPlain = 0, encFormSeq = 0, encFormGte = 0;
   uint64_t encClauses = 0, encLits = 0, encAux = 0, encEscAux = 0, encTermAux = 0;
   uint64_t encEscPair = 0, encEscChain = 0, encUnitClauses = 0;
+  uint64_t encEscReused = 0, encTermReused = 0, encDisjChain = 0, encGteReused = 0;
+  uint64_t encDirectB0 = 0, encDupSkipped = 0;
   // C18, step 7c (15 Nov): the rounds of encInit, the escapes tested by unit propagation, the long
   // escapes left out in the last round (refuted), and the units from refuted binary escapes
   uint64_t encRounds = 0, encEscTests = 0, encEscDead = 0, encEscUnits = 0;
-  // C51 (23 Nov): the escape tests' work in propagation ticks (s_ticks), with the safety net encEscTicksMax
-  // (-acdc-esc-ticks; 0: none), past which no test starts; the escapes left untested by it (encEscSkipped) and
-  // the longer escapes not tested since the gate drops their constraint whatever they give (encEscGated)
+  // C51 (23–24 Nov): bounded escape tests with propagation-tick cap and yield stop
   uint64_t encEscTicks = 0, encEscTicksMax = 1000000000, encEscSkipped = 0, encEscGated = 0;
-  // C51 (24 Nov): the seed of the tests' random order (-acdc-esc-seed), the yield below which a phase of tests
-  // stops (-acdc-esc-yield, ticks per result; 0: never), the tests so left out and the phases stopped
   uint64_t encEscSeed = 1, encEscYield = 10000000, encEscStopped = 0, encEscStops = 0;
-  // C51 (24 Nov): the phases switched from the random trial to the list's order (escPhase), and the escapes left out
-  // as refuted in an earlier round (the records of core/AcdcEncode.cc)
   uint64_t encEscSwitches = 0, encEscCarried = 0;
   double encTime = 0;  // CPU seconds spent in encInit
   std::vector<Lit> encPendingUnits;  // the encodings' unit clauses until encInit sets them (C21: then freed)
   bool encInit();
-  // C52 (27 Nov; notes/c52_design.md, option A): -acdc-encode-after. encInit runs on the problem MaxCDCL's search
-  // solves, after its own simplification (initialization, after eliminate), and MaxCDCL simplifies again. That
-  // problem is read by encReadInstance: the hard clauses MaxCDCL holds and, as soft clauses, the literals of
-  // allSoftLits, each read back as its clause C when its definition p == C (createHardClausesFromLits) is intact.
-  bool encAfter = false;
-  std::vector<std::vector<Lit>> encReadSoft;  // the soft clauses read: C, or the unit soft clause p
-  std::vector<CRef> encReadSkip;              // sorted: the clauses of the definitions read back (left out of H)
-  std::vector<char> encReadVar;               // the soft literals read back: not variables of the problem read
-  uint64_t encReadBack = 0, encReadUnit = 0, encReadChanged = 0, encReadHard = 0, encReadClauses = 0;
-  void encReadInstance();
-  // C53, step 1 (27 Nov; notes/c53_design.md): the preprocessing's steps, each with its CPU time, MaxCDCL's work
-  // counters and the formula before and after it; one line `c prep {...}` when the search starts, in every
-  // configuration (MaxCDCL alone too). The records only read: the search is the same. A snapshot counts the clauses
-  // (one pass over `clauses`); its own CPU time is left out of the steps and given apart (prepOverhead).
+  // C53, step 1 (27 Nov): preprocessing step telemetry (`c prep {...}` when search starts) and -acdc-prep-only.
   struct PrepSnap {
     double cpu = 0;
     uint64_t ticks = 0, sTicks = 0, lkTicks = 0, props = 0, sProps = 0, lits = 0;
     int64_t clauses = 0, vars = 0, fixed = 0, elim = 0, soft = 0, derived = 0;
-    int64_t equiv = 0;  // C53, step 2c: the equivalences recorded (equivLits)
+    int64_t equiv = 0;
   };
   struct PrepStep {
-    std::string name;  // C53, step 2b: a string, since the loop's steps are named by their round
+    std::string name;
     PrepSnap a, b;
   };
   std::vector<PrepStep> prepSteps;
   bool prepSoftMade = false;  // the soft literals exist (after addHardClausesForSoftClauses)
   bool prepOnly = false;      // -acdc-prep-only: stop when the search starts, after the line `c prep {...}`
-  // C53, step 2 (27 Nov; notes/c53_design.md; the user: "yes"): -acdc-preprocess, the loop. Our units are set first
-  // and our other clauses held back (encHold) until MaxCDCL's simplification is over (encReleaseHeld: a clause with an
-  // eliminated variable is dropped, merged literals are substituted, fixed ones simplified). Step 2b (27 Nov; the
-  // user: "We should stop the simplification loop only if all possible procedures don't yield anything ... progress
-  // is any change on the formula that is allowed under the rules"): MaxCDCL's simplifications run until a whole round
-  // changes nothing (prepFixpoint), with MaxCDCL's rules and without its work budgets; a change is any difference in
-  // prepFingerprint. Step 2's four stops (the round cut, the literal rule, the subsumption's and the shortening's
-  // yield stops) are gone.
-  bool prepLoop = false;
-  bool prepAudit = false;  // repeat every enabled loop procedure when the scheduler would stop
-  bool encHold = false;
-  std::vector<Lit> encHeldLits;
-  std::vector<uint64_t> encHeldBeg;
-  std::vector<uint32_t> encHeldLen;
-  std::vector<int> encHeldOwner;
-  uint64_t encHeldDropped = 0, encHeldSat = 0, encHeldSubst = 0, encHeldAdded = 0, encHeldUnits = 0,
-           encHeldEmpty = 0;
-  // C53, step 2b: the loop's change test (two formulas are the same when every field is), its rounds, the
-  // elimination's calls and sweeps, and MaxCDCL's allowance at its first call (kept for the loop's later calls)
-  struct PrepFp {
-    int64_t fixed = 0, elim = 0, equiv = 0, clauses = 0;
-    uint64_t hash = 0;
-    bool operator==(const PrepFp& o) const {
-      return fixed == o.fixed && elim == o.elim && equiv == o.equiv && clauses == o.clauses && hash == o.hash;
-    }
-  };
-  PrepFp prepFingerprint();
-  PrepFp prepFpViv;  // the formula as the shortening's last run left it
-  // C53, step 2c (28 Nov; the user: "Aren't our constraints used from the beginning?!? ... This is what the paper is
-  // all about!!!", then "work towards the goal to obtain maximum simplification"): with -acdc-encode our encoder is a
-  // procedure of the loop. At the current place it sets its units and, by -acdc-prep-clauses, writes its clauses at
-  // once (0), writes them after the loop on the final formula and runs the loop again (1), or holds them back and
-  // releases them after the loop, then runs the loop again (2, step 2's way). In every round the loop runs it again,
-  // its units only (encUnitsOnly: the rounds of encInit, nothing written), on the formula read back
-  // (encReadInstance), when the formula changed since its last run.
-  int prepClauses = 2;
-  bool encUnitsOnly = false;
-  bool encUnitsLong = true;  // -acdc-prep-esc-long: in a run of the units only, the long escapes are tested too
-  // -acdc-prep-plain (C53, step 2c, a research switch): parts of the loop as MaxCDCL runs them, to find which part
-  // changes the search: 1 the elimination once, as MaxCDCL's (one sweep, its budgets); 2 the shortening of clauses at
-  // its place with MaxCDCL's budget and never again; 4 no runs of the encoder in the loop; 8 no probing in the loop;
-  // 16 the shortening leaves our clauses as they are
-  int prepPlain = 0;
-  bool prepElimDone = false;
-  PrepFp prepFpEnc;  // the formula as the encoder's last run in the loop left it
-  PrepFp prepFpProbe;  // the formula as the probing's last run in the loop left it (failedLiteralDetection)
-  uint64_t prepEncRuns = 0;
-  bool prepFixpoint();
-  int prepRounds = 0, prepElimCalls = 0, prepGrowLimit = -1;
-  uint64_t prepElimSweeps = 0;
-  // C53, step 2c: the elimination's sweeps after the first test only the variables whose clauses changed in the sweep
-  // before (prepDirty, collected where MaxCDCL updates its heap and adds a resolvent); when such a sweep changes
-  // nothing, a full sweep confirms the end. prepElimFull counts the full sweeps.
-  bool prepDirtyOn = false;
-  std::vector<char> prepDirtyMark;
-  std::vector<Var> prepDirty;
-  uint64_t prepElimFull = 0;
-  void prepMarkDirty(Var v) {
-    if ((size_t)v >= prepDirtyMark.size()) prepDirtyMark.resize((size_t)v + 1, 0);
-    if (!prepDirtyMark[v]) {
-      prepDirtyMark[v] = 1;
-      prepDirty.push_back(v);
-    }
-  }
-  bool elimCandidate(Var v);
-  void buildElimHeapFrom(std::vector<Var>& vs);
-  void encAttach(vec<Lit>& ps, int owner);
-  bool encReleaseHeld();
+  void encAttach(vec<Lit>& ps);
   double prepOverhead = 0;    // CPU time of the snapshots
   PrepSnap prepSnap();
   void prepBegin(const char* name);
   void prepEnd();
   void prepPrint();
-  // C21 (17 Nov; the review's Q1.1): encInit computes the constraints as a list of EncC (defined in
-  // core/AcdcEncode.cc); encSelect applies C20's delay gate and budget to the list, and
-  // encWriteDummies writes the inert clauses of -acdc-dummy-long.
-  struct EncC;
+  // C21 (17 Nov): encInit computes the constraints as a list of EncC; encSelect applies C20's delay gate and budget.
+  struct EncC {
+    Lit pref;
+    int bound;
+    std::vector<std::pair<Lit, int>> lits;  // one-literal terms, with weights
+    std::vector<int> conj, disj;            // indices into encInit's soft clauses S
+    std::vector<int> esc;                   // indices into encInit's hard clauses H
+    bool ns = false;                        // C33: non-strict constraint of the non-preferred literal
+    mutable int gcd = 0;                    // cached gcd of term weights (0: not yet computed)
+    int form = -1;                          // cached encChooseForm result (-1: not yet computed)
+  };
+  int encGcdOf(const EncC& c) const;
   int64_t encDelayBase(const EncC& c) const;  // C51: a constraint's delay without its escapes
-  // C46 (22 Nov): S, the soft clauses, since the constraints' long terms are indices into it
   void encSelect(std::vector<EncC>& cs, const std::vector<std::vector<Lit>>& H,
-                 const std::vector<std::vector<Lit>>& S, int n, std::vector<int>& dummyLens, double budget,
-                 bool ns);
-  void encWriteDummies(const std::vector<std::vector<Lit>>& H, const std::vector<std::vector<Lit>>& S, int n,
-                       const std::vector<int>& dummyLens);
+                 const std::vector<std::vector<Lit>>& S, double budget, bool ns);
   bool encGone(Var v);  // eliminated or substituted by MaxCDCL: encInit gives it no constraint
   void encPrint();
   void encAddClause(vec<Lit>& ps);
+  void encAddBin(Lit a, Lit b);
+  void encAddTern(Lit a, Lit b, Lit c);
   Lit encNewAux(bool roleTrue, char kind);
   // C18, step 7b (15 Nov): encInit writes its clauses into a buffer first (encBuffering), with
   // the auxiliary variables numbered there only (encAuxLo, encAuxLo + 1, ... in the order made;
   // encVirtRole: role value true; encVirtKind: 'e' escape, 'c' chain link, 't' term, 'k' counter).
   // encInline writes out every one that MaxCDCL's elimination would remove (encVirtGone), and
   // encFlush makes the others solver variables, contiguous from encAuxLo, and adds the clauses.
-  // encFlush releases the buffer and (C21, 17 Nov; the review's Q4.9) the three encVirt arrays.
   bool encBuffering = false;
   std::vector<char> encVirtRole, encVirtKind, encVirtGone;
   std::vector<Lit> encBufLits;
@@ -819,115 +740,36 @@ class Solver {
   std::vector<uint32_t> encBufLen;
   std::vector<char> encBufDead;
   uint64_t encInlineEsc = 0, encInlineChain = 0, encInlineTerm = 0, encInlineCounter = 0;
-  // C47 step 2: c0 and a0 limit it to the buffer's clauses and auxiliary variables from there (encTrialSize)
-  void encInline(uint64_t otherClauses, uint64_t otherVars, size_t c0 = 0, size_t a0 = 0);
+  void encInline(uint64_t otherClauses, uint64_t otherVars);
   void encFlush();
-  // C47 step 2 (23 Nov; solver/PLAN.md, C47; the user: "Yes, start C47 step 2 with the code and checks"):
-  // -acdc-budget-measure=1 sizes each candidate after the inlining, by formula (bound 0 without escapes; set
-  // covering's non-strict shape) or written alone into the buffer, inlined and removed again (encTrialSize),
-  // orders the candidates by their literals, and keeps one while the clauses and literals it adds fit in the
-  // budget times the formula's clauses and literals; a clause without auxiliary variables that a kept
-  // constraint has written already (encWritten) adds nothing; 0 is C20's estimate. -acdc-dedup writes each
-  // identical clause once (encFlush). Both off by default.
-  int encMeasure = 0;
-  bool encDedup = false;
-  bool encInTrial = false;  // encTrialSize is writing a candidate: no records of -acdc-use
-  uint64_t encBudgetUsedLits = 0, encNsUsedLits = 0, encDupSkipped = 0;
-  uint64_t encSizedAlone = 0, encSizedFormula = 0, encTooBig = 0;
-  // the escape of each hard clause and position (encWriteEscapes). C51 (24 Nov): an entry only for the clauses with
-  // escapes, freed once the constraints are written; until C51 one (mostly empty) vector per hard clause, kept
-  // through the search (0.24 GB on a 217 MiB exploit-synthesis file of 10.1 million hard clauses).
+  // the escape of each hard clause and position (encWriteEscapes), freed once constraints are written
   std::unordered_map<int, std::vector<Lit>> encEscLit;
+  // Ephemeral structural-sharing tables (escape/term interning, disj chains, totalizer DAG), alive only during writing.
+  struct EncShare;
+  EncShare* encShare = nullptr;
   // C51 (24 Nov): the clauses and variables of the chain links that encWriteEscapes no longer makes, for encInline's
-  // test of the ratio of clauses to variables, which counted them until C51
+  // test of the ratio of clauses to variables
   int64_t encChainExtraClauses = 0, encChainExtraVars = 0;
-  struct EncWritten;
-  EncWritten* encWritten = nullptr;
-  EncWritten* encDirectSeen = nullptr;  // the clauses encWriteDirect has written (while encInit writes)
-  std::vector<uint64_t> encSoftHash;     // the soft clauses' hashes, for encWriteDirect
-  void encWriteDirect(const EncC& c, const std::vector<std::vector<Lit>>& S);
   void encWriteEscapes(const std::vector<const EncC*>& cs, const std::vector<std::vector<Lit>>& H);
+  void encWriteDisjTerms(const std::vector<const EncC*>& cs, const std::vector<std::vector<Lit>>& S);
   void encWriteOne(const EncC& c, const std::vector<std::vector<Lit>>& H, const std::vector<std::vector<Lit>>& S);
-  void encTrialSize(const EncC& c, const std::vector<std::vector<Lit>>& H, const std::vector<std::vector<Lit>>& S,
-                    uint64_t otherClauses, uint64_t otherVars, uint64_t& cl, uint64_t& lits,
-                    std::vector<Lit>& freeLits, std::vector<uint32_t>& freeLen);
-  // C20 (16 Nov): -acdc-use=<file> with -acdc-encode counts the uses of each clause of ours, and
-  // each clause knows the constraint it belongs to (solver/PLAN.md, C20). encCurOwner is the index in
-  // encCons of the constraint whose clauses encInit writes, -1 for a clause several share (an escape
-  // chain); encBufOwner follows the buffer, a resolvent of encInline takes a parent's owner, and
-  // encAddClause registers each clause with useAdd. The counters only read the solver's state.
-  // C21 (17 Nov; the review's Q4.9): encCons, encCurOwner and encBufOwner are filled only with
-  // -acdc-use (useOn), whose counters are their only readers; without it encCurOwner stays -1.
-  struct EncCon {
-    Lit pref;
-    int bound, nTerms, weight;  // the bound and the weights after dividing by their gcd
-    int form;                   // -1 one clause, 0 plain, 1 sequential counter, 2 totalizer
-    int nEsc;
-    bool ns;  // C33: the non-strict constraint of the non-preferred literal (an N line in the use file)
-  };
-  std::vector<EncCon> encCons;
-  int encCurOwner = -1;
-  std::vector<int> encBufOwner;
   uint64_t encFormulaHard = 0, encFormulaSoft = 0;  // the clauses the constraints are computed from
-  // C20, step 3 (16 Nov): -acdc-budget=<k> keeps the constraints with the smallest encodings, as
-  // estimated before writing (the chosen form, the terms, the escapes as pairs), until the estimates
-  // reach k times the clauses of the formula the constraints are computed from; 0 keeps all. Leaving a
-  // constraint out is safe: the optimal assignment of Lemma 3.1 satisfies any subset of them.
+  // C20, step 3 (16 Nov): -acdc-budget=<k> keeps the constraints with the smallest encodings until
+  // estimates reach k times the formula's clauses; 0 keeps all.
   double encBudget = 0;
   uint64_t encBudgetKept = 0, encBudgetDropped = 0, encBudgetUsed = 0;
-  // C20, step 4 (16 Nov): a strength gate and an order. The delay of a constraint is the number of
-  // literals to set before it can act: its bound (after dividing by the gcd of the weights) + 1 + its
-  // escapes for a counting constraint, its escapes for one clause. -acdc-max-delay=<D> leaves out the
-  // constraints with a larger delay (-1: none); -acdc-order-delay fills the budget by delay, then by the
-  // estimated size, instead of by size; a constraint that does not fit is skipped (first fit).
+  // C20, step 4 (16 Nov): strength gate (-acdc-max-delay) and delay order (-acdc-order-delay).
   int encMaxDelay = -1;
   bool encOrderDelay = false;
-  // C43 (21 Nov): -acdc-orient-short orients each variable by its unit and binary soft clauses only, MaxACDC's
-  // rule until then; by default every soft clause of two or more literals counts (encInit)
-  bool encOrientShort = false;
   uint64_t encGateDropped = 0;
-  // C20, step 5 (16 Nov): -acdc-order-degree=<1|-1> orders the candidates, after the delay, by the mean
-  // degree of their variables in the short hard clauses (2 literals weigh 1, 3 literals 1/2): 1 the highest
-  // first (constraints that augment the hard clauses' propagation), -1 the lowest first (constraints on
-  // variables the hard clauses leave alone); 0 off. Without hard clauses every degree is 0, so the order
-  // falls back to the size and the variable's number.
+  // C20, step 5 (16 Nov): -acdc-order-degree=<1|-1|0> tie-break by mean short-hard-clause degree.
   int encOrderDegree = 0;
   int encDelayBound = -1;  // the gate's bound in use (for the counters)
-  // C20, step 6 (16 Nov; the user: "when there are no hard clauses, we will simply break ties arbitrarily. But
-  // then we might be a little more generous"): -acdc-gate-hard-only applies the delay gate and the order by
-  // delay only when the formula the constraints are computed from has hard clauses; without them the budget
-  // is filled by size (ties by the variable's number), as -acdc-budget alone.
+  // C20, step 6 (16 Nov): -acdc-gate-hard-only applies the delay gate and order only when H is non-empty.
   bool encGateHardOnly = false;
-  // C20 (16 Nov), a control for MANN_a45 (the user: "If we add the same number of clauses all with dummy
-  // variables that would never fire, would we observe the same effect?"): -acdc-dummy-long writes, for
-  // each one-clause constraint the delay gate leaves out, an inert clause of the same length: a hard
-  // clause of the formula plus random literals over other unassigned variables (fixed pseudo-random
-  // sequence). It contains a hard clause, so whatever it forces, that hard clause forces too.
-  bool encDummyLong = false;
-  uint64_t encDummies = 0;
-  // With -acdc-dummy-model=<file> (the "v" line of an optimal solution) the inert clauses are instead L random
-  // literals over distinct unassigned variables, one of them true in that solution: not implied by the
-  // formula, so MaxCDCL's start keeps them (a clause containing a hard clause is removed as implied), and
-  // the optimum stays the same, since that solution satisfies them.
-  std::string encDummyModel;
-  // C33 (19 Nov; the user: "yes, start the design", then "Yes please"): -acdc-nonstrict gives every variable,
-  // besides Lemma 2.4''s strict constraint of its preferred literal l_v, the non-strict constraint of -l_v: on
-  // the branch l_v = 1, setting v to -l_v must not satisfy strictly more soft clauses, unless it falsifies a
-  // hard clause. The same construction with the bound one higher; exact together with any subset of the
-  // strict ones (the optimum of Lemma 3.1 is optimal, so no feasible flip of it gains; notes/c33_design.md).
-  // -acdc-nonstrict-budget=<k> selects them by the same gate and order within k times the formula's clauses,
-  // apart from -acdc-budget; 0 keeps all. Counters: built (the last round), void, units (the fixed kind, set
-  // at level 0 between rounds), kept, dropped by the budget, the budget used, dropped by the gate.
+  // C33 (19 Nov): -acdc-nonstrict and -acdc-nonstrict-budget=<k>.
   bool encNs = false;
   double encNsBudget = 0;
-  // MaxACDC, C39 (20 Nov; notes/c39_design.md): -acdc-trial=<seconds> with -acdc-trial-observe. Step 1:
-  // encInit computes and writes the constraints as usual but keeps them dormant. No round sets a literal
-  // at level 0 (the round's units are kept, and the constraints are those of the first round), and
-  // encAddClause stores the clauses here instead of giving them to MaxCDCL. The auxiliary variables
-  // are numbered from encAuxLo but not made solver variables, the escapes are not tested by propagation,
-  // and the last phase of decisions is off. So MaxCDCL's search runs as without the constraints.
-  double encTrial = 0;           // the trial's CPU seconds; 0: off
-  bool encTrialObserve = false;  // never attach the dormant constraints (C39, steps 1 to 3)
   int encWarm = 0;  // root checkpoint: 1 stays plain, 2 activates, 3 reads a controller decision
   uint64_t encWarmConflicts = 0;
   bool warmFingerprint = false;  // optional matched-replay validation scan
@@ -942,6 +784,9 @@ class Solver {
   WarmObservation warmFailed, warmOpen;
   uint64_t warmBranches = 0;
   void warmSample(WarmObservation& observation);
+  void warmConflictNode() {
+    if (warmFailed.samples < 16 && conflicts == (uint64_t(1) << warmFailed.samples)) warmSample(warmFailed);
+  }
   void warmOpenNode() {
     ++warmBranches;
     if (warmOpen.samples < 16 && warmBranches == (uint64_t(1) << warmOpen.samples)) warmSample(warmOpen);
@@ -952,75 +797,136 @@ class Solver {
   void warmPrintCheckpoint();
   bool trialActivateAtRoot();
   void trialDiscardAtRoot();
-  bool encDormant() const { return encTrial > 0 || (encWarm && !encWarmDecided); }
+  bool encDormant() const { return (encWarm && !encWarmDecided) || encLazy; }
+  // Lazy conflict-only constraint evaluator (-acdc-lazy, with -acdc-encode):
+  // Builds the constraints without altering preprocessing, adding clauses, or creating
+  // auxiliary variables. Once a first feasible incumbent is found, checks incrementally
+  // at open search nodes (after propagation and lookahead) for violated constraints and
+  // cuts the branch by supplying a minimal falsified clause through coreConfl / CRef_Core.
+  bool encLazy = false;
+  int encLazyEvery = 1;
+  int encLazyPromote = 2;
+  int encLazyPromoteCap = 64;
+  // Flat CSR master representation for lazy constraints (zero per-constraint/per-clause heap allocations).
+  struct LazyMasterCon {
+    Lit pref;
+    int32_t bound;
+    uint32_t litsBeg, litsEnd;
+    uint32_t conjBeg, conjEnd;
+    uint32_t disjBeg, disjEnd;
+    uint32_t escBeg, escEnd;
+    uint8_t flags;  // bit 0 = ns, bit 1 = isUnit
+  };
+  struct LazyTerm {
+    int lv;
+    int w;
+    uint8_t kind;  // 0: single falsified literal (lit), 1: conjunctive soft clause (si)
+    Lit lit;
+    uint32_t si;
+  };
+  struct LazyFlatTerm {
+    uint32_t data;   // kind 0: toInt(lit); kind 1 (disj): si; kind 2 (conj): si
+    int32_t weight;  // >0: kind 0 weight; 0: kind 1 (disj, w=1); -1: kind 2 (conj, w=1)
+    uint8_t kind() const { return weight > 0 ? 0 : (weight == 0 ? 1 : 2); }
+    int32_t w() const { return weight > 0 ? weight : 1; }
+  };
+  struct LazyLiveCon {
+    Lit pref;
+    int32_t bound;
+    int32_t needSafe;    // maxW - bound (>= 1 when bound >= 0, 0 when bound < 0)
+    uint32_t masterIdx;  // index into lazyCons
+    uint32_t escBeg, escEnd;
+    uint32_t termBeg, termEnd;
+    uint32_t escCur;     // cyclic search cursor in [escBeg, escEnd)
+    uint32_t termCur;    // cyclic search cursor in [termBeg, termEnd)
+    uint32_t gen;        // generation tag for O(1) lazy watch invalidation
+    int32_t watchW;      // total weight of currently watched terms in Tier 2
+    uint8_t state;       // 0 = Tier 0 (pref), 1 = Tier 1 (escape), 2 = Tier 2 (terms), 3 = retired
+    uint8_t flags;       // bit 0 = ns, bit 1 = isUnit
+  };
+  struct LazyWatch {
+    uint32_t k, gen;
+  };
+  struct LazyTermWatch {
+    uint32_t k, slot, gen;
+  };
+  std::vector<LazyMasterCon> lazyCons;
+  std::vector<std::pair<Lit, int32_t>> lazyMasterLits;
+  std::vector<uint32_t> lazyMasterConj;
+  std::vector<uint32_t> lazyMasterDisj;
+  std::vector<uint32_t> lazyMasterEsc;
+  std::vector<uint32_t> lazyMHHead;  // CSR head for master hard escape clauses (size = nH + 1)
+  std::vector<Lit> lazyMHLits;
+  std::vector<uint32_t> lazyMSHead;  // CSR head for master long soft clauses (size = nS + 1)
+  std::vector<Lit> lazyMSLits;
+  uint32_t lazyNumH() const { return lazyMHHead.empty() ? 0u : (uint32_t)lazyMHHead.size() - 1u; }
+  uint32_t lazyNumS() const { return lazyMSHead.empty() ? 0u : (uint32_t)lazyMSHead.size() - 1u; }
+  bool lazyHasConj = false;
+  // Pre-compiled epoch representation & three-tier watched structures (rebuilt on equiv/elim/staticNbVars changes).
+  int lazyOccVars = 0;
+  int lazyEquivSynced = -1;
+  int lazyElimSynced = -1;
+  bool lazyNeedsRebuild = true;
+  int lazyQhead = 0;
+  std::vector<uint32_t> lazyHRepHead, lazyHRepPacked;
+  std::vector<uint32_t> lazySRepHead, lazySRepPacked;
+  std::vector<uint8_t> lazySHasUndef;
+  std::vector<uint32_t> lazyHHead, lazyHData;
+  std::vector<uint32_t> lazyDisjHead, lazyDisjData;
+  std::vector<LazyLiveCon> lazyLive;
+  std::vector<uint32_t> lazyEscPool;
+  std::vector<LazyFlatTerm> lazyTermPool;
+  std::vector<uint8_t> lazyTermWatched;
+  std::vector<std::vector<LazyWatch>> lazyWatchPref;
+  std::vector<std::vector<LazyWatch>> lazyWatchEsc;
+  std::vector<std::vector<LazyTermWatch>> lazyWatchTermLit;
+  std::vector<std::vector<LazyTermWatch>> lazyWatchDisj;
+  std::vector<std::vector<LazyTermWatch>> lazyWatchConjLit;
+  std::vector<uint64_t> lazyEscActiveBits, lazyDisjActiveBits;
+  uint32_t lazyEscNonEmpty = 0, lazyDisjNonEmpty = 0, lazyTermActiveCount = 0;
+  uint64_t lazyWatchPushes = 0, lazyWatchGcLimit = 262144, lazyWatchGcs = 0;
+  std::vector<std::pair<uint32_t, Lit>> lazyReplSlots;
+  std::vector<Lit> lazyEscLits;
+  std::vector<LazyTerm> lazyTerms;
+  std::vector<char> lazyPicked;
+  uint64_t lazyStrictCons = 0, lazyNsCons = 0, lazyUnitCons = 0;
+  uint64_t lazyOpenNodes = 0, lazyChecks = 0, lazyEvals = 0;
+  uint64_t lazyConflicts = 0, lazyNsConflicts = 0, lazyUnitConflicts = 0;
+  uint64_t lazyLevel0Unsat = 0, lazyLitSum = 0, lazyRebuilds = 0;
+  double lazyInitCpu = 0, lazyRebuildCpu = 0;
+  // On-demand promotion of hot compact lazy constraints into CNF clauses at level 0.
+  uint32_t lazyEpoch = 0;
+  std::vector<int32_t> lazyMasterToLive;
+  std::vector<uint32_t> lazyViolCount;
+  std::vector<uint8_t> lazyPromoted;  // 0: active lazy, 1: queued for root promotion, 2: promoted/retired
+  std::vector<uint32_t> lazyUnpromotableEpoch;
+  std::vector<uint32_t> lazyPromoteQueue;
+  std::vector<Lit> lazyPromPool;
+  std::vector<uint64_t> lazyPromOff, lazyPromHash;
+  std::vector<uint32_t> lazyPromLen, lazyPromSlots;
+  uint64_t lazyPromotedCons = 0, lazyPromotedClauses = 0, lazyPromotedUnits = 0, lazyPromoteSkipped = 0;
+  double lazyPromoteCpu = 0;
+  void lazyInit(std::vector<EncC>& cs, std::vector<Lit>& fix,
+                std::vector<std::vector<Lit>>& H, std::vector<std::vector<Lit>>& S);
+  void lazyRebuild();
+  void lazyWatchGC();
+  bool lazyCheck();
+  bool lazyPromoteAtRoot();
+  bool lazyPromClauseSeenOrInsert(const vec<Lit>& ps);
+  bool lazyEscUnblocked(uint32_t hi, Lit pref) const;
+  bool lazyTermNonTrue(const LazyFlatTerm& t, Lit pref, Lit& conjLit) const;
+  void lazyClearTermsWatch(LazyLiveCon& c);
+  void lazyAttachTermWatch(uint32_t k, uint32_t slot, uint32_t gen, Lit conjLit);
+  bool lazyTryEnterEscOrTerms(uint32_t k, uint32_t skipEscIdx);
+  bool lazyWakeTerm(uint32_t k, uint32_t slot);
+  void lazySynthesizeConflict(uint32_t k);
+  void lazyDedupCoreConfl();
+#ifndef NDEBUG
+  void lazyVerifyNoneViolated() const;
+#endif
+  void lazyPrint() const;
   std::vector<std::vector<Lit>> encDormClauses;  // the dormant clauses of two or more literals
   std::vector<Lit> encDormUnits;  // the dormant units: the first round's fixed literals, the encodings' units
-  // C39, step 2: the conflict check. encInit keeps the definitions of the dormant constraints (EncT: as
-  // EncC, with the rest R of each escape's hard clause). At every conflict of the trial, trialConflict
-  // reads the assignment and counts the conflicts whose assignment already breaks one of them: pref false,
-  // every escape false for sure (a literal of R true), and the weight of the true terms above the bound.
-  // It counts by stretch: the opening's caps that failed, the cap still open, and the stretch under the
-  // last upper bound after the opening. For each such conflict it records how many decision levels earlier
-  // the earliest broken constraint became certain. It only reads, so the search stays MaxCDCL's.
-  // trialPrint writes the line `c acdc-trial {...}` at the end of the trial or of the run.
-  struct EncT {
-    Lit pref;
-    int bound;
-    std::vector<std::pair<Lit, int>> lits;          // one-literal terms, with weights
-    std::vector<std::vector<Lit>> conj, disj, esc;  // [D = 0], [E = 1], and the escapes' rests R
-  };
-  std::vector<EncT> encTrialCons;
-  std::vector<Lit> encTrialFix;  // the first round's fixed literals: constraints "pref" with no term
-  std::vector<uint32_t> trialConsBroken;  // per constraint, the conflicts whose assignment breaks it
-  std::vector<uint64_t> trialSaved;       // the conflicts by levels saved, the last entry 63 or more
-  bool trialOver = false, trialPrinted = false;
-  uint64_t trialConfl = 0, trialBroken = 0, trialFailedConfl = 0, trialFailedBroken = 0;
-  uint64_t trialCapConfl = 0, trialCapBroken = 0, trialSegConfl = 0, trialSegBroken = 0, trialReads = 0;
-  int64_t trialCapUB = -1, trialSegUB = -1;
-  double trialEnd = 0;  // the CPU time at which the trial ended
-  void trialConflict();
-  void trialPrint();
-  // C39, step 3: lookahead probes in copies of the process (the user: "Can't we simply have a sample of
-  // simulations for the lookahead?"). At a sample of the nodes, spaced in CPU time, trialProbeStart forks
-  // just before MaxCDCL's lookahead. One copy (trialChild) attaches the dormant clauses at the node, with
-  // its own auxiliary variables, propagates and runs MaxCDCL's lookahead with them; the control runs the
-  // same lookahead without them. Each exits with how the node ended: 1 a dormant clause false at the node,
-  // 2 closed by propagation, 3 closed by the lookahead, 0 still open. trialProbeEnd counts the probe only
-  // where MaxCDCL's own lookahead then runs and leaves the node open (the control should then be open too).
-  // The live search waits for the copies and stays MaxCDCL's, since a copy has its own memory. Forked after
-  // the lookahead instead, the copy met the failed lookahead's cores, and MaxCDCL's analysis stopped at its
-  // asserts. The counts follow the stretches of the conflict check.
-  int encTrialProbes = 0;  // the probes aimed at during the trial; 0: none
-  bool encTrialControl = false;  // -acdc-trial-control: also fork the control (off since the user's yes, 20 Nov)
-  double trialNextProbe = 0;
-  static const int TK = 5;  // [0] probes, [1] broken at the node, [2] propagation, [3] lookahead, [4] open
-  // [0] with the dormant clauses, [1] the control: the same copy and lookahead without them
-  uint64_t trialPFailed[2][TK] = {}, trialPCap[2][TK] = {}, trialPSeg[2][TK] = {}, trialPAll[2][TK] = {};
-  int64_t trialPCapUB = -1, trialPSegUB = -1;
-  uint64_t trialProbeFail = 0, trialProbeFailM[2] = {};  // probes lost; copies that failed, by kind
-  uint64_t trialProbeSkip = 0;  // probes not counted: MaxCDCL closed the node itself or skipped its lookahead
-  bool trialPending = false;
-  int trialPendCodes[2] = {0, 0};
-  uint64_t trialPendLK = 0;
-  void trialProbeStart();
-  void trialProbeEnd(bool open);
-  // C39, step 3b (the user: "Yes, go ahead"): the subtree of each counted probe. trialProbeEnd records the
-  // node's decision level and the conflict count; when MaxCDCL backtracks above that level (cancelUntil,
-  // cancelUntilBeginning: trialBacktrack), the subtree is finished and its size is the conflicts spent in it.
-  // trialPrint weighs each probe by that size (a subtree still open, or cut by a restart, counts so far).
-  struct TrialRec {
-    int level;
-    uint64_t c0;
-    int k;         // the outcome with the constraints: 1 to 3 closed, 4 open
-    bool opening;  // taken in the opening, under the cap ub
-    int64_t ub;
-    int64_t size;  // -1 while the subtree is open
-  };
-  std::vector<TrialRec> trialRecs;
-  std::vector<int> trialOpenRecs;  // the open subtrees, by increasing level
-  void trialBacktrack(int level);
-  int trialFork(bool attach);  // a copy that runs trialChild; its outcome, or -1
-  int trialChild(bool attach);
   uint64_t encNsBuilt = 0, encNsVoid = 0, encNsUnits = 0, encNsKept = 0, encNsDropped = 0, encNsUsed = 0;
   uint64_t encNsGateDropped = 0;
   // C18, step 6: the last phase of decisions. The auxiliary variables are encAuxLo,
@@ -1050,185 +956,9 @@ class Solver {
   // variables are candidates as before. encElimSkipped counts the candidate slots skipped, summed
   // over the calls of buildElimHeap (one per round of each elimination).
   uint64_t encElimSkipped = 0;
-  bool encIsAux(Var v) const {  // C39: none in the dormant mode, where these numbers are not solver variables
+  bool encIsAux(Var v) const {  // none in dormant mode, where these numbers are not solver variables
     return encOn && !encDormant() && v >= encAuxLo && v < encAuxLo + (Var)encAuxNeg.size();
   }
-  // C15, step 1 (13 Nov): the uses of the clauses written at the start
-  // (-acdc-use=<file>, with -acdc-encode; solver/PLAN.md, C15 and C20).
-  // The counters only read: the search is the same with and without them
-  // (core/AcdcUse.cc). Each written clause gets a number; its CRef is kept in
-  // useClauses and moved by relocAll, and MaxCDCL changes clauses in place, so
-  // the number follows a clause through the root steps.
-  // C20 (16 Nov): with -acdc-encode, USE_LK_FORCED counts the original literals a clause forces in
-  // the lookahead and USE_LK_AUX the auxiliary ones; USE_MS_FORCED and USE_MS_AUX the same in the
-  // search (uncheckedEnqueue). USE_MS stays the clause's part in the search's conflict analyses.
-  enum { USE_MS = 0, USE_LK_FORCED, USE_LK_CORE1, USE_LK_CORE2, USE_LK_CUT, USE_LK_AUX, USE_MS_FORCED, USE_MS_AUX,
-         USE_KINDS };
-  std::string useCountPath;  // -acdc-use=<file>; empty: off
-  bool useOn = false;
-  struct UseClause {
-    CRef cr;               // CRef_Undef once removed
-    Lit pref;              // l_v
-    int bound, nTerms;     // b_v and the number of terms of C(l_v)
-    std::vector<Lit> lits; // the clause as written
-    char removedAt;        // '-' alive, 'r' removed at the root, 's' in the search
-    int rootSize;          // its size when the search starts (0: removed at the root)
-    uint64_t cnt[USE_KINDS];
-    uint64_t callStamp;    // the lookahead call in which it was last seen
-  };
-  std::vector<UseClause> useClauses;
-  // C39 part 2 (25 Nov): a clause's number from its CRef through our clauses' CRefs in increasing order
-  // and their numbers; until then an array over the whole clause arena (on circuit-debugging about 300 MB).
-  // A clause without our flag is not looked up.
-  std::vector<CRef> useMapCr;
-  std::vector<int> useMapId;
-  void useMapRebuild();
-  std::vector<int> useCallIds;       // the clauses in the contradictions of the current call
-  uint64_t useCalls = 0, useCuts = 0;
-  bool useSearchStarted = false;
-  inline int useIdOfCRef(CRef cr) const {
-    if (cr == CRef_Undef || !ca[cr].acdc()) return -1;
-    auto it = std::lower_bound(useMapCr.begin(), useMapCr.end(), cr);
-    return (it != useMapCr.end() && *it == cr) ? useMapId[it - useMapCr.begin()] : -1;
-  }
-  inline void useCount(CRef cr, int kind) {  // one use of the clause cr, if it is a clause of ours
-    int id = useIdOfCRef(cr);
-    if (id < 0) return;
-    UseClause& u = useClauses[id];
-    u.cnt[kind]++;
-    if ((kind == USE_LK_CORE1 || kind == USE_LK_CORE2) && u.callStamp != useCalls) {
-      u.callStamp = useCalls;
-      useCallIds.push_back(id);
-    }
-  }
-  void useAdd(CRef cr, Lit pref, int bound, int nTerms, const vec<Lit>& ps);  // in encAddClause
-  void useReloc(ClauseAllocator& to);  // in relocAll
-  // initialization() saves the clauses that cancelUntilBeginning rebuilds, in
-  // the order of `clauses`, after each failed try: the position of each clause
-  // of ours at the save gives its new CRef after the rebuild.
-  std::vector<int> useSavedPos;
-  void useSave();     // in initialization, after the save
-  void useRestore();  // in cancelUntilBeginning, after the rebuild
-  void useSearchStart();               // the root steps are over: mark the clauses they removed
-  inline void useCallBegin() { useCalls++; useCallIds.clear(); }
-  void useCallEnd();                   // the call ended in a conflict (a UB-cut)
-  void useWrite();                     // at the end of the run, in encPrint
-  bool hookOn = false;  // = useOn: the clause-use hooks of the search and the lookahead
-  inline void clauseUse(CRef cr, int kind) {
-    if (useOn) useCount(cr, kind);
-    if (dropOn) dropCount(cr, kind);  // C39 part 2
-  }
-  // C39 part 2 (25 Nov; notes/c39_drop_design.md): the measures and decisions of the drop rule.
-  // -acdc-drop-observe computes them at checks on a clock of MaxCDCL's propagation ticks, prints them
-  // (c acdc-drop lines) and drops nothing, so the search stays the same (core/AcdcUse.cc). A progress
-  // event is a conflict of the search; a clause of ours takes part in it in the conflict's analysis or,
-  // for a conflict from the lookahead's bound, in the contradictions of the call that found it. The rule
-  // keeps its own table of our clauses (dropCls, 12 bytes each), not the records of -acdc-use.
-  bool encOwners = false;        // the encoder records each clause's constraint (-acdc-use or -acdc-drop-observe)
-  bool dropOn = false;           // the rule's measures run (-acdc-drop-observe)
-  int64_t dropFirst = 0;         // -acdc-drop-first: the search's ticks before the first check
-  double dropRatio = 2.0;        // -acdc-drop-ratio
-  uint64_t dropMinEvents = 100;  // a check decides only with at least this many conflicts in its window
-  uint64_t visAll = 0, visOurs = 0;  // clause reads in the propagation loops: all, and of our clauses
-  bool dropInEv = false;         // inside a conflict's analysis in the search
-  uint64_t dropEv = 0;           // that conflict's number
-  uint64_t evOurs = 0, evGuard = 0, lastOursEv = 0, lastGuardEv = 0;  // conflicts with a clause of ours; with a guard
-  // A clause of ours: its CRef (CRef_Undef while removed), og = 2 x its constraint's index + 1 if it
-  // is a guard (it contains l_v), or -1 for a clause several constraints share, and its position in the
-  // copy that initialization saves for the opening's rebuilds (-1: not saved). In increasing CRef order.
-  struct DropCl {
-    CRef cr;
-    int og;
-    int savedPos;
-  };
-  std::vector<DropCl> dropCls;
-  std::vector<int> dropCallOg;    // the og of our clauses in the contradictions of the current lookahead call
-  std::vector<int> dropPending;   // the same of a call that ended in a cut, for the conflict that follows
-  std::vector<uint64_t> conCallStamp;  // per og: the call in which it was last added to dropCallOg
-  uint64_t dropCallId = 0;
-  bool dropCallShared = false;
-  std::vector<uint64_t> conUses, conGuardUses, conStamp, conGuardStamp, conUses0, conGuardUses0;
-  // C39 part 2 (26 Nov; the user: "But this accounts only for conflicts and not for unit propagations", then
-  // "Yes, add the propagation share"): the original literals forced by propagation in the search and the
-  // lookahead, all and by our clauses, and per constraint; auxiliary literals are cost, not use
-  uint64_t forcedAll = 0, forcedOurs = 0, forcedAll0 = 0, forcedOurs0 = 0;
-  std::vector<uint64_t> conForced, conForced0;
-  // C39 part 2 (26 Nov; the user: "Let us rather collect features from such runs on which we can later fit a
-  // model", then "Yes, add the features to the observe mode"): running totals printed at the search's start,
-  // at each check and at the end (dropCounters), so that any window or ratio can be computed later: the
-  // conflicts by kind (p a clause false, s the soft-conflict flag, l the lookahead's bound), and per analysis
-  // the decision level of the conflict, the learnt clause's LBD and the level it backjumps to
-  uint64_t dropKindP = 0, dropKindS = 0, dropKindL = 0, dropSumLevel = 0;
-  uint64_t dropAnalyses = 0, dropSumLbd = 0, dropSumBt = 0, dropSolutions = 0, dropLbs = 0;
-  inline void dropAnalysis(int lbd, int bt) {
-    dropAnalyses++;
-    dropSumLbd += (uint64_t)(lbd > 0 ? lbd : 0);
-    dropSumBt += (uint64_t)(bt > 0 ? bt : 0);
-  }
-  void dropCounters(std::string& out);  // the running totals as a JSON object
-  std::vector<int> conDroppedAt;  // the check at which the rule drops the constraint; -1: it stays
-  uint64_t dropBase = 0, dropNext = 0, visAll0 = 0, visOurs0 = 0, ev0 = 0, evOurs0 = 0, evGuard0 = 0;
-  int dropChecks = 0, dropAllAt = -1;
-  inline uint64_t dropClock() const { return ticks + lk_ticks + s_ticks; }  // MaxCDCL's propagation work
-  inline void dropVisit(const Clause& c) {
-    visAll++;
-    visOurs += c.acdc();
-  }
-  inline int dropOgOf(CRef cr) const {  // INT_MIN: not a clause of ours
-    if (cr == CRef_Undef || !ca[cr].acdc()) return INT_MIN;
-    auto it = std::lower_bound(dropCls.begin(), dropCls.end(), cr,
-                               [](const DropCl& d, CRef c) { return d.cr < c; });
-    return (it != dropCls.end() && it->cr == cr) ? it->og : INT_MIN;
-  }
-  inline void dropCount(CRef cr, int kind) {
-    if (kind == USE_MS) {
-      if (!dropInEv) return;
-      const int og = dropOgOf(cr);
-      if (og != INT_MIN) dropUse(og, dropEv);
-    } else if (kind == USE_LK_CORE1 || kind == USE_LK_CORE2) {
-      const int og = dropOgOf(cr);
-      if (og == INT_MIN) return;
-      if (og < 0) {
-        if (!dropCallShared) dropCallOg.push_back(og);
-        dropCallShared = true;
-      } else if ((size_t)og < conCallStamp.size() && conCallStamp[og] != dropCallId) {
-        conCallStamp[og] = dropCallId;
-        dropCallOg.push_back(og);
-      }
-    }
-  }
-  inline void dropForced(Var v, CRef cr) {  // propagation forced v's literal with clause cr
-    if (encIsAux(v)) return;
-    forcedAll++;
-    if (cr == CRef_Undef || !ca[cr].acdc()) return;
-    forcedOurs++;
-    const int og = dropOgOf(cr);
-    if (og >= 0 && (size_t)(og >> 1) < conForced.size()) conForced[og >> 1]++;
-  }
-  inline void dropCallBegin() {
-    dropCallId++;
-    dropCallOg.clear();
-    dropCallShared = false;
-  }
-  inline void dropCallEnd() {  // the call ended in a cut: its constraints belong to the next conflict
-    dropPending.swap(dropCallOg);
-    dropCallOg.clear();
-  }
-  void dropAdd(CRef cr, int owner, bool guard);  // in encAddClause
-  void dropReloc(ClauseAllocator& to);           // in relocAll
-  void dropSave();                               // in initialization, after the save
-  void dropRestore();                            // in cancelUntilBeginning, after the rebuild
-  void dropSearchStart();                        // the root steps are over
-  void dropInit();
-  void dropUse(int og, uint64_t ev);  // a clause with this og took part in conflict ev
-  void dropEvent(char kind);          // the search counts a conflict of this kind (p, s or l)
-  void dropCheck();                   // at level 0, once the clock has passed dropNext
-  void dropPrintEnd();                // at the end of the run, in encPrint
-  // C20 (17 Nov): -acdc-conflict-trail=<file> writes one line at every conflict of the search: its
-  // number, its kind, the upper bound, the decision level and the value of each original variable
-  // (core/AcdcUse.cc). It only reads, so the search is the same with and without it.
-  FILE* trailOut = nullptr;
-  void trailWrite(char kind);
 
   bool addHardClausesForSoftClauses();
   bool auxiVar(Var v);
@@ -2118,7 +1848,6 @@ inline Lit Solver::subsume(const Clause& c, const Clause& d) {
 }
 
 inline void Solver::updateElimHeap(Var v) {
-  if (prepDirtyOn) prepMarkDirty(v);  // MaxACDC (C53, step 2c): its clauses changed, for the next sweep
   // if (!frozen[v] && !isEliminated(v) && value(v) == l_Undef)
   if (elim_heap.inHeap(v))  // || (!auxiVar(v) && !isEliminated(v) && value(v)
                             // == l_Undef && !dynVar(v)))

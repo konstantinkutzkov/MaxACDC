@@ -3,34 +3,16 @@
 # Run with --unweighted --exit-codes 20,30, since the fork handles unweighted
 # instances only and exits with the evaluation's codes.
 -
--acdc-encode                     # C18 step 4: every variable's constraint written at the start as clauses in its smallest exact form
--acdc-encode -acdc-use=/dev/null   # C20 step 1: the use counters of our clauses, by constraint (the search must not change)
--acdc-encode -acdc-budget=1          # C20 step 3: the constraints with the smallest encodings, up to the formula's size
--acdc-encode -acdc-max-delay=5 -acdc-budget=1 -acdc-order-delay   # C20 step 4: the delay gate, then the budget, filled by delay
--acdc-encode -acdc-max-delay=5 -acdc-budget=1 -acdc-order-delay -acdc-order-degree=-1   # C20 step 5: ties by the degree in short hard clauses, lowest first
--acdc-encode -acdc-max-delay=5 -acdc-budget=1 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only   # C20: the current rule (with hard clauses delay <= 5, budget 1, lowest degree first; without them budget 1 by size)
--acdc-conflict-trail=/dev/null   # C20 (17 Nov): the conflict trail, without our constraints (the search must not change)
--acdc-encode -acdc-max-delay=5 -acdc-budget=2 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only   # C25 (19 Nov): MaxACDC's reference, the current settings with budget 2 (the user: "OK, let us fix for the time being budget 2")
--acdc-encode -acdc-nonstrict   # C33 (19 Nov): every constraint of Lemma 2.4' and every non-strict constraint of the non-preferred literal
--acdc-encode -acdc-max-delay=5 -acdc-budget=2 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only -acdc-nonstrict -acdc-nonstrict-budget=2   # C33: variant 13, the reference with the non-strict constraints at a budget of 2 of their own; MaxACDC's default since the evening of 19 Nov (the user: "Yes, we have our new default")
--acdc-encode -acdc-budget=0.0001 -acdc-nonstrict   # C33: the non-strict constraints nearly alone (no constraint of Lemma 2.4' fits that budget)
--acdc-encode -acdc-max-delay=5 -acdc-budget=2 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only -acdc-nonstrict -acdc-nonstrict-budget=2 -acdc-trial=60 -acdc-trial-observe   # C39 step 1 (20 Nov): the default with its constraints built but dormant, never attached (the search must be MaxCDCL's)
--acdc-encode -acdc-max-delay=5 -acdc-budget=2 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only -acdc-nonstrict -acdc-nonstrict-budget=2 -acdc-trial=0.05 -acdc-trial-observe -acdc-trial-probes=1000   # C39 step 3 (20 Nov): the dormant mode with lookahead probes in copies of the process at nearly every node of a 0.05 s trial (the answer must stay exact)
--acdc-encode -acdc-max-delay=5 -acdc-budget=2 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only -acdc-nonstrict -acdc-nonstrict-budget=2 -acdc-orient-short   # C43 (21 Nov): the default with the orientation by unit and binary soft clauses only, MaxACDC's rule until then
--acdc-encode -acdc-max-delay=5 -acdc-budget=2 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only -acdc-nonstrict -acdc-nonstrict-budget=2 -acdc-dedup   # C47 step 2 (23 Nov): the default with each identical clause written once
--acdc-encode -acdc-max-delay=5 -acdc-budget=2 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only -acdc-nonstrict -acdc-nonstrict-budget=2 -acdc-budget-measure=1 -acdc-dedup   # C47 step 2: the budget by the clauses and literals a constraint adds after the inlining
--acdc-encode -acdc-budget=0.3 -acdc-nonstrict -acdc-nonstrict-budget=0.3 -acdc-budget-measure=1   # C47 step 2: small budgets, so that the new measure chooses on small instances
--acdc-encode -acdc-max-delay=5 -acdc-budget=2 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only -acdc-nonstrict -acdc-nonstrict-budget=2 -acdc-esc-ticks=1   # C51 (23 Nov): the escape tests stop after the first, so the escapes stay untested
--acdc-encode -acdc-max-delay=5 -acdc-budget=2 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only -acdc-nonstrict -acdc-nonstrict-budget=2 -acdc-esc-ticks=300   # C51: the escape tests stop part way
--acdc-encode -acdc-max-delay=5 -acdc-budget=2 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only -acdc-nonstrict -acdc-nonstrict-budget=2 -acdc-drop-observe -acdc-drop-first=200   # C39 part 2 (25 Nov): the drop rule's observe mode, a check every few conflicts (the answer must not change)
--acdc-encode -acdc-drop-observe -acdc-drop-first=1 -acdc-drop-ratio=0.5 -acdc-use=/dev/null   # C39 part 2: the observe mode with every constraint, checks as often as possible, with the counters' file
--acdc-encode -acdc-max-delay=5 -acdc-budget=2 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only -acdc-nonstrict -acdc-nonstrict-budget=2 -acdc-encode-after   # C52 (27 Nov): the default with the constraints computed after MaxCDCL's simplification, from the problem its search solves (soft clauses read back), then MaxCDCL's simplification again
--acdc-encode -acdc-encode-after   # C52: every constraint, after MaxCDCL's simplification (no budget: the most units and clauses at the new place)
--acdc-encode -acdc-encode-after -acdc-drop-observe -acdc-drop-first=1 -acdc-use=/dev/null   # C52: the new place with the observe mode and the counters (their clause numbers, checks as often as possible)
--acdc-encode -acdc-max-delay=5 -acdc-budget=2 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only -acdc-nonstrict -acdc-nonstrict-budget=2 -acdc-preprocess   # C53 steps 2 and 2b (27 Nov): the default with the loop: our units first, our other clauses after MaxCDCL's simplification, which runs until a whole round changes nothing, with its rules and without its work budgets; its complementary unit soft literals found in linear time
--acdc-preprocess   # C53 steps 2 and 2b: MaxCDCL with the loop alone (no constraint)
--acdc-encode -acdc-preprocess -acdc-drop-observe -acdc-drop-first=1 -acdc-use=/dev/null   # C53 step 2: every constraint held back and released, with the observe mode and the counters
--acdc-encode -acdc-max-delay=5 -acdc-budget=2 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only -acdc-nonstrict -acdc-nonstrict-budget=2 -acdc-preprocess -acdc-prep-clauses=0 -no-acdc-prep-esc-long -acdc-prep-plain=16   # C53 step 2c (28 Nov): our clauses at once, the loop run to the end with our encoder's units and MaxCDCL's probing, our clauses not shortened
--acdc-encode -acdc-preprocess -acdc-prep-clauses=1   # C53 step 2c: our clauses written after the loop on the final formula, then the loop again
--no-acdc-low-degree   # Plain MaxCDCL (no encoder and no projection).
--no-acdc-low-degree -acdc-encode -acdc-max-delay=5 -acdc-budget=2 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only -acdc-nonstrict -acdc-nonstrict-budget=2
+-acdc-encode                     # every variable's strict constraint written as clauses in its smallest exact form
+-acdc-encode -acdc-budget=1          # smallest encodings up to 1x formula clauses
+-acdc-encode -acdc-max-delay=5 -acdc-budget=1 -acdc-order-delay   # delay gate + budget filled by delay
+-acdc-encode -acdc-max-delay=5 -acdc-budget=1 -acdc-order-delay -acdc-order-degree=-1   # tie-break by lowest degree in short hard clauses
+-acdc-encode -acdc-max-delay=5 -acdc-budget=1 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only   # gate on hard-clause formulas only
+-acdc-encode -acdc-max-delay=5 -acdc-budget=2 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only   # strict reference (budget 2)
+-acdc-encode -acdc-nonstrict   # every strict and non-strict constraint
+-acdc-encode -acdc-max-delay=5 -acdc-budget=2 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only -acdc-nonstrict -acdc-nonstrict-budget=2   # default eager MaxACDC (budget 2 + non-strict budget 2)
+-acdc-encode -acdc-budget=0.0001 -acdc-nonstrict   # non-strict constraints nearly alone
+-no-acdc-low-degree   # plain MaxCDCL (no encoder and no projection)
+-no-acdc-low-degree -acdc-encode -acdc-max-delay=5 -acdc-budget=2 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only -acdc-nonstrict -acdc-nonstrict-budget=2   # eager MaxACDC without low-degree projection
+-no-acdc-low-degree -acdc-encode -acdc-lazy -acdc-nonstrict   # lazy conflict-only evaluator (after first incumbent, strict + non-strict)
+-no-acdc-low-degree -acdc-encode -acdc-lazy -acdc-nonstrict -acdc-lazy-every=2   # lazy conflict-only evaluator sampled every 2 open nodes

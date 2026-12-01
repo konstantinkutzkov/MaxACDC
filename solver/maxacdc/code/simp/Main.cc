@@ -174,7 +174,6 @@ static void interruptedExit() {
   }
   printWarmEnd(*solver, "interrupted");
   if (solver->encOn) solver->encPrint();     // MaxACDC (C18)
-  if (solver->trailOut) fflush(solver->trailOut);  // MaxACDC (C20): -acdc-conflict-trail
   fflush(stdout);                            // MaxACDC: _exit() does not flush
   _exit(1);
 }
@@ -251,19 +250,7 @@ int main(int argc, char** argv) {
                              INT64_MAX, Int64Range(0, INT64_MAX));
     Int64Option user_init_lb("MAIN", "init-lb", "The initial lower bound.\n", 0,
                              Int64Range(0, INT64_MAX));
-    // MaxACDC, C21 (17 Nov): the switches of the native constraints were removed (-acdc-fixed with
-    // the switches that needed it, and -acdc-count); their code is at the git tag acdc-fixed-last.
-    StringOption c15_use("MAXACDC", "acdc-use",
-                         "With -acdc-encode, count the uses of each clause written "
-                         "at the start and write them to this file at the end of the "
-                         "run (C15, step 1; C20, step 1); the search is unchanged.",
-                         "");
-    StringOption c20_trail("MAXACDC", "acdc-conflict-trail",
-                           "Write one line at every conflict of the search to this file: "
-                           "its number, its kind, the upper bound, the decision level and "
-                           "the values of the original variables (C20, 17 Nov); the search "
-                           "is unchanged.",
-                           "");
+    // MaxACDC switches: eager encoder, lazy conflict-only evaluator, warm checkpoint, low-degree projection, prep-only.
     BoolOption c18_encode("MAXACDC", "acdc-encode",
                           "Give every variable its constraint of Lemma 2.4' and write it "
                           "at the start as clauses in its smallest exact form (C17, C18; "
@@ -280,23 +267,10 @@ int main(int argc, char** argv) {
     BoolOption c20_order_delay("MAXACDC", "acdc-order-delay",
                                "With -acdc-budget, fill the budget by delay and then size, instead of by size (C20).",
                                false);
-    BoolOption c43_orient_short("MAXACDC", "acdc-orient-short",
-                                "With -acdc-encode, orient each variable by its unit and binary soft clauses only, "
-                                "the rule until 21 Nov; by default every soft clause of two or more literals "
-                                "counts (C43).",
-                                false);
     IntOption c20_order_degree("MAXACDC", "acdc-order-degree",
                                "With -acdc-budget, order the constraints after the delay by the mean degree of their "
                                "variables in short hard clauses: 1 highest first, -1 lowest first, 0 off (C20).",
                                0, IntRange(-1, 1));
-    BoolOption c20_dummy_long("MAXACDC", "acdc-dummy-long",
-                              "Debug (C20): in place of each one-clause constraint the delay gate leaves out, an "
-                              "inert clause of the same length (a hard clause plus random literals).",
-                              false);
-    StringOption c20_dummy_model("MAXACDC", "acdc-dummy-model",
-                                 "Debug (C20), with -acdc-dummy-long: the 'v' line of an optimal solution; the inert "
-                                 "clauses are then random literals, one of them true in it.",
-                                 "");
     BoolOption c20_gate_hard_only("MAXACDC", "acdc-gate-hard-only",
                                   "With -acdc-max-delay, apply the delay gate and the order by delay only when the "
                                   "formula has hard clauses (C20).",
@@ -310,25 +284,6 @@ int main(int argc, char** argv) {
                              "non-preferred literal: with the preferred literal true, setting the other must not "
                              "satisfy strictly more soft clauses (C33; working name).",
                              false);
-    IntOption c47_measure("MAXACDC", "acdc-budget-measure",
-                          "With -acdc-budget or -acdc-nonstrict-budget, the size the budget counts: 0 the estimate "
-                          "before the inlining (C20); 1 the clauses and literals a constraint adds after the "
-                          "inlining, each within the budget times the formula's (C47).",
-                          0, IntRange(0, 1));
-    BoolOption c47_dedup("MAXACDC", "acdc-dedup",
-                         "With -acdc-encode, write each identical clause once (C47).", false);
-    IntOption c51_esc_ticks("MAXACDC", "acdc-esc-ticks",
-                            "With -acdc-encode, a safety net for the escape tests: the propagation ticks they may "
-                            "spend, past which no test starts and the escape stays in its constraint (C51; MaxCDCL "
-                            "bounds each of its simplifications by 10^9 ticks); 0: none.",
-                            1000000000, IntRange(0, INT32_MAX));
-    IntOption c51_esc_seed("MAXACDC", "acdc-esc-seed",
-                           "With -acdc-encode, the seed of the escape tests' random order (C51).", 1,
-                           IntRange(0, INT32_MAX));
-    IntOption c51_esc_yield("MAXACDC", "acdc-esc-yield",
-                            "With -acdc-encode, a phase of escape tests stops when its yield is predicted below "
-                            "one result per <n> propagation ticks (C51); 0: never.",
-                            10000000, IntRange(0, INT32_MAX));
     DoubleOption c33_nonstrict_budget("MAXACDC", "acdc-nonstrict-budget",
                                       "With -acdc-nonstrict, keep the non-strict constraints with the smallest "
                                       "estimated encodings until they reach <k> times the formula's clauses, "
@@ -345,47 +300,23 @@ int main(int argc, char** argv) {
     Int64Option warm_conflicts("MAXACDC", "acdc-warm-conflicts",
                                "With -acdc-warm, minimum total search conflicts before the checkpoint.",
                                0, Int64Range(0, INT64_MAX));
-    DoubleOption c39_trial("MAXACDC", "acdc-trial",
-                           "With -acdc-encode, a trial of <seconds> of CPU in which the constraints are built "
-                           "but dormant, so that MaxCDCL's search runs as without them; 0: off (C39; working name).",
-                           0, DoubleRange(0, true, 1e9, true));
-    BoolOption c39_observe("MAXACDC", "acdc-trial-observe",
-                           "With -acdc-trial, never attach the dormant constraints (C39).", false);
-    BoolOption c39_control("MAXACDC", "acdc-trial-control",
-                           "With -acdc-trial-probes, also fork the control at each probe: the same lookahead without "
-                           "the dormant clauses (C39).",
-                           false);
-    IntOption c39_probes("MAXACDC", "acdc-trial-probes",
-                         "With -acdc-trial, the lookahead probes aimed at during the trial, spaced in CPU time, "
-                         "each in a copy of the process; 0: none (C39).",
-                         0, IntRange(0, 1000000));
-    BoolOption c53_preprocess("MAXACDC", "acdc-preprocess",
-                              "C53's preprocessing loop: MaxCDCL's simplifications until a whole round changes "
-                              "nothing, with its rules and without its work budgets; with -acdc-encode our units "
-                              "first and our other clauses after the loop (C53, steps 2 and 2b; working name).",
-                              false);
-    BoolOption c53_prep_audit("MAXACDC", "acdc-prep-audit",
-                              "With -acdc-preprocess, repeat all enabled loop procedures when the scheduler would "
-                              "stop; report which change the formula and continue until a confirmation round makes "
-                              "no change.",
-                              false);
-    IntOption c53_prep_clauses("MAXACDC", "acdc-prep-clauses",
-                               "With -acdc-preprocess and -acdc-encode, when our clauses enter the formula: 0 at "
-                               "once, 1 written after the loop on the final formula, 2 held back and released "
-                               "after the loop; our units come at once and the loop runs the encoder again "
-                               "(C53, step 2c).",
-                               2, IntRange(0, 2));
-    BoolOption c53_prep_esc_long("MAXACDC", "acdc-prep-esc-long",
-                                 "With -acdc-preprocess and -acdc-encode, the loop's runs of the encoder (units only) "
-                                 "also test the long escapes, which can fix a literal when all are refuted (C53, "
-                                 "step 2c).",
-                                 true);
-    IntOption c53_prep_plain("MAXACDC", "acdc-prep-plain",
-                             "With -acdc-preprocess, parts of the loop as MaxCDCL runs them (a research switch, C53 "
-                             "step 2c): 1 the elimination once with its budgets, 2 the shortening with its budget and "
-                             "not again, 4 no encoder runs in the loop, 8 no probing in the loop, 16 the shortening "
-                             "leaves our clauses as they are; a sum combines them.",
-                             0, IntRange(0, 31));
+    BoolOption acdc_lazy("MAXACDC", "acdc-lazy",
+                         "With -acdc-encode, evaluate constraints lazily as conflict-only cuts at open "
+                         "nodes after a first feasible incumbent is found, without adding clauses or units "
+                         "before search (working name).",
+                         false);
+    IntOption acdc_lazy_every("MAXACDC", "acdc-lazy-every",
+                              "With -acdc-lazy, run the lazy conflict-only check every <N> open nodes "
+                              "(default 1: every open node).",
+                              1, IntRange(1, INT32_MAX));
+    IntOption acdc_lazy_promote("MAXACDC", "acdc-lazy-promote",
+                                "With -acdc-lazy, promote a compact aux-free constraint into CNF clauses "
+                                "at level 0 after <K> lazy conflicts (0 = off, default 2).",
+                                2, IntRange(0, INT32_MAX));
+    IntOption acdc_lazy_promote_cap("MAXACDC", "acdc-lazy-promote-cap",
+                                    "With -acdc-lazy, maximum plain CNF clauses allowed when promoting a constraint "
+                                    "(default 64).",
+                                    64, IntRange(1, 10000));
     BoolOption low_degree("MAXACDC", "acdc-low-degree",
                           "Exactly project input variables with at most two distinct neighbors "
                           "before simplification and reconstruct their original assignments.", true);
@@ -393,30 +324,6 @@ int main(int argc, char** argv) {
                              "Stop when the search starts, after the line c prep {...} that gives the "
                              "preprocessing's steps (C53, step 1; for measuring the preprocessing alone).",
                              false);
-    BoolOption c52_after("MAXACDC", "acdc-encode-after",
-                         "With -acdc-encode, compute and write the constraints after MaxCDCL's own simplification, "
-                         "from the problem its search solves (soft clauses read back from their definitions), and let "
-                         "MaxCDCL simplify again (C52; working name).",
-                         false);
-    // MaxACDC, C39 part 2 (25 Nov; notes/c39_drop_design.md): the drop rule, in its observe mode for now
-    const int64_t dropFirstDefault = 5000000000LL;  // about a minute at a median 80 million ticks per CPU second (the checks, 26 Nov)
-    BoolOption c39_drop("MAXACDC", "acdc-drop",
-                        "With -acdc-encode, drop the constraints that do not work (C39 part 2); not built yet: "
-                        "use -acdc-drop-observe.",
-                        false);
-    BoolOption c39_drop_observe("MAXACDC", "acdc-drop-observe",
-                                "With -acdc-encode, compute the drop rule's measures and decisions at its checks and "
-                                "print them (c acdc-drop lines); nothing is dropped and the search is unchanged "
-                                "(C39 part 2).",
-                                false);
-    Int64Option c39_drop_first("MAXACDC", "acdc-drop-first",
-                               "With -acdc-drop-observe, MaxCDCL's propagation ticks in the search before the first "
-                               "check; the next checks come at 2, 4, 8, ... times as many (C39 part 2).",
-                               dropFirstDefault, Int64Range(1, INT64_MAX));
-    DoubleOption c39_drop_ratio("MAXACDC", "acdc-drop-ratio",
-                                "With -acdc-drop-observe, the rule drops every constraint when their share of the "
-                                "conflicts is below their share of the clause reads divided by this (C39 part 2).",
-                                2.0, DoubleRange(0, false, 1e9, true));
 
 #ifdef FLAG_USE_SCIP
     IntOption scip_cpu_lim("MAIN", "scip-cpu-lim",
@@ -436,117 +343,30 @@ int main(int argc, char** argv) {
 
     S.parsing = true;
     S.verbosity = verb;
-    S.useCountPath = (const char*)c15_use;  // MaxACDC (C15, step 1)
-    S.useOn = !S.useCountPath.empty();
-    if (S.useOn && !c18_encode) {
-      printf("c acdc-use needs -acdc-encode\n");
-      exit(1);
-    }
-    S.hookOn = S.useOn;
-    // MaxACDC (C39 part 2, 25 Nov): the drop rule's observe mode (its own table, not the counters' records)
-    if (c39_drop) {
-      printf("c acdc-drop: the dropping is not built yet (C39 part 2, step 3); use -acdc-drop-observe\n");
-      exit(1);
-    }
-    S.dropOn = c39_drop_observe;
-    if (S.dropOn && !c18_encode) {
-      printf("c acdc-drop-observe needs -acdc-encode\n");
-      exit(1);
-    }
-    if (!S.dropOn && ((int64_t)c39_drop_first != dropFirstDefault || (double)c39_drop_ratio != 2.0)) {
-      printf("c acdc-drop-first and -acdc-drop-ratio need -acdc-drop-observe\n");
-      exit(1);
-    }
-    S.dropFirst = c39_drop_first;
-    S.dropRatio = c39_drop_ratio;
-    S.hookOn = S.useOn || S.dropOn;     // the clause-use hooks of the search and the lookahead
-    S.encOwners = S.useOn || S.dropOn;  // the encoder records each clause's constraint
-    if (*(const char*)c20_trail) {  // MaxACDC (C20, 17 Nov): -acdc-conflict-trail
-      S.trailOut = fopen((const char*)c20_trail, "w");
-      if (S.trailOut == NULL) {
-        printf("c acdc-conflict-trail: cannot write %s\n", (const char*)c20_trail);
-        exit(1);
-      }
-      setvbuf(S.trailOut, NULL, _IOFBF, 1 << 20);
-    }
     S.encOn = c18_encode;  // MaxACDC (C18)
     S.encDump = c18_dump;
     S.encBudget = c20_budget;  // MaxACDC (C20, step 3)
     S.encMaxDelay = c20_max_delay;  // MaxACDC (C20, step 4)
     S.encOrderDelay = c20_order_delay;
-    S.encOrientShort = c43_orient_short;  // MaxACDC (C43)
     S.encOrderDegree = c20_order_degree;  // MaxACDC (C20, step 5)
-    S.encDummyLong = c20_dummy_long;  // MaxACDC (C20, a control)
-    S.encDummyModel = (const char*)c20_dummy_model;
     S.encGateHardOnly = c20_gate_hard_only;  // MaxACDC (C20, step 6)
     S.encNs = c33_nonstrict;  // MaxACDC (C33)
     S.encNsBudget = c33_nonstrict_budget;
-    S.encMeasure = c47_measure;  // MaxACDC (C47, step 2)
-    S.encDedup = c47_dedup;
-    S.encEscTicksMax = (uint64_t)(int)c51_esc_ticks;  // MaxACDC (C51)
-    S.encEscSeed = (uint64_t)(int)c51_esc_seed;
-    S.encEscYield = (uint64_t)(int)c51_esc_yield;
     S.encWarm = warm_action;
     S.encWarmConflicts = warm_conflicts;
     S.warmFingerprint = warm_fingerprint;
     S.encWarmStartWall = processStart;
-    S.encTrial = c39_trial;  // MaxACDC (C39)
-    S.encTrialObserve = c39_observe;
-    S.encTrialProbes = c39_probes;
-    S.encTrialControl = c39_control;
-    S.encAfter = c52_after;  // MaxACDC (C52)
+    S.encLazy = acdc_lazy;
+    S.encLazyEvery = acdc_lazy_every;
+    S.encLazyPromote = acdc_lazy_promote;
+    S.encLazyPromoteCap = acdc_lazy_promote_cap;
     S.prepOnly = c53_prep_only;  // MaxACDC (C53, step 1)
-    S.prepLoop = c53_preprocess;  // MaxACDC (C53, step 2)
-    S.prepAudit = c53_prep_audit;
-    if (S.prepAudit && !S.prepLoop) {
-      printf("c acdc-prep-audit needs -acdc-preprocess\n");
-      exit(1);
-    }
-    S.prepClauses = c53_prep_clauses;  // MaxACDC (C53, step 2c)
-    S.encUnitsLong = c53_prep_esc_long;
-    S.prepPlain = c53_prep_plain;
-    if (!c53_prep_esc_long && !(S.prepLoop && S.encOn)) {
-      printf("c acdc-prep-esc-long needs -acdc-preprocess and -acdc-encode\n");
-      exit(1);
-    }
-    if (c53_prep_clauses != 2 && !(S.prepLoop && S.encOn)) {
-      printf("c acdc-prep-clauses needs -acdc-preprocess and -acdc-encode\n");
-      exit(1);
-    }
-    if (S.prepLoop) {  // MaxACDC (C53, step 2c): the escape tests run to their end too (no yield stop, no net)
-      S.encEscYield = 0;
-      S.encEscTicksMax = 0;
-    }
-    if (S.prepLoop && S.encAfter) {
-      printf("c acdc-preprocess and -acdc-encode-after cannot go together\n");
-      exit(1);
-    }
-    if (S.prepLoop && S.encTrial > 0) {
-      printf("c acdc-preprocess and -acdc-trial cannot go together\n");
-      exit(1);
-    }
-    if (S.encAfter && !S.encOn) {
-      printf("c acdc-encode-after needs -acdc-encode\n");
-      exit(1);
-    }
-    if (S.encAfter && S.encTrial > 0) {  // the dormant trial builds its constraints at the old place
-      printf("c acdc-encode-after and -acdc-trial cannot go together\n");
-      exit(1);
-    }
     if (S.encGateHardOnly && S.encMaxDelay < 0) {
       printf("c acdc-gate-hard-only needs -acdc-max-delay\n");
       exit(1);
     }
-    if (S.encDummyLong && S.encMaxDelay < 0) {
-      printf("c acdc-dummy-long needs -acdc-max-delay\n");
-      exit(1);
-    }
     if ((S.encBudget > 0 || S.encMaxDelay >= 0 || S.encOrderDelay || S.encOrderDegree != 0) && !S.encOn) {
       printf("c acdc-budget, -acdc-max-delay, -acdc-order-delay and -acdc-order-degree need -acdc-encode\n");
-      exit(1);
-    }
-    if (S.encOrientShort && !S.encOn) {
-      printf("c acdc-orient-short needs -acdc-encode\n");
       exit(1);
     }
     if (S.encDump && !S.encOn) {
@@ -561,17 +381,8 @@ int main(int argc, char** argv) {
       printf("c acdc-nonstrict-budget needs -acdc-nonstrict\n");
       exit(1);
     }
-    if (S.encMeasure != 0 && !(S.encBudget > 0 || S.encNsBudget > 0)) {  // MaxACDC (C47)
-      printf("c acdc-budget-measure needs -acdc-budget or -acdc-nonstrict-budget\n");
-      exit(1);
-    }
-    if (S.encDedup && !S.encOn) {
-      printf("c acdc-dedup needs -acdc-encode\n");
-      exit(1);
-    }
-    if (S.encWarm && (!S.encOn || S.encAfter || S.prepLoop || requestedLowDegree || S.encTrial > 0 ||
-                      S.encDummyLong || S.useOn || S.dropOn || drup || strlen(drup_file))) {
-      printf("c acdc-warm needs -acdc-encode and native preprocessing, without dummy clauses, trials, use/drop instrumentation or DRUP\n");
+    if (S.encWarm && (!S.encOn || requestedLowDegree || drup || strlen(drup_file))) {
+      printf("c acdc-warm needs -acdc-encode and native preprocessing, without DRUP\n");
       exit(1);
     }
     if (S.encWarm == 3 && (argc < 2 || strcmp(argv[1], "-") == 0)) {
@@ -582,40 +393,28 @@ int main(int argc, char** argv) {
       printf("c acdc-warm-conflicts and acdc-warm-fingerprint need a nonzero acdc-warm mode\n");
       exit(1);
     }
-    if (S.encTrial > 0 && !S.encOn) {  // MaxACDC (C39)
-      printf("c acdc-trial needs -acdc-encode\n");
+    if (S.encLazy && !S.encOn) {
+      printf("c acdc-lazy needs -acdc-encode\n");
       exit(1);
     }
-    if (S.encTrialObserve && !(S.encTrial > 0)) {
-      printf("c acdc-trial-observe needs -acdc-trial\n");
+    if (S.encLazyEvery != 1 && !S.encLazy) {
+      printf("c acdc-lazy-every needs -acdc-lazy\n");
       exit(1);
     }
-    if (S.encTrialProbes > 0 && !(S.encTrial > 0)) {
-      printf("c acdc-trial-probes needs -acdc-trial\n");
+    if (S.encLazyPromote != 2 && !S.encLazy) {
+      printf("c acdc-lazy-promote needs -acdc-lazy\n");
       exit(1);
     }
-    if (S.encTrialControl && S.encTrialProbes <= 0) {
-      printf("c acdc-trial-control needs -acdc-trial-probes\n");
+    if (S.encLazyPromoteCap != 64 && !S.encLazy) {
+      printf("c acdc-lazy-promote-cap needs -acdc-lazy\n");
       exit(1);
     }
-    if (S.encTrial > 0 && !S.encTrialObserve) {  // C39, steps 1 to 3: nothing is attached yet
-      printf("c acdc-trial attaches nothing yet (C39, step 4): add -acdc-trial-observe\n");
-      exit(1);
-    }
-    if (S.encTrial > 0 && S.dropOn) {  // C39 part 2: the drop rule judges the constraints given to MaxCDCL
-      printf("c acdc-trial and -acdc-drop-observe cannot go together\n");
-      exit(1);
-    }
-    if (S.encTrial > 0 && S.useOn) {  // the counters of -acdc-use need the clauses given to MaxCDCL
-      printf("c acdc-trial and -acdc-use cannot go together\n");
+    if (S.encLazy && (S.encWarm || drup || strlen(drup_file))) {
+      printf("c acdc-lazy cannot go with -acdc-warm or DRUP\n");
       exit(1);
     }
     // MaxACDC (C21): a switch that would have no effect stops the run, so that an omission on the
     // command line cannot pass for an experiment (the review's Q2.4).
-    if (!S.encDummyModel.empty() && !S.encDummyLong) {
-      printf("c acdc-dummy-model needs -acdc-dummy-long\n");
-      exit(1);
-    }
     if ((S.encOrderDelay || S.encOrderDegree != 0) && !(S.encBudget > 0 || S.encNsBudget > 0)) {
       printf("c acdc-order-delay and -acdc-order-degree need -acdc-budget or -acdc-nonstrict-budget\n");
       exit(1);

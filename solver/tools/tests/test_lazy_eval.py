@@ -1,0 +1,197 @@
+"""Tests for the lazy conflict-only constraint evaluator (-acdc-lazy)."""
+
+import json
+from pathlib import Path
+import random
+import subprocess
+import sys
+import tempfile
+import unittest
+
+SOLVER = Path(__file__).resolve().parents[2]
+FIXTURES = SOLVER / "tests" / "data"
+BINARIES = [SOLVER / "maxacdc" / "code" / "simp" / exe for exe in ("maxacdc_release", "maxacdc")]
+sys.path.insert(0, str(SOLVER / "tools"))
+
+import brute
+import check
+import wcnf
+
+
+def run_solver(binary, path, flags):
+    return subprocess.run(
+        [str(binary), *flags, str(path)],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+
+
+def parse_json_line(output, prefix):
+    for line in output.splitlines():
+        if line.startswith(prefix):
+            return json.loads(line[len(prefix):])
+    return None
+
+
+def parse_counters(output):
+    out = {}
+    for key in ("conflicts", "decisions", "propagations"):
+        for line in output.splitlines():
+            if line.startswith(f"c {key}"):
+                out[key] = int(line.split(":")[1].strip().split()[0])
+                break
+    return out
+
+
+def random_mixed_instance(seed, n_vars=14, n_hard=8, n_soft=44):
+    rng = random.Random(seed)
+    hard = []
+    soft = []
+    for _ in range(n_hard):
+        k = rng.choice([2, 2, 3, 4])
+        vs = rng.sample(range(1, n_vars + 1), k)
+        hard.append(tuple(v if rng.random() < 0.5 else -v for v in vs))
+    for _ in range(n_soft):
+        k = rng.choice([1, 2, 2, 3, 4])
+        vs = rng.sample(range(1, n_vars + 1), k)
+        soft.append((1, tuple(v if rng.random() < 0.5 else -v for v in vs)))
+    return wcnf.Instance(num_vars=n_vars, hard=hard, soft=soft)
+
+
+@unittest.skipUnless(any(binary.exists() for binary in BINARIES), "build MaxACDC to test -acdc-lazy")
+class LazyEvaluatorTest(unittest.TestCase):
+    def test_cli_refusals(self):
+        binary = next(b for b in BINARIES if b.is_file())
+        fixture = FIXTURES / "c53_all_soft_violated.wcnf"
+        bad_flag_sets = [
+            ["-acdc-lazy"],
+            ["-acdc-encode", "-acdc-lazy-every=2"],
+            ["-acdc-encode", "-acdc-lazy-promote=1"],
+            ["-acdc-encode", "-acdc-lazy-promote-cap=32"],
+            ["-acdc-encode", "-acdc-lazy", "-acdc-warm=1"],
+            ["-acdc-encode", "-acdc-lazy", "-drup"],
+        ]
+        for flags in bad_flag_sets:
+            with self.subTest(flags=flags):
+                res = run_solver(binary, fixture, flags)
+                self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
+
+    def test_hard_unsat_and_all_soft_violated_fixtures(self):
+        unsat_path = FIXTURES / "c53_encoder_hard_unsat.wcnf"
+        unsat_inst = wcnf.read(str(unsat_path))
+        unsat_opt = brute.solve(unsat_inst)
+        all_soft = FIXTURES / "c53_all_soft_violated.wcnf"
+        all_soft_inst = wcnf.read(str(all_soft))
+        all_soft_opt = brute.solve(all_soft_inst)
+
+        for binary in filter(Path.is_file, BINARIES):
+            for mode in (
+                ["-no-acdc-low-degree", "-acdc-encode", "-acdc-lazy"],
+                ["-no-acdc-low-degree", "-acdc-encode", "-acdc-lazy", "-acdc-nonstrict"],
+                ["-acdc-encode", "-acdc-lazy", "-acdc-nonstrict"],
+            ):
+                with self.subTest(binary=binary.name, mode=mode):
+                    res_u = run_solver(binary, unsat_path, mode)
+                    self.assertEqual(res_u.returncode, 20, res_u.stdout + res_u.stderr)
+                    self.assertEqual(check.check_output(unsat_inst, res_u.stdout, unsat_opt), [])
+
+                    res_s = run_solver(binary, all_soft, mode)
+                    self.assertEqual(res_s.returncode, 30, res_s.stdout + res_s.stderr)
+                    self.assertEqual(check.check_output(all_soft_inst, res_s.stdout, all_soft_opt), [])
+
+    def test_exactness_on_mixed_long_clauses_and_escapes(self):
+        """Exercise long soft clauses (conj/disj), hard escapes, strict+nonstrict, and every>1."""
+        instances = [random_mixed_instance(seed) for seed in range(1, 31)]
+        optima = [brute.solve(inst) for inst in instances]
+        total_lazy_conflicts = 0
+        total_h = 0
+        total_s = 0
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = []
+            for idx, inst in enumerate(instances):
+                p = Path(tmp) / f"inst_{idx}.wcnf"
+                with p.open("w") as f:
+                    wcnf.write_wcnf(inst, f)
+                paths.append(p)
+            for binary in filter(Path.is_file, BINARIES):
+                for flags in (
+                    ["-no-acdc-low-degree", "-acdc-encode", "-acdc-lazy", "-acdc-nonstrict"],
+                    ["-no-acdc-low-degree", "-acdc-encode", "-acdc-lazy", "-acdc-nonstrict", "-acdc-lazy-promote=1"],
+                    ["-no-acdc-low-degree", "-acdc-encode", "-acdc-lazy", "-acdc-nonstrict", "-acdc-lazy-promote=0", "-acdc-lazy-every=2"],
+                ):
+                    for inst, opt, p in zip(instances, optima, paths):
+                        res = run_solver(binary, p, flags)
+                        expected_rc = 20 if opt["status"] == "UNSATISFIABLE" else 30
+                        self.assertEqual(res.returncode, expected_rc, res.stdout + res.stderr)
+                        self.assertEqual(check.check_output(inst, res.stdout, opt), [])
+                        rec = parse_json_line(res.stdout, "c acdc-lazy ")
+                        self.assertIsNotNone(rec)
+                        total_lazy_conflicts += rec["conflicts"]
+                        total_h += rec["h_clauses"]
+                        total_s += rec["s_clauses"]
+        self.assertGreater(total_h, 0, "expected hard-clause escapes to be exercised")
+        self.assertGreater(total_s, 0, "expected long soft clauses (conj/disj) to be exercised")
+        self.assertGreater(total_lazy_conflicts, 0, "expected lazy conflicts to fire on test batch")
+
+    def test_zero_lazy_cuts_matches_plain_search(self):
+        """When -acdc-lazy has no constraints to fire, search counters match plain MaxCDCL."""
+        lines = ["p wcnf 8 24 100"]
+        edges = [(1, 2), (2, 3), (3, 4), (4, 5), (5, 6), (6, 7), (7, 8), (8, 1), (1, 5), (2, 6), (3, 7), (4, 8)]
+        for u, v in edges:
+            lines.append(f"1 {u} {v} 0")
+            lines.append(f"1 -{u} -{v} 0")
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "maxcut8.wcnf"
+            p.write_text("\n".join(lines) + "\n")
+            for binary in filter(Path.is_file, BINARIES):
+                with self.subTest(binary=binary.name):
+                    plain = run_solver(binary, p, ["-no-acdc-low-degree"])
+                    lazy_empty = run_solver(
+                        binary,
+                        p,
+                        ["-no-acdc-low-degree", "-acdc-encode", "-acdc-max-delay=0", "-acdc-lazy"],
+                    )
+                    self.assertEqual(plain.returncode, 30)
+                    self.assertEqual(lazy_empty.returncode, 30)
+                    rec = parse_json_line(lazy_empty.stdout, "c acdc-lazy ")
+                    self.assertEqual(rec["cons"], 0)
+                    self.assertEqual(rec["conflicts"], 0)
+                    self.assertEqual(parse_counters(plain.stdout), parse_counters(lazy_empty.stdout))
+
+    def test_lazy_cuts_fire_on_maxcut_graph(self):
+        """On a small 6-regular Max-Cut graph with triangles, lazy strict+nonstrict cuts fire and match the optimum."""
+        # 17-vertex 6-regular circulant graph C(17, {1, 2, 3}) has many triangles (high frustration).
+        n = 17
+        edges = []
+        for i in range(n):
+            for step in (1, 2, 3):
+                j = (i + step) % n
+                if i < j:
+                    edges.append((i + 1, j + 1))
+        lines = [f"p wcnf {n} {2 * len(edges)} 1000"]
+        for u, v in edges:
+            lines.append(f"1 {u} {v} 0")
+            lines.append(f"1 -{u} -{v} 0")
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "circ17.wcnf"
+            p.write_text("\n".join(lines) + "\n")
+            inst = wcnf.read(str(p))
+            opt = brute.solve(inst)
+            for binary in filter(Path.is_file, BINARIES):
+                with self.subTest(binary=binary.name):
+                    res = run_solver(
+                        binary,
+                        p,
+                        ["-no-acdc-low-degree", "-acdc-encode", "-acdc-lazy", "-acdc-nonstrict"],
+                    )
+                    self.assertEqual(res.returncode, 30)
+                    self.assertEqual(check.check_output(inst, res.stdout, opt), [])
+                    rec = parse_json_line(res.stdout, "c acdc-lazy ")
+                    self.assertEqual(rec["strict"], n)
+                    self.assertEqual(rec["nonstrict"], n)
+                    self.assertGreater(rec["conflicts"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

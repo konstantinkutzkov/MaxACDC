@@ -1,0 +1,10 @@
+split,horizon_s,arm,roster,known_all_arms,censored,solved,unique_solves_vs_A,lost_solves_vs_A,mean_capped_s,mean_par2_s,faster_over_10pct_vs_A,slower_over_10pct_vs_A
+all,3600,A,13,13,0,12,0,0,340.989612,617.912688,0,0
+all,3600,C,13,13,0,12,0,0,355.274227,632.197304,2,6
+all,3600,stay,13,13,0,12,0,0,345.171725,622.094802,4,4
+development,3600,A,8,8,0,8,0,0,103.82171,103.82171,0,0
+development,3600,C,8,8,0,8,0,0,126.671768,126.671768,2,3
+development,3600,stay,8,8,0,8,0,0,110.620907,110.620907,3,3
+held-out,3600,A,5,5,0,4,0,0,720.458254,1440.458254,0,0
+held-out,3600,C,5,5,0,4,0,0,721.038162,1441.038162,0,3
+held-out,3600,stay,5,5,0,4,0,0,720.453035,1440.453035,1,1
