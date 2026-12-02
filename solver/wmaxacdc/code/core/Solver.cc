@@ -336,114 +336,130 @@ Solver::~Solver() {
 
 // simplify All
 //
-CRef Solver::simplePropagate() {
+CRef Solver::simplePropagate(bool useLazy) {
   softConflictFlag = false;
   CRef confl = CRef_Undef;
   int num_props = 0;
   int myTicks = 0;
   watches.cleanAll();
   watches_bin.cleanAll();
-  while (qhead < trail.size()) {
-    Lit p = trail[qhead++];  // 'p' is enqueued fact to propagate.
-    vec<Watcher>& ws = watches[p];
-    Watcher *i, *j, *end;
-    num_props++;
-    // First, Propagate binary clauses
-    vec<Watcher>& wbin = watches_bin[p];
-    myTicks += wbin.size();
+  while (true) {
+    while (qhead < trail.size()) {
+      Lit p = trail[qhead++];  // 'p' is enqueued fact to propagate.
+      vec<Watcher>& ws = watches[p];
+      Watcher *i, *j, *end;
+      num_props++;
+      // First, Propagate binary clauses
+      vec<Watcher>& wbin = watches_bin[p];
+      myTicks += wbin.size();
 
-    for (int k = 0; k < wbin.size(); k++) {
-      Lit imp = wbin[k].blocker;
-      if (value(imp) == l_False) {
-        binConfl[0] = ~p;
-        binConfl[1] = imp;
-        s_ticks += myTicks;
-        return CRef_Bin;
+      for (int k = 0; k < wbin.size(); k++) {
+        Lit imp = wbin[k].blocker;
+        if (value(imp) == l_False) {
+          binConfl[0] = ~p;
+          binConfl[1] = imp;
+          s_ticks += myTicks;
+          return CRef_Bin;
+        }
+        if (value(imp) == l_Undef) {
+          simpleUncheckEnqueue(imp, wbin[k].cref);
+        }
       }
-      if (value(imp) == l_Undef) {
-        simpleUncheckEnqueue(imp, wbin[k].cref);
-      }
-    }
-    myTicks += ws.size();
-    for (i = j = (Watcher*)ws, end = i + ws.size(); i != end;) {
-      // Try to avoid inspecting the clause:
-      Lit blocker = i->blocker;
-      if (value(blocker) == l_True) {
-        *j++ = *i++;
-        continue;
-      }
-      // Make sure the false literal is data[1]:
-      CRef cr = i->cref;
-      Clause& c = ca[cr];
-      Lit false_lit = ~p;
-      if (c[0] == false_lit) c[0] = c[1], c[1] = false_lit;
-      assert(c[1] == false_lit);
-      // If 0th watch is true, then clause is already satisfied.
-      // However, 0th watch is not the blocker, make it blocker using a new
-      // watcher w why not simply do i->blocker=first in this case?
-      Lit first = c[0];
-      //  Watcher w     = Watcher(cr, first);
-      if (first != blocker && value(first) == l_True) {
+      myTicks += ws.size();
+      for (i = j = (Watcher*)ws, end = i + ws.size(); i != end;) {
+        // Try to avoid inspecting the clause:
+        Lit blocker = i->blocker;
+        if (value(blocker) == l_True) {
+          *j++ = *i++;
+          continue;
+        }
+        // Make sure the false literal is data[1]:
+        CRef cr = i->cref;
+        Clause& c = ca[cr];
+        Lit false_lit = ~p;
+        if (c[0] == false_lit) c[0] = c[1], c[1] = false_lit;
+        assert(c[1] == false_lit);
+        // If 0th watch is true, then clause is already satisfied.
+        // However, 0th watch is not the blocker, make it blocker using a new
+        // watcher w why not simply do i->blocker=first in this case?
+        Lit first = c[0];
+        //  Watcher w     = Watcher(cr, first);
+        if (first != blocker && value(first) == l_True) {
+          i->blocker = first;
+          *j++ = *i++;
+          continue;
+        }
+        assert(c.lastPoint() >= 2);
+        if (c.lastPoint() > c.size()) c.setLastPoint(2);
+        for (int k = c.lastPoint(); k < c.size(); k++) {
+          if (value(c[k]) == l_Undef) {
+            // watcher i is abandonned using i++, because cr watches now ~c[k]
+            // instead of p the blocker is first in the watcher. However, the
+            // blocker in the corresponding watcher in ~first is not c[1]
+            Watcher w = Watcher(cr, first);
+            i++;
+            c[1] = c[k];
+            c[k] = false_lit;
+            watches[~c[1]].push(w);
+            myTicks += k - c.lastPoint();
+            c.setLastPoint(k + 1);
+            goto NextClause;
+          } else if (value(c[k]) == l_True) {
+            i->blocker = c[k];
+            *j++ = *i++;
+            c.setLastPoint(k);
+            goto NextClause;
+          }
+        }
+        for (int k = 2; k < c.lastPoint(); k++) {
+          if (value(c[k]) == l_Undef) {
+            // watcher i is abandonned using i++, because cr watches now ~c[k]
+            // instead of p the blocker is first in the watcher. However, the
+            // blocker in the corresponding watcher in ~first is not c[1]
+            Watcher w = Watcher(cr, first);
+            i++;
+            c[1] = c[k];
+            c[k] = false_lit;
+            watches[~c[1]].push(w);
+            myTicks += k - 2;
+            c.setLastPoint(k + 1);
+            goto NextClause;
+          } else if (value(c[k]) == l_True) {
+            i->blocker = c[k];
+            *j++ = *i++;
+            c.setLastPoint(k);
+            goto NextClause;
+          }
+        }
+        // Did not find watch -- clause is unit under assignment:
         i->blocker = first;
         *j++ = *i++;
-        continue;
-      }
-      assert(c.lastPoint() >= 2);
-      if (c.lastPoint() > c.size()) c.setLastPoint(2);
-      for (int k = c.lastPoint(); k < c.size(); k++) {
-        if (value(c[k]) == l_Undef) {
-          // watcher i is abandonned using i++, because cr watches now ~c[k]
-          // instead of p the blocker is first in the watcher. However, the
-          // blocker in the corresponding watcher in ~first is not c[1]
-          Watcher w = Watcher(cr, first);
-          i++;
-          c[1] = c[k];
-          c[k] = false_lit;
-          watches[~c[1]].push(w);
-          myTicks += k - c.lastPoint();
-          c.setLastPoint(k + 1);
-          goto NextClause;
-        } else if (value(c[k]) == l_True) {
-          i->blocker = c[k];
-          *j++ = *i++;
-          c.setLastPoint(k);
-          goto NextClause;
+        if (value(first) == l_False) {
+          confl = cr;
+          qhead = trail.size();
+          // Copy the remaining watches:
+          while (i < end) *j++ = *i++;
+        } else {
+          simpleUncheckEnqueue(first, cr);
         }
+      NextClause:;
       }
-      for (int k = 2; k < c.lastPoint(); k++) {
-        if (value(c[k]) == l_Undef) {
-          // watcher i is abandonned using i++, because cr watches now ~c[k]
-          // instead of p the blocker is first in the watcher. However, the
-          // blocker in the corresponding watcher in ~first is not c[1]
-          Watcher w = Watcher(cr, first);
-          i++;
-          c[1] = c[k];
-          c[k] = false_lit;
-          watches[~c[1]].push(w);
-          myTicks += k - 2;
-          c.setLastPoint(k + 1);
-          goto NextClause;
-        } else if (value(c[k]) == l_True) {
-          i->blocker = c[k];
-          *j++ = *i++;
-          c.setLastPoint(k);
-          goto NextClause;
-        }
-      }
-      // Did not find watch -- clause is unit under assignment:
-      i->blocker = first;
-      *j++ = *i++;
-      if (value(first) == l_False) {
-        confl = cr;
-        qhead = trail.size();
-        // Copy the remaining watches:
-        while (i < end) *j++ = *i++;
-      } else {
-        simpleUncheckEnqueue(first, cr);
-      }
-    NextClause:;
+      ws.shrink(i - j);
     }
-    ws.shrink(i - j);
+    if (confl != CRef_Undef || !useLazy || !encLazy || lazyCons.empty()) break;
+    if (!lazyNeedsRebuild && equivLits.size() == lazyEquivSynced &&
+        eliminatedVars.size() == lazyElimSynced && lazyOccVars >= staticNbVars &&
+        !lazyLkTouched) {
+      lazyQhead = trail.size();
+      break;
+    }
+    const int prevTrail = trail.size();
+    if (lazyPropagateSimple(nullptr)) {
+      confl = CRef_Lazy;
+      qhead = trail.size();
+      break;
+    }
+    if (trail.size() == prevTrail) break;
   }
   s_propagations += num_props;
   s_ticks += myTicks;
@@ -455,110 +471,126 @@ CRef Solver::simplePropagate() {
   return confl;
 }
 
-CRef Solver::simplePropagateForAMO(vec<Lit>& trueLits) {
+CRef Solver::simplePropagateForAMO(vec<Lit>& trueLits, bool useLazy) {
   softConflictFlag = false;
   CRef confl = CRef_Undef;
   int num_props = 0;
   watches.cleanAll();
   watches_bin.cleanAll();
-  while (qhead < trail.size()) {
-    Lit p = trail[qhead++];  // 'p' is enqueued fact to propagate.
-    vec<Watcher>& ws = watches[p];
-    Watcher *i, *j, *end;
-    num_props++;
-    // First, Propagate binary clauses
-    vec<Watcher>& wbin = watches_bin[p];
+  while (true) {
+    while (qhead < trail.size()) {
+      Lit p = trail[qhead++];  // 'p' is enqueued fact to propagate.
+      vec<Watcher>& ws = watches[p];
+      Watcher *i, *j, *end;
+      num_props++;
+      // First, Propagate binary clauses
+      vec<Watcher>& wbin = watches_bin[p];
 
-    for (int k = 0; k < wbin.size(); k++) {
-      Lit imp = wbin[k].blocker;
-      if (value(imp) == l_False) {
-        binConfl[0] = ~p;
-        binConfl[1] = imp;
-        return CRef_Bin;
+      for (int k = 0; k < wbin.size(); k++) {
+        Lit imp = wbin[k].blocker;
+        if (value(imp) == l_False) {
+          binConfl[0] = ~p;
+          binConfl[1] = imp;
+          return CRef_Bin;
+        }
+        if (value(imp) == l_Undef) {
+          simpleUncheckEnqueue(imp, wbin[k].cref);
+          if (isSoftLits(imp)) trueLits.push(imp);
+        }
       }
-      if (value(imp) == l_Undef) {
-        simpleUncheckEnqueue(imp, wbin[k].cref);
-        if (isSoftLits(imp)) trueLits.push(imp);
-      }
-    }
-    for (i = j = (Watcher*)ws, end = i + ws.size(); i != end;) {
-      // Try to avoid inspecting the clause:
-      Lit blocker = i->blocker;
-      if (value(blocker) == l_True) {
-        *j++ = *i++;
-        continue;
-      }
-      // Make sure the false literal is data[1]:
-      CRef cr = i->cref;
-      Clause& c = ca[cr];
-      Lit false_lit = ~p;
-      if (c[0] == false_lit) c[0] = c[1], c[1] = false_lit;
-      assert(c[1] == false_lit);
-      // If 0th watch is true, then clause is already satisfied.
-      // However, 0th watch is not the blocker, make it blocker using a new
-      // watcher w why not simply do i->blocker=first in this case?
-      Lit first = c[0];
-      //  Watcher w     = Watcher(cr, first);
-      if (first != blocker && value(first) == l_True) {
+      for (i = j = (Watcher*)ws, end = i + ws.size(); i != end;) {
+        // Try to avoid inspecting the clause:
+        Lit blocker = i->blocker;
+        if (value(blocker) == l_True) {
+          *j++ = *i++;
+          continue;
+        }
+        // Make sure the false literal is data[1]:
+        CRef cr = i->cref;
+        Clause& c = ca[cr];
+        Lit false_lit = ~p;
+        if (c[0] == false_lit) c[0] = c[1], c[1] = false_lit;
+        assert(c[1] == false_lit);
+        // If 0th watch is true, then clause is already satisfied.
+        // However, 0th watch is not the blocker, make it blocker using a new
+        // watcher w why not simply do i->blocker=first in this case?
+        Lit first = c[0];
+        //  Watcher w     = Watcher(cr, first);
+        if (first != blocker && value(first) == l_True) {
+          i->blocker = first;
+          *j++ = *i++;
+          continue;
+        }
+        assert(c.lastPoint() >= 2);
+        if (c.lastPoint() > c.size()) c.setLastPoint(2);
+        for (int k = c.lastPoint(); k < c.size(); k++) {
+          if (value(c[k]) == l_Undef) {
+            // watcher i is abandonned using i++, because cr watches now ~c[k]
+            // instead of p the blocker is first in the watcher. However, the
+            // blocker in the corresponding watcher in ~first is not c[1]
+            Watcher w = Watcher(cr, first);
+            i++;
+            c[1] = c[k];
+            c[k] = false_lit;
+            watches[~c[1]].push(w);
+            c.setLastPoint(k + 1);
+            goto NextClause;
+          } else if (value(c[k]) == l_True) {
+            i->blocker = c[k];
+            *j++ = *i++;
+            c.setLastPoint(k);
+            goto NextClause;
+          }
+        }
+        for (int k = 2; k < c.lastPoint(); k++) {
+          if (value(c[k]) == l_Undef) {
+            // watcher i is abandonned using i++, because cr watches now ~c[k]
+            // instead of p the blocker is first in the watcher. However, the
+            // blocker in the corresponding watcher in ~first is not c[1]
+            Watcher w = Watcher(cr, first);
+            i++;
+            c[1] = c[k];
+            c[k] = false_lit;
+            watches[~c[1]].push(w);
+            c.setLastPoint(k + 1);
+            goto NextClause;
+          } else if (value(c[k]) == l_True) {
+            i->blocker = c[k];
+            *j++ = *i++;
+            c.setLastPoint(k);
+            goto NextClause;
+          }
+        }
+        // Did not find watch -- clause is unit under assignment:
         i->blocker = first;
         *j++ = *i++;
-        continue;
-      }
-      assert(c.lastPoint() >= 2);
-      if (c.lastPoint() > c.size()) c.setLastPoint(2);
-      for (int k = c.lastPoint(); k < c.size(); k++) {
-        if (value(c[k]) == l_Undef) {
-          // watcher i is abandonned using i++, because cr watches now ~c[k]
-          // instead of p the blocker is first in the watcher. However, the
-          // blocker in the corresponding watcher in ~first is not c[1]
-          Watcher w = Watcher(cr, first);
-          i++;
-          c[1] = c[k];
-          c[k] = false_lit;
-          watches[~c[1]].push(w);
-          c.setLastPoint(k + 1);
-          goto NextClause;
-        } else if (value(c[k]) == l_True) {
-          i->blocker = c[k];
-          *j++ = *i++;
-          c.setLastPoint(k);
-          goto NextClause;
+        if (value(first) == l_False) {
+          confl = cr;
+          qhead = trail.size();
+          // Copy the remaining watches:
+          while (i < end) *j++ = *i++;
+        } else {
+          simpleUncheckEnqueue(first, cr);
+          if (isSoftLits(first)) trueLits.push(first);
         }
+      NextClause:;
       }
-      for (int k = 2; k < c.lastPoint(); k++) {
-        if (value(c[k]) == l_Undef) {
-          // watcher i is abandonned using i++, because cr watches now ~c[k]
-          // instead of p the blocker is first in the watcher. However, the
-          // blocker in the corresponding watcher in ~first is not c[1]
-          Watcher w = Watcher(cr, first);
-          i++;
-          c[1] = c[k];
-          c[k] = false_lit;
-          watches[~c[1]].push(w);
-          c.setLastPoint(k + 1);
-          goto NextClause;
-        } else if (value(c[k]) == l_True) {
-          i->blocker = c[k];
-          *j++ = *i++;
-          c.setLastPoint(k);
-          goto NextClause;
-        }
-      }
-      // Did not find watch -- clause is unit under assignment:
-      i->blocker = first;
-      *j++ = *i++;
-      if (value(first) == l_False) {
-        confl = cr;
-        qhead = trail.size();
-        // Copy the remaining watches:
-        while (i < end) *j++ = *i++;
-      } else {
-        simpleUncheckEnqueue(first, cr);
-        if (isSoftLits(first)) trueLits.push(first);
-      }
-    NextClause:;
+      ws.shrink(i - j);
     }
-    ws.shrink(i - j);
+    if (confl != CRef_Undef || !useLazy || !encLazy || lazyCons.empty()) break;
+    if (!lazyNeedsRebuild && equivLits.size() == lazyEquivSynced &&
+        eliminatedVars.size() == lazyElimSynced && lazyOccVars >= staticNbVars &&
+        !lazyLkTouched) {
+      lazyQhead = trail.size();
+      break;
+    }
+    const int prevTrail = trail.size();
+    if (lazyPropagateSimple(&trueLits)) {
+      confl = CRef_Lazy;
+      qhead = trail.size();
+      break;
+    }
+    if (trail.size() == prevTrail) break;
   }
   s_propagations += num_props;
 
@@ -577,6 +609,7 @@ void Solver::simpleUncheckEnqueue(Lit p, CRef from) {
   vardata[v].level = decisionLevel() + 1;
   vardata[var(p)].index = trail.size();
   trail.push_(p);
+  if (v <= lazyMaxWatchedVar) lazyLkTouched = true;
 
   if (isSoftLits(v) &&
       value(softLits[v]) == l_False) {  // a soft clause is falsified
@@ -592,6 +625,8 @@ void Solver::setTrailRecord() {
   falseLitsRecord = falseLits.size();
   satisfiedWeightRecord = satisfiedWeight;
   countedWeightRecord = countedWeight;
+  lazyLkTouched = false;
+  if (encLazyLkProp) lazyClearLkReasons();
 }
 
 void Solver::resetTrailRecord() {
@@ -599,6 +634,9 @@ void Solver::resetTrailRecord() {
   falseLits.shrink(falseLits.size() - falseLitsRecord);
   countedWeight = countedWeightRecord;
   satisfiedWeight = satisfiedWeightRecord;
+  if (encLazy && lazyQhead > trailRecord) lazyQhead = trailRecord;
+  lazyLkTouched = false;
+  if (encLazyLkProp) lazyClearLkReasons();
 }
 
 void Solver::cancelUntilTrailRecord() {
@@ -1180,6 +1218,9 @@ void Solver::getUIPs(CRef confl, Lit testedLit, vec<Lit>& uips) {
     seen[var(binConfl[0])] = 1;
     seen[var(binConfl[1])] = 1;
     pathC = 2;
+  } else if (confl == CRef_Lazy) {
+    uips.push(testedLit);
+    return;
   } else if (confl != CRef_Undef) {
     pathC = 0;
     Clause& c = ca[confl];  // c can be binary clause
@@ -1212,7 +1253,12 @@ void Solver::getUIPs(CRef confl, Lit testedLit, vec<Lit>& uips) {
     if (pathC == 0) uips.push(p);
     if (p == testedLit)
       break;
-    else {
+    else if (confl == CRef_Lazy) {
+      for (int k = trailRecord; k < trail.size(); k++) seen[var(trail[k])] = 0;
+      uips.clear();
+      uips.push(testedLit);
+      return;
+    } else {
       assert(confl != CRef_Undef);
       Clause& c = ca[confl];
       if (c.size() == 2) fixBinClauseOrder(c);
@@ -1243,6 +1289,8 @@ bool Solver::failedLiteralDetection() {
   int initTrail = trail.size(), nbI = 0;
 #endif
 
+  const bool useLazyPre = encLazy && encLazyPreProp;
+  if (useLazyPre && lazyCheck(false)) return false;
   setTrailRecord();
   while ((maxNoFail <= maxNbTestedVars)) {
     Lit p = simplePickBranchLit();
@@ -1255,7 +1303,7 @@ bool Solver::failedLiteralDetection() {
     nbTested++;
 #endif
     simpleUncheckEnqueue(p);
-    confl = simplePropagate();
+    confl = simplePropagate(useLazyPre);
     if (confl != CRef_Undef || softConflictFlag) {
       vec<Lit> uips;
       getUIPs(confl, p, uips);
@@ -1265,7 +1313,8 @@ bool Solver::failedLiteralDetection() {
       for (int i = uips.size() - 1; i >= 0; i--) uncheckedEnqueue(~uips[i]);
       assert(value(p) == l_False);
       assert(decisionLevel() == 0);
-      if (propagate() != CRef_Undef || softConflictFlag == true) {
+      if (propagate() != CRef_Undef || softConflictFlag == true ||
+          (useLazyPre && lazyCheck(false))) {
         res = false;
         break;
       }
@@ -1276,7 +1325,7 @@ bool Solver::failedLiteralDetection() {
     } else {
       cancelUntilTrailRecord1();
       simpleUncheckEnqueue(~p);
-      confl = simplePropagate();
+      confl = simplePropagate(useLazyPre);
       if (confl != CRef_Undef || softConflictFlag) {
         vec<Lit> uips;
         getUIPs(confl, ~p, uips);
@@ -1285,7 +1334,8 @@ bool Solver::failedLiteralDetection() {
         softConflictFlag = false;
         for (int i = uips.size() - 1; i >= 0; i--) uncheckedEnqueue(~uips[i]);
         assert(value(p) == l_True);
-        if (propagate() != CRef_Undef || softConflictFlag == true) {
+        if (propagate() != CRef_Undef || softConflictFlag == true ||
+            (useLazyPre && lazyCheck(false))) {
           res = false;
           break;
         }
@@ -1302,7 +1352,8 @@ bool Solver::failedLiteralDetection() {
           maxNoFail = 0;
           for (int i = 0; i < impliedLits.size(); i++)
             uncheckedEnqueue(impliedLits[i]);
-          if (propagate() != CRef_Undef || softConflictFlag == true) {
+          if (propagate() != CRef_Undef || softConflictFlag == true ||
+              (useLazyPre && lazyCheck(false))) {
             res = false;
             break;
           }
@@ -2115,6 +2166,7 @@ void Solver::cancelUntil(int level) {
       encCompCursor = 0;
       if (encCompLevel > level) encCompLevel = -1;
     }
+    if (encLazy && lazyQhead > trail_lim[level]) lazyQhead = trail_lim[level];
   }
 }
 
@@ -2278,8 +2330,9 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel,
   //
   out_learnt.push();  // (leave room for the asserting literal)
   int index = trail.size() - 1;
+  assert(!isLazyPropCRef(confl));
 
-  if (conflicts == 2 && confl != CRef_Bin) {
+  if (conflicts == 2 && confl != CRef_Bin && confl != CRef_Lazy) {
     LAM_PRINT(LOOKAHEAD, "confl %u : ", confl);
     Clause& c = ca[confl];
     for (int i = 0; i < c.size(); i++) {
@@ -2304,6 +2357,27 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel,
       conflicted[var(binConfl[0])]++;
       conflicted[var(binConfl[1])]++;
     }
+  } else if (confl == CRef_Lazy) {
+    for (int i = 0; i < lazyConfl.size(); i++) {
+      const Lit q = lazyConfl[i];
+      assert(value(q) == l_False);
+      const Var v = var(q);
+      if (level(v) > 0) {
+        assert(!seen[v]);
+        if (VSIDS) {
+          varBumpActivity(v, .5);
+          add_tmp.push(q);
+        } else {
+          conflicted[v]++;
+        }
+        seen[v] = 1;
+        if (level(v) >= decisionLevel())
+          pathC++;
+        else
+          out_learnt.push(q);
+      }
+    }
+    assert(pathC >= 1);
   } else {
     updateClauseUse(confl);
     Clause& c = ca[confl];
@@ -2733,7 +2807,7 @@ CRef Solver::propagate() {
     }
     assert(w == countedWeight);
 #endif
-    assert(!CCPBadded || lookaheadConflictCost > 0);
+    assert(!CCPBadded || lookaheadConflictCost > 0 || (encLazy && encLazyPreProp));
     softConflictFlag = true;
   }
   ticks += myTicks;
@@ -3933,9 +4007,20 @@ lbool Solver::search(int& nof_conflicts) {
   assert(lookaheadConflictCost == 0);
   assert(activeCores.size() == 0);
 
+  if (encLazy && encLazyPromote > 0 && !lazyPromoteQueue.empty() &&
+      decisionLevel() == 0) {
+    if (!lazyPromoteAtRoot()) return l_False;
+  }
+
   for (;;) {
     if (stopRequested && onStop) onStop();  // WMaxACDC (C41; as MaxACDC, C21): a timeout or an interrupt ends the run here
+    LHconfl = CRef_Undef;
     CRef confl = lPropagate();
+    if (confl == CRef_Undef && !softConflictFlag && encLazy &&
+        (encLazyPreLk || encLazyLk) && qhead == trail.size() && lazyCheck(false)) {
+      confl = CRef_Lazy;
+      lazyPreLkConflicts++;
+    }
     if (confl == CRef_Undef && !softConflictFlag) {
       // No conflict after a new decision. Try lookahead.
       // WMaxACDC (C41, step 3; as MaxACDC, C18 step 6): not in the last phase
@@ -3965,6 +4050,10 @@ lbool Solver::search(int& nof_conflicts) {
           resetConflicts();
           return l_False;
         }
+      }
+      if (confl == CRef_Undef && !softConflictFlag && encLazy &&
+          qhead == trail.size() && lazyCheck(false)) {
+        confl = CRef_Lazy;
       }
     }
     if (confl != CRef_Undef || softConflictFlag) {
@@ -3999,6 +4088,7 @@ lbool Solver::search(int& nof_conflicts) {
 
       // Infeasible solution for current UB.
       if (decisionLevel() == 0) {
+        if (confl == CRef_Lazy) lazyLevel0Unsat++;
         if (activeCores.size() > 0) {
           resetConflicts();
         }
@@ -4017,6 +4107,20 @@ lbool Solver::search(int& nof_conflicts) {
         }
         softConflictFlag = false;
       } else {
+        if (confl == CRef_Lazy) {
+          assert(activeCores.size() == 0);
+          int maxLvl = 0;
+          for (int i = 0; i < lazyConfl.size(); i++) {
+            assert(value(lazyConfl[i]) == l_False);
+            const int lv = level(var(lazyConfl[i]));
+            if (lv > maxLvl) maxLvl = lv;
+          }
+          if (maxLvl == 0) {
+            lazyLevel0Unsat++;
+            return l_False;
+          }
+          if (maxLvl < decisionLevel()) cancelUntil(maxLvl);
+        }
         // Learn a new hard clause.
         analyze(confl, learnt_clause, backtrack_level, lbd);
         if (activeCores.size() > 0) {
@@ -4309,6 +4413,7 @@ bool Solver::uncheckedEnqueueForLK(Lit p, CRef from) {
   vardata[v].reason = from;
   vardata[v].level = decisionLevel() + 1;
   trail.push_(p);
+  if (v <= lazyMaxWatchedVar) lazyLkTouched = true;
   LAM_PRINT(LOOKAHEAD, "  propagate %s reason %d\n", lit2str(p), from);
 
   if (isSoftLits(v)) {
@@ -4487,6 +4592,48 @@ void Solver::lookbackResetTrail(CRef confl, Var falseVar, vec<Lit>& out_learnt,
       varBumpActivity(var(binConfl[0]), .1);
       varBumpActivity(var(binConfl[0]), .1);
     }
+  } else if (confl == CRef_Lazy) {
+    assert(falseVar == var_Undef);
+    for (int i = 0; i < lazyConfl.size(); i++) {
+      const Lit q = lazyConfl[i];
+      const Var v = var(q);
+      assert(value(q) == l_False);
+      if (level(v) > 0 && !seen[v]) {
+        seen[v] = 1;
+        if (level(v) > decisionLevel())
+          pathC++;
+        else {
+          out_learnt.push(q);
+          core.reasons.push(q);
+        }
+        if (VSIDS) varBumpActivity(v, .1);
+      }
+    }
+    assert(pathC >= 1);
+  } else if (isLazyPropCRef(confl)) {
+    assert(falseVar != var_Undef);
+    core.coreLits.push(coreLit(softLits[falseVar], weights[falseVar]));
+    if (weights[falseVar] < minISetCost) minISetCost = weights[falseVar];
+    assert(!seen[falseVar] && level(falseVar) > decisionLevel());
+    out_learnt.push(softLits[falseVar]);
+    const uint32_t ridx = lazyPropIdx(confl);
+    const uint32_t beg = lazyLkReasonHead[ridx], end = lazyLkReasonHead[ridx + 1];
+    assert(beg < end && lazyLkReasonLits[beg] == ~softLits[falseVar]);
+    for (uint32_t i = beg + 1; i < end; i++) {
+      Lit q = lazyLkReasonLits[i];
+      Var v = var(q);
+      assert(value(q) == l_False);
+      if (level(v) > 0 && !seen[v]) {
+        seen[v] = 1;
+        if (level(v) > decisionLevel())
+          pathC++;
+        else {
+          out_learnt.push(q);
+          core.reasons.push(q);
+        }
+        if (VSIDS) varBumpActivity(v, .1);
+      }
+    }
   } else {
     Clause& c = ca[confl];
     if (falseVar != var_Undef) {
@@ -4590,6 +4737,26 @@ void Solver::lookbackResetTrail(CRef confl, Var falseVar, vec<Lit>& out_learnt,
         // /\ xn ->(UP) ~y. The lookback process will then see x1 .. xn if
         // (unlockedIsetsOfVar[v].size() > 0)
         //	pathC += seeUnlockLits(v, minISetCost);
+      } else if (isLazyPropCRef(confl)) {
+        if (isSoftLits(v)) insertSoftLitOrder(v);
+        const uint32_t ridx = lazyPropIdx(confl);
+        const uint32_t beg = lazyLkReasonHead[ridx], end = lazyLkReasonHead[ridx + 1];
+        assert(beg < end && lazyLkReasonLits[beg] == p);
+        for (uint32_t j = beg + 1; j < end; j++) {
+          Lit q = lazyLkReasonLits[j];
+          Var vv = var(q);
+          assert(value(q) == l_False);
+          if (level(vv) > 0 && !seen[vv]) {
+            seen[vv] = 1;
+            if (level(vv) > decisionLevel())
+              pathC++;
+            else {
+              out_learnt.push(q);
+              core.reasons.push(q);
+            }
+            if (VSIDS) varBumpActivity(vv, .1);
+          }
+        }
       } else {
         // Undo the minimum for a softLit p s.t. reason(p)!=CRef_Undef, and
         // therefore is not put in isets
@@ -4634,6 +4801,9 @@ void Solver::lookbackResetTrail(CRef confl, Var falseVar, vec<Lit>& out_learnt,
   qhead = trailRecord;
   trail.shrink(trail.size() - trailRecord);
   falseLits.shrink(falseLits.size() - falseLitsRecord);
+  if (encLazy && lazyQhead > trailRecord) lazyQhead = trailRecord;
+  lazyLkTouched = false;
+  if (encLazyLkProp) lazyClearLkReasons();
 
   int lvl = 0;
   for (int i = 0; i < core.reasons.size(); i++) {
@@ -4999,7 +5169,7 @@ void Solver::addHardClausesForSoftClauses() {
   // (as MaxACDC's hook in MaxCDCL); not in the solvers of the lexicographic
   // hardening stages. A conflict of their units at level 0 means that the
   // hard clauses have no model: ok is false, and initialization() stops.
-  if (encOn && !isBMOHardenMode) {
+  if ((encOn || encLazy) && !isBMOHardenMode) {
     encInit();
     if (!ok) return;
   }
@@ -5456,11 +5626,12 @@ bool Solver::findAMOs() {
   int nbConflLits = 0, nbFailedLits = 0;
   int i, j;
 
-  // WMaxACDC (C46, step 2): with -acdc-encode the lists of the independent-set step are freed here, since the
-  // pairs go to amoSets; without it they are emptied and kept, as in WMaxCDCL
+  const bool useAmoSets = encOn || encLazy;
+  // WMaxACDC (C46, step 2): with -acdc-encode / -acdc-lazy the lists of the independent-set step are freed here,
+  // since the pairs go to amoSets; without it they are emptied and kept, as in WMaxCDCL
   for (int i = 0; i < nVars(); i++) {
-    conflictLits[mkLit(i, true)].clear(encOn);
-    conflictLits[mkLit(i, false)].clear(encOn);
+    conflictLits[mkLit(i, true)].clear(useAmoSets);
+    conflictLits[mkLit(i, false)].clear(useAmoSets);
   }
 
   // WMaxACDC (C44, 22 Nov): with the constraints, a soft literal can have
@@ -5470,10 +5641,10 @@ bool Solver::findAMOs() {
   // conflictLits[q], so q is in conflictLits[p] exactly when p is in
   // conflictLits[q]; one mark per pass replaces both scans and gives the same
   // lists in the same order, so the search does not change. Only with
-  // -acdc-encode, so that the run without switches stays WMaxCDCL 2026.
+  // -acdc-encode / -acdc-lazy, so that the run without switches stays WMaxCDCL 2026.
   // C46, step 2: the lists are amoSets (above), and the mark is per position.
   vec<int> amoMark;
-  if (encOn) {
+  if (useAmoSets) {
     amoWords = ((size_t)nSoftLits + 63) / 64;
     amoBitmaps = 0;
     amoSets.assign(nSoftLits, AmoSet());
@@ -5483,18 +5654,21 @@ bool Solver::findAMOs() {
     amoMark.growTo(nSoftLits, -1);
   }
 
+  const bool useLazyPre = encLazy && encLazyPreProp;
+  if (useLazyPre && lazyCheck(false)) return false;
   setTrailRecord();
   vec<Lit> trueLits;
   for (i = 0; i < nSoftLits; i++) {
     Lit p = allSoftLits[i];
     if (value(p) != l_Undef) continue;
     simpleUncheckEnqueue(~p);
-    confl = simplePropagateForAMO(trueLits);
+    confl = simplePropagateForAMO(trueLits, useLazyPre);
     if (confl != CRef_Undef || softConflictFlag) {
       cancelUntilTrailRecord();
       softConflictFlag = false;
       uncheckedEnqueue(p);
-      if (propagate() != CRef_Undef || softConflictFlag) {
+      if (propagate() != CRef_Undef || softConflictFlag ||
+          (useLazyPre && lazyCheck(false))) {
         return false;
       }
       setTrailRecord();
@@ -5502,7 +5676,7 @@ bool Solver::findAMOs() {
     } else {
       if (trueLits.size() > 0) {
         nbConflLits += trueLits.size();
-        if (encOn) {  // C46, steps 2 and 3: p is allSoftLits[i], at position i
+        if (useAmoSets) {  // C46, steps 2 and 3: p is allSoftLits[i], at position i
           amoForEach(i, [&](uint32_t x) { amoMark[x] = i; });
           amoNew.clear();
           for (j = 0; j < trueLits.size(); j++) {
@@ -5523,7 +5697,7 @@ bool Solver::findAMOs() {
   }
   printf("c mutexes %d, nbFailedLits %d, \n", nbConflLits, nbFailedLits);
 
-  if (encOn) {  // C46, steps 2 and 3: the sizes printed, then the groups
+  if (useAmoSets) {  // C46, steps 2 and 3: the sizes printed, then the groups
     uint64_t entries = 0, bytes = 0;
     for (const AmoSet& s : amoSets) {
       entries += s.count;

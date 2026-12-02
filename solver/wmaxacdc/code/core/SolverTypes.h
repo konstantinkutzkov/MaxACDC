@@ -319,6 +319,21 @@ class Clause {
 
 const CRef CRef_Undef = RegionAllocator<uint32_t>::Ref_Undef;
 const CRef CRef_Bin = CRef_Undef - 1;
+const CRef CRef_Lazy = CRef_Undef - 2;  // WMaxACDC: lazy constraint conflict clause in Solver::lazyConfl
+// Ephemeral lazy-propagated reason CRef range inside lookahead (H1b):
+// [CRef_LazyPropMin, CRef_Lazy), cleared whenever lookahead resets the trail.
+const uint32_t kLazyPropMax = 1u << 22;
+const CRef CRef_LazyPropMin = CRef_Lazy - kLazyPropMax;
+static inline bool isLazyPropCRef(CRef cr) {
+  return cr < CRef_Lazy && cr >= CRef_LazyPropMin;
+}
+static inline uint32_t lazyPropIdx(CRef cr) {
+  return (uint32_t)(CRef_Lazy - 1 - cr);
+}
+static inline CRef makeLazyPropCRef(uint32_t idx) {
+  assert(idx < kLazyPropMax);
+  return (CRef)(CRef_Lazy - 1 - idx);
+}
 class ClauseAllocator : public RegionAllocator<uint32_t> {
   static int clauseWord32Size(int size, int extras) {
     return (sizeof(Clause) + (sizeof(Lit) * (size + extras))) /

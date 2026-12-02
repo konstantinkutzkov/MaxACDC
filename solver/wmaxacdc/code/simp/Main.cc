@@ -57,10 +57,13 @@ static Solver* kBaseSolver;
 // WMaxACDC (C41, step 2): the encoder's switches, as MaxACDC's, read in main
 // and given to every solver by initialSolver.
 struct EncSettings {
-  bool on = false, dump = false, orderDelay = false, gateHardOnly = false;
+  bool on = false, lazy = false, lazyPreLk = false, lazyLk = false, lazyLkProp = false;
+  bool lazyPreProp = false, lazyBin = false;
+  bool dump = false, orderDelay = false, gateHardOnly = false;
   bool ns = false, delayMaxacdc = false, orientShort = false;
   double budget = 0, nsBudget = 0;
   int maxDelay = -1, orderDegree = 0, maxTerms = 12, maxSets = 100000;
+  int lazyPromote = 0, lazyPromoteCap = 64;
   int measure = 0;     // C47 step 2: -acdc-budget-measure
   bool dedup = false;  // C47 step 2: -acdc-dedup
   int escTicks = 1000000000;  // C51: -acdc-esc-ticks
@@ -88,7 +91,12 @@ static void interruptedExit() {
   kBaseSolver->printSummaryStat();
   printf("\n");
   printf("c *** INTERRUPTED ***\n");
-  if (kBaseSolver->encRan) kBaseSolver->encPrint();  // WMaxACDC (C41, step 2)
+  if (kBaseSolver->encRan) {
+    if (kBaseSolver->encLazy)
+      kBaseSolver->lazyPrint();
+    else
+      kBaseSolver->encPrint();  // WMaxACDC (C41, step 2)
+  }
   fflush(stdout);
   _exit(1);
 }
@@ -131,6 +139,14 @@ void initialSolver(SimpSolver& solver, bool pre, int verb, bool drup = false,
   solver.verbosity = verb;
   // WMaxACDC (C41, step 2): the encoder's switches
   solver.encOn = kEnc.on;
+  solver.encLazy = kEnc.lazy;
+  solver.encLazyPreLk = kEnc.lazyPreLk;
+  solver.encLazyLk = kEnc.lazyLk || kEnc.lazyLkProp;
+  solver.encLazyLkProp = kEnc.lazyLkProp;
+  solver.encLazyPreProp = kEnc.lazyPreProp;
+  solver.encLazyBin = kEnc.lazyBin;
+  solver.encLazyPromote = kEnc.lazyPromote;
+  solver.encLazyPromoteCap = kEnc.lazyPromoteCap;
   solver.encDump = kEnc.dump;
   solver.encBudget = kEnc.budget;
   solver.encMaxDelay = kEnc.maxDelay;
@@ -234,7 +250,12 @@ ResultType simpleSolve(SimpSolver& solver) {
   lbool ret = solver.solveLimited(dummy);
   solver.printSummaryStat();
   printf("\n");
-  if (solver.encRan) solver.encPrint();  // WMaxACDC (C41, step 2)
+  if (solver.encRan) {
+    if (solver.encLazy)
+      solver.lazyPrint();
+    else
+      solver.encPrint();  // WMaxACDC (C41, step 2)
+  }
   if (ret == l_False) {
     return UNSAT;
   } else if (solver.feasible && ret == l_True) {
@@ -475,6 +496,37 @@ int main(int argc, char** argv) {
                            "Give every variable its constraint of Lemma 2.4' with weights and "
                            "write it at the start as clauses (C41).",
                            false);
+    BoolOption acdc_lazy("WMAXACDC", "acdc-lazy",
+                         "Evaluate weighted Lemma 2.4' constraints lazily during search "
+                         "without writing upfront clauses or auxiliary variables (defaults to "
+                         "probe-gated lookahead + pre-search lazy propagation, H3a_pre).",
+                         false);
+    BoolOption acdc_lazy_pre_lk("WMAXACDC", "acdc-lazy-pre-lk",
+                                "With -acdc-lazy, check lazy constraints before lookaheadQscore (H2).",
+                                true);
+    BoolOption acdc_lazy_lk("WMAXACDC", "acdc-lazy-lk",
+                            "With -acdc-lazy, evaluate lazy constraints inside lookahead for core "
+                            "extraction and unit forcing (H1a; implies pre-lookahead check).",
+                            true);
+    BoolOption acdc_lazy_lk_prop("WMAXACDC", "acdc-lazy-lk-prop",
+                                 "With -acdc-lazy, enable lazy unit propagation inside lookahead "
+                                 "(H1b; implies -acdc-lazy-lk and pre-lookahead check).",
+                                 false);
+    BoolOption acdc_lazy_pre_prop("WMAXACDC", "acdc-lazy-pre-prop",
+                                  "With -acdc-lazy, enable lazy unit propagation inside pre-search "
+                                  "findAMOs and failedLiteralDetection (H3a).",
+                                  true);
+    BoolOption acdc_lazy_bin("WMAXACDC", "acdc-lazy-bin",
+                             "With -acdc-lazy, emit exact 0-aux binary implicates before pre-search "
+                             "and peel covered terms/constraints from lazy evaluation (H3b).",
+                             false);
+    IntOption acdc_lazy_promote("WMAXACDC", "acdc-lazy-promote",
+                                "With -acdc-lazy, promote a constraint into plain clauses at level 0 "
+                                "after <K> lazy conflicts (0: off).",
+                                0, IntRange(0, INT32_MAX));
+    IntOption acdc_lazy_promote_cap("WMAXACDC", "acdc-lazy-promote-cap",
+                                    "With -acdc-lazy-promote, maximum plain clauses per promoted constraint.",
+                                    64, IntRange(1, INT32_MAX));
     BoolOption acdc_dump("WMAXACDC", "acdc-encode-dump",
                          "With -acdc-encode, print the formula the constraints are computed "
                          "from, the constraints and every clause written (C41).",
@@ -557,11 +609,38 @@ int main(int argc, char** argv) {
 
     // -no-pre disables the default pass; callers can still request projection by itself.
     const bool requestedLowDegree = std::find(argv + 1, argv + argc, std::string("-acdc-low-degree")) != argv + argc;
+    bool requestedLazySub = false;
+    for (int i = 1; i < argc; i++) {
+      const char* a = argv[i];
+      if (a[0] == '-' && a[1] == '-') a++;
+      if (strncmp(a, "-acdc-lazy-", 11) == 0 || strncmp(a, "-no-acdc-lazy-", 14) == 0) {
+        requestedLazySub = true;
+        break;
+      }
+    }
     parseOptions(argc, argv, true);
 
     // WMaxACDC (C41, step 2): a switch that would have no effect stops the
     // run, as in MaxACDC (C21).
     kEnc.on = acdc_encode;
+    kEnc.lazy = acdc_lazy;
+    if (kEnc.lazy) {
+      kEnc.lazyPreLk = acdc_lazy_pre_lk;
+      kEnc.lazyLk = acdc_lazy_lk;
+      kEnc.lazyLkProp = acdc_lazy_lk_prop;
+      kEnc.lazyPreProp = acdc_lazy_pre_prop;
+      kEnc.lazyBin = acdc_lazy_bin;
+      kEnc.lazyPromote = acdc_lazy_promote;
+      kEnc.lazyPromoteCap = acdc_lazy_promote_cap;
+    } else {
+      kEnc.lazyPreLk = false;
+      kEnc.lazyLk = false;
+      kEnc.lazyLkProp = false;
+      kEnc.lazyPreProp = false;
+      kEnc.lazyBin = false;
+      kEnc.lazyPromote = 0;
+      kEnc.lazyPromoteCap = 64;
+    }
     kEnc.dump = acdc_dump;
     kEnc.budget = acdc_budget;
     kEnc.maxDelay = acdc_max_delay;
@@ -580,12 +659,18 @@ int main(int argc, char** argv) {
     kEnc.escSeed = acdc_esc_seed;
     kEnc.escYield = acdc_esc_yield;
     {
+      const bool active = kEnc.on || kEnc.lazy;
       const char* bad = nullptr;
-      if ((kEnc.dump || kEnc.budget > 0 || kEnc.maxDelay >= 0 || kEnc.orderDelay ||
-           kEnc.orderDegree != 0 || kEnc.ns || kEnc.delayMaxacdc || kEnc.orientShort ||
-           kEnc.maxTerms != 12 || kEnc.maxSets != 100000 || kEnc.dedup) &&
-          !kEnc.on)
-        bad = "the switches of the encoder need -acdc-encode";
+      if (kEnc.on && kEnc.lazy)
+        bad = "acdc-encode and acdc-lazy cannot be used together";
+      else if (requestedLazySub && !kEnc.lazy)
+        bad = "acdc-lazy-* switches need -acdc-lazy";
+      else if ((kEnc.dump || kEnc.maxTerms != 12 || kEnc.maxSets != 100000 || kEnc.dedup) && !kEnc.on)
+        bad = "acdc-encode-dump, acdc-max-terms, acdc-max-sets and acdc-dedup need -acdc-encode";
+      else if ((kEnc.budget > 0 || kEnc.maxDelay >= 0 || kEnc.orderDelay ||
+                kEnc.orderDegree != 0 || kEnc.ns || kEnc.delayMaxacdc || kEnc.orientShort) &&
+               !active)
+        bad = "the switches of the encoder need -acdc-encode or -acdc-lazy";
       else if (kEnc.gateHardOnly && kEnc.maxDelay < 0)
         bad = "acdc-gate-hard-only needs -acdc-max-delay";
       else if (kEnc.delayMaxacdc && kEnc.maxDelay < 0)

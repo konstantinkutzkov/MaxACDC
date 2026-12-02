@@ -1,0 +1,194 @@
+"""Tests for WMaxACDC's weighted lazy constraint evaluator (-acdc-lazy)."""
+
+import json
+from pathlib import Path
+import random
+import subprocess
+import sys
+import tempfile
+import unittest
+
+SOLVER = Path(__file__).resolve().parents[2]
+FIXTURES = SOLVER / "tests" / "data"
+BINARIES = [SOLVER / "wmaxacdc" / "code" / "simp" / exe for exe in ("wmaxacdc_release", "wmaxacdc")]
+sys.path.insert(0, str(SOLVER / "tools"))
+
+import brute
+import check
+import wcnf
+
+
+def run_solver(binary, path, flags):
+    return subprocess.run(
+        [str(binary), *flags, str(path)],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+
+
+def parse_json_line(output, prefix):
+    for line in output.splitlines():
+        if line.startswith(prefix):
+            return json.loads(line[len(prefix):])
+    return None
+
+
+def random_weighted_instance(seed, n_vars=13, n_hard=8, n_soft=46, huge=False, bmo=False):
+    rng = random.Random(seed)
+    hard = []
+    soft = []
+    for _ in range(n_hard):
+        k = rng.choice([2, 2, 3, 4])
+        vs = rng.sample(range(1, n_vars + 1), k)
+        hard.append(tuple(v if rng.random() < 0.5 else -v for v in vs))
+    layers = [1, 10**4, 10**8, 10**12]
+    for _ in range(n_soft):
+        k = rng.choice([1, 2, 2, 3, 4])
+        vs = rng.sample(range(1, n_vars + 1), k)
+        if bmo:
+            w = rng.choice(layers)
+        elif huge:
+            w = rng.randint(10**11, 10**15)
+        else:
+            w = int(10 ** rng.uniform(0, 5))
+        soft.append((max(1, w), tuple(v if rng.random() < 0.5 else -v for v in vs)))
+    return wcnf.Instance(num_vars=n_vars, hard=hard, soft=soft)
+
+
+@unittest.skipUnless(any(binary.exists() for binary in BINARIES), "build WMaxACDC to test -acdc-lazy")
+class WeightedLazyEvaluatorTest(unittest.TestCase):
+    def test_cli_refusals(self):
+        binary = next(b for b in BINARIES if b.is_file())
+        fixture = FIXTURES / "c53_all_soft_violated.wcnf"
+        bad_flag_sets = [
+            ["-acdc-encode", "-acdc-lazy"],
+            ["-acdc-lazy-pre-lk"],
+            ["-no-acdc-lazy-pre-lk"],
+            ["-acdc-lazy-lk"],
+            ["-no-acdc-lazy-lk"],
+            ["-acdc-lazy-lk-prop"],
+            ["-acdc-lazy-pre-prop"],
+            ["-no-acdc-lazy-pre-prop"],
+            ["-acdc-lazy-bin"],
+            ["-acdc-encode", "-acdc-lazy-lk"],
+            ["-acdc-encode", "-no-acdc-lazy-lk"],
+            ["-acdc-encode", "-acdc-lazy-lk-prop"],
+            ["-acdc-encode", "-acdc-lazy-pre-prop"],
+            ["-acdc-encode", "-no-acdc-lazy-pre-prop"],
+            ["-acdc-encode", "-acdc-lazy-bin"],
+            ["-acdc-lazy-promote=0"],
+            ["-acdc-lazy-promote=1"],
+            ["-acdc-lazy-promote-cap=32"],
+            ["-acdc-encode", "-acdc-lazy-promote=1"],
+            ["-acdc-lazy", "-acdc-encode-dump"],
+            ["-acdc-lazy", "-acdc-dedup"],
+            ["-acdc-lazy", "-acdc-max-terms=8"],
+        ]
+        for flags in bad_flag_sets:
+            with self.subTest(flags=flags):
+                res = run_solver(binary, fixture, flags)
+                self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
+
+    def test_default_lazy_is_h3a_pre(self):
+        binary = next(b for b in BINARIES if b.is_file())
+        fixture = FIXTURES / "c53_all_soft_violated.wcnf"
+        res = run_solver(binary, fixture, ["-no-acdc-low-degree", "-acdc-lazy"])
+        self.assertEqual(res.returncode, 30, res.stdout + res.stderr)
+        stats = parse_json_line(res.stdout, "c acdc-lazy ")
+        self.assertIsNotNone(stats, res.stdout)
+        self.assertEqual(stats["pre_lk"], 1)
+        self.assertEqual(stats["lk"], 1)
+        self.assertEqual(stats["pre_prop"], 1)
+        self.assertEqual(stats["lk_prop"], 0)
+        self.assertEqual(stats["bin"], 0)
+        self.assertEqual(stats["promote_k"], 0)
+
+        res_off = run_solver(
+            binary,
+            fixture,
+            [
+                "-no-acdc-low-degree",
+                "-acdc-lazy",
+                "-no-acdc-lazy-pre-lk",
+                "-no-acdc-lazy-lk",
+                "-no-acdc-lazy-pre-prop",
+            ],
+        )
+        self.assertEqual(res_off.returncode, 30, res_off.stdout + res_off.stderr)
+        stats_off = parse_json_line(res_off.stdout, "c acdc-lazy ")
+        self.assertIsNotNone(stats_off, res_off.stdout)
+        self.assertEqual(stats_off["pre_lk"], 0)
+        self.assertEqual(stats_off["lk"], 0)
+        self.assertEqual(stats_off["pre_prop"], 0)
+        self.assertEqual(stats_off["promote_k"], 0)
+
+    def test_fixtures_exactness(self):
+        unsat_path = FIXTURES / "c53_encoder_hard_unsat.wcnf"
+        unsat_inst = wcnf.read(str(unsat_path))
+        unsat_opt = brute.solve(unsat_inst)
+        all_soft = FIXTURES / "c53_all_soft_violated.wcnf"
+        all_soft_inst = wcnf.read(str(all_soft))
+        all_soft_opt = brute.solve(all_soft_inst)
+
+        for binary in filter(Path.is_file, BINARIES):
+            for mode in (
+                ["-no-acdc-low-degree", "-acdc-lazy", "-acdc-lazy-promote=0"],
+                ["-no-acdc-low-degree", "-acdc-lazy", "-acdc-nonstrict"],
+                ["-acdc-lazy", "-acdc-nonstrict", "-acdc-lazy-promote=1", "-acdc-lazy-promote-cap=16"],
+            ):
+                with self.subTest(binary=binary.name, mode=mode):
+                    r_unsat = run_solver(binary, unsat_path, mode)
+                    self.assertEqual(r_unsat.returncode, 20, r_unsat.stdout + r_unsat.stderr)
+                    self.assertEqual(check.check_output(unsat_inst, r_unsat.stdout, unsat_opt), [])
+
+                    r_sat = run_solver(binary, all_soft, mode)
+                    self.assertEqual(r_sat.returncode, 30, r_sat.stdout + r_sat.stderr)
+                    self.assertEqual(check.check_output(all_soft_inst, r_sat.stdout, all_soft_opt), [])
+
+    def test_weighted_huge64_bmo_and_promotion(self):
+        binary = next(b for b in BINARIES if b.is_file())
+        total_conflicts = 0
+        total_promoted = 0
+        total_recovers = 0
+        with tempfile.TemporaryDirectory() as td:
+            cases = [
+                (101, False, False),
+                (102, False, False),
+                (103, True, False),   # 64-bit weights up to 10^15
+                (104, True, False),
+                (105, False, True),   # multi-layer BMO
+                (106, False, True),
+            ]
+            for seed, huge, bmo in cases:
+                inst = random_weighted_instance(seed, n_vars=13, n_hard=8, n_soft=48, huge=huge, bmo=bmo)
+                expected = brute.solve(inst)
+                path = Path(td) / f"w_{seed}.wcnf"
+                with path.open("w") as f:
+                    wcnf.write_wcnf(inst, f)
+                for flags in (
+                    ["-no-acdc-low-degree", "-acdc-lazy", "-acdc-nonstrict"],
+                    ["-no-acdc-low-degree", "-acdc-lazy", "-no-acdc-lazy-pre-lk", "-no-acdc-lazy-lk", "-no-acdc-lazy-pre-prop", "-acdc-nonstrict"],
+                    ["-no-acdc-low-degree", "-acdc-lazy", "-no-acdc-lazy-lk", "-no-acdc-lazy-pre-prop", "-acdc-nonstrict"],
+                    ["-no-acdc-low-degree", "-acdc-lazy", "-no-acdc-lazy-pre-prop", "-acdc-nonstrict"],
+                    ["-no-acdc-low-degree", "-acdc-lazy", "-acdc-lazy-lk-prop", "-no-acdc-lazy-pre-prop", "-acdc-nonstrict"],
+                    ["-no-acdc-low-degree", "-acdc-lazy", "-acdc-lazy-lk-prop", "-acdc-nonstrict", "-acdc-lazy-promote=1", "-acdc-lazy-promote-cap=16"],
+                    ["-no-acdc-low-degree", "-acdc-lazy", "-acdc-lazy-bin", "-no-acdc-lazy-pre-prop", "-acdc-nonstrict"],
+                    ["-no-acdc-low-degree", "-acdc-lazy", "-acdc-lazy-bin", "-acdc-nonstrict", "-acdc-lazy-promote=1", "-acdc-lazy-promote-cap=16"],
+                    ["-acdc-lazy", "-acdc-max-delay=5", "-acdc-gate-hard-only", "-acdc-nonstrict"],
+                ):
+                    with self.subTest(seed=seed, huge=huge, bmo=bmo, flags=flags):
+                        res = run_solver(binary, path, flags)
+                        want_rc = 20 if expected["status"] == "UNSATISFIABLE" else 30
+                        self.assertEqual(res.returncode, want_rc, res.stdout + res.stderr)
+                        self.assertEqual(check.check_output(inst, res.stdout, expected), [])
+                        stats = parse_json_line(res.stdout, "c acdc-lazy ")
+                        if stats is not None:
+                            total_conflicts += stats["conflicts"]
+                            total_promoted += stats["promoted"]
+                            total_recovers += stats["recovers"]
+        self.assertGreater(total_recovers, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

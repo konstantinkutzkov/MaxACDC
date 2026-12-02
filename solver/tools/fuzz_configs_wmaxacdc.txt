@@ -20,3 +20,15 @@
 -acdc-encode -acdc-max-delay=5 -acdc-budget=2 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only -acdc-nonstrict -acdc-nonstrict-budget=2 -acdc-esc-ticks=300   # C51: the escape tests stop part way
 -no-acdc-low-degree   # Plain WMaxCDCL (no encoder and no projection).
 -no-acdc-low-degree -acdc-encode
+-acdc-lazy -acdc-nonstrict                                                                            # Weighted lazy default (H3a_pre: probe-gated LK + pre-search lazy prop, promote=0)
+-no-acdc-low-degree -acdc-lazy -acdc-nonstrict                                                        # Weighted lazy default without low-degree
+-acdc-lazy -acdc-nonstrict -acdc-lazy-promote=2                                                       # Weighted lazy default with on-demand root promotion (K=2, cap=64)
+-acdc-lazy -acdc-max-delay=5 -acdc-gate-hard-only -acdc-nonstrict -acdc-lazy-promote=1 -acdc-lazy-promote-cap=16
+-acdc-lazy -no-acdc-lazy-pre-lk -no-acdc-lazy-lk -no-acdc-lazy-pre-prop -acdc-nonstrict               # Weighted lazy H0_K0 (pure conflict-only, full 64-bit)
+-acdc-lazy -no-acdc-lazy-lk -no-acdc-lazy-pre-prop -acdc-nonstrict                                    # Weighted lazy H2 (pre-lookahead conflict check only)
+-acdc-lazy -no-acdc-lazy-pre-prop -acdc-nonstrict                                                     # Weighted lazy H1a_K0 (lookahead core/unit extraction without pre-prop)
+-no-acdc-low-degree -acdc-lazy -no-acdc-lazy-pre-prop -acdc-nonstrict -acdc-lazy-promote=1 -acdc-lazy-promote-cap=16
+-acdc-lazy -acdc-lazy-lk-prop -acdc-nonstrict                                                         # Weighted lazy H1b + H3a
+-no-acdc-low-degree -acdc-lazy -acdc-lazy-lk-prop -no-acdc-lazy-pre-prop -acdc-nonstrict -acdc-lazy-promote=1 -acdc-lazy-promote-cap=16
+-acdc-lazy -acdc-lazy-bin -no-acdc-lazy-pre-prop -acdc-nonstrict                                      # Weighted lazy H3b (0-aux binary implicates)
+-no-acdc-low-degree -acdc-lazy -acdc-lazy-bin -acdc-nonstrict -acdc-lazy-promote=1 -acdc-lazy-promote-cap=16  # Weighted lazy H3a+H3b + promotion

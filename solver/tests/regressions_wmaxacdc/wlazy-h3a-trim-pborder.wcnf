@@ -1,0 +1,27 @@
+c fuzz.py regression: exit under the configuration '-acdc-lazy -acdc-lazy-lk -acdc-lazy-bin -acdc-lazy-pre-prop -acdc-nonstrict -acdc-lazy-promote=0'
+c exit code -6: Assertion failed: (softLitsPBorder.size() == nSoftLits), function trimSoftLiterals, file InitAndRecover.cc, line 65.
+c found as s1-i105
+1 -12 -9 0
+695 -1 -6 0
+1 -4 -1 0
+1 -11 -3 0
+1 -5 7 0
+680 -1 5 0
+991 -11 0
+1 -8 4 0
+801 11 8 0
+1 2 3 0
+1 -9 0
+1 -12 -10 0
+1 -11 -7 0
+1 6 -11 0
+958 13 10 0
+449 -10 0
+464 10 9 0
+761 -13 1 0
+1 2 9 0
+1 6 -5 0
+1 -8 -12 0
+861 1 0
+1 -2 0
+788 11 0

@@ -931,9 +931,9 @@ class Solver {
 
   void simpleUncheckEnqueue(Lit p, CRef from = CRef_Undef);
 
-  CRef simplePropagate();
+  CRef simplePropagate(bool useLazy = false);
 
-  CRef simplePropagateForAMO(vec<Lit>& trueLits);
+  CRef simplePropagateForAMO(vec<Lit>& trueLits, bool useLazy = false);
 
   /* [LA] lookahead context of current trail stack length. */
   int trailRecord;
@@ -1094,7 +1094,20 @@ class Solver {
   std::vector<Lit> encBufLits;
   std::vector<uint64_t> encBufBeg;
   std::vector<uint32_t> encBufLen;
-  struct EncC;  // a constraint (core/AcdcEncode.cc)
+  struct EncC {  // a weighted constraint (core/AcdcEncode.cc and core/AcdcLazy.cc)
+    Lit pref;
+    int64_t bound = 0;
+    std::vector<std::pair<Lit, int64_t>> lits;  // one-literal terms, with weights
+    std::vector<std::pair<int64_t, int>> conj, disj;  // (weight, index into encInit's soft clauses S)
+    std::vector<int> esc;  // the hard clauses (-pref v R)
+    bool ns = false;  // C33: the non-strict constraint of the non-preferred literal (pref is then -l_v)
+    int form = -1;    // encPlan: 0 plain, 1 sequential counter, 2 totalizer; -1 not planned yet
+    int keep = 0;     // the terms kept, the first `keep` of order (all of them unless cut)
+    bool cut = false;
+    int64_t gd = 1, b = 0;   // the gcd of the kept terms' weights, and the bound divided by it
+    uint64_t size = 0;       // the chosen form's clauses plus auxiliary variables
+    std::vector<int> order;  // the terms, heaviest first (stable): lits, then conj, then disj
+  };
   int64_t encDelayBase(const EncC& c) const;  // C51: a constraint's delay without its escapes
   void encInit();
   // C46 (22 Nov): S, the soft clauses, since the constraints' long terms are indices into it
@@ -1175,6 +1188,189 @@ class Solver {
   // - the flag of our clauses is saved with their literals for the rebuild
   //   after a failed upper bound (saveClausesAndSoftLits, restore).
   std::vector<char> savedClauseAcdc;
+
+  // WMaxACDC lazy constraint evaluator (core/AcdcLazy.cc): holds full
+  // untruncated 64-bit weighted constraints natively (0 aux vars, 0 upfront
+  // clauses), checks them lazily via 3-tier watches during search, synthesizes
+  // minimal conflict clauses into lazyConfl (CRef_Lazy), and optionally
+  // promotes hot compact constraints into plain clauses at level 0.
+  bool encLazy = false;
+  bool encLazyPreLk = false;    // -acdc-lazy-pre-lk: check lazy constraints before lookaheadQscore (H2)
+  bool encLazyLk = false;       // -acdc-lazy-lk: check lazy constraints inside lookahead for core extraction (H1)
+  bool encLazyLkProp = false;   // -acdc-lazy-lk-prop: lazy unit propagation inside lookahead (H1b)
+  bool encLazyPreProp = false;  // -acdc-lazy-pre-prop: lazy unit propagation inside pre-search simplePropagate (H3a)
+  bool encLazyBin = false;      // -acdc-lazy-bin: emit exact 0-aux binary implicates before pre-search (H3b)
+  int encLazyPromote = 0;       // -acdc-lazy-promote: fires before root promotion (0: off)
+  int encLazyPromoteCap = 64;  // -acdc-lazy-promote-cap: max plain clauses per promoted constraint
+
+  struct LazyMasterCon {
+    Lit pref;
+    int64_t bound;  // < 0: preference/unit (no terms); >= 0: weighted counting
+    uint32_t litsBeg, litsEnd;
+    uint32_t conjBeg, conjEnd;
+    uint32_t disjBeg, disjEnd;
+    uint32_t escBeg, escEnd;
+    uint8_t flags;  // bit 0: non-strict, bit 1: unit
+  };
+  struct LazyFlatTerm {
+    int64_t weight;  // positive 64-bit weight
+    uint32_t data;   // toInt(lit) for kind 0; soft clause index si for kind 1/2
+    uint8_t kind;    // 0: 1-lit, 1: disj [E = 1], 2: conj [D = 0]
+  };
+  struct LazyLiveCon {
+    Lit pref;
+    __int128 bound;     // -1 for preference/unit; >= 0 for weighted counting
+    __int128 needSafe;  // maxW - bound >= 1 when bound >= 0; else 0
+    __int128 watchW;    // weight sum of currently-watched non-true terms
+    int64_t watchMaxW;  // max weight among currently-watched terms (for H1b unit forcing)
+    uint32_t masterIdx;
+    uint32_t escBeg, escEnd, escCur, escCur2;
+    uint32_t termBeg, termEnd;
+    uint32_t gen;
+    uint8_t state;  // 0: pref, 1: esc, 2: terms, 3: retired
+    uint8_t flags;  // bit 0: non-strict, bit 1: unit
+  };
+  struct LazyWatch {
+    uint32_t k;
+    uint32_t gen;
+  };
+  struct LazyTermWatch {
+    uint32_t k;
+    uint32_t slot;
+    uint32_t gen;
+  };
+  struct LazyTermCand {
+    int lv;
+    int64_t w;
+    uint8_t kind;  // 0: literal (~lit), 1: conj [D = 0] (si)
+    Lit lit;
+    uint32_t si;
+  };
+  struct LazyPromoSet {
+    std::vector<Lit> lits;
+    std::vector<uint64_t> off;
+    std::vector<uint32_t> len;
+    std::vector<uint64_t> hashes;
+    std::vector<uint32_t> table;  // 1-based entry index, 0 = empty
+    size_t mask = 0;
+    void clear() {
+      lits.clear();
+      off.clear();
+      len.clear();
+      hashes.clear();
+      table.clear();
+      mask = 0;
+    }
+    void grow();
+    bool has(const Lit* q, uint32_t n, uint64_t h) const;
+    bool insert(const Lit* q, uint32_t n, uint64_t h);
+  };
+
+  vec<Lit> lazyConfl;  // synthesized conflict clause for CRef_Lazy
+  std::vector<LazyMasterCon> lazyCons;
+  std::vector<std::pair<Lit, int64_t>> lazyMasterLits;
+  std::vector<std::pair<uint32_t, int64_t>> lazyMasterConj, lazyMasterDisj;
+  std::vector<uint32_t> lazyMasterEsc;
+  std::vector<uint32_t> lazyMHHead, lazyMSHead;
+  std::vector<Lit> lazyMHLits, lazyMSLits;
+  bool lazyHasConj = false;
+
+  // Compiled live epoch state (rebuilt after equivLits / eliminatedVars / recover).
+  bool lazyNeedsRebuild = false;
+  int lazyQhead = 0;
+  int lazyOccVars = 0;
+  int lazyMaxWatchedVar = -1;  // max Var index referenced by any live lazy watch/occurrence
+  bool lazyLkTouched = false;  // H1a: set when lookahead enqueues a var <= lazyMaxWatchedVar
+  int lazyEquivSynced = -1;
+  int lazyElimSynced = -1;
+  uint32_t lazyEpoch = 0;
+  std::vector<uint32_t> lazyHRepHead, lazyHRepPacked;
+  std::vector<uint8_t> lazyHHasUndef;
+  std::vector<uint32_t> lazySRepHead, lazySRepPacked;
+  std::vector<uint8_t> lazySHasUndef;
+  std::vector<uint32_t> lazyHHead, lazyHData;
+  std::vector<uint32_t> lazyDisjHead, lazyDisjData;
+  std::vector<LazyLiveCon> lazyLive;
+  std::vector<int32_t> lazyMasterToLive;
+  std::vector<uint32_t> lazyEscPool;
+  std::vector<LazyFlatTerm> lazyTermPool;
+  std::vector<uint8_t> lazyTermWatched;
+  std::vector<std::vector<LazyWatch>> lazyWatchPref, lazyWatchEsc;
+  std::vector<std::vector<LazyTermWatch>> lazyWatchTermLit, lazyWatchDisj, lazyWatchConjLit;
+  std::vector<uint64_t> lazyEscActiveBits, lazyDisjActiveBits;
+  uint32_t lazyEscNonEmpty = 0, lazyDisjNonEmpty = 0, lazyTermActiveCount = 0;
+  uint64_t lazyWatchPushes = 0, lazyWatchGcLimit = 262144;
+
+  // On-demand promotion state (reset cleanly on cancelUntilBeginning).
+  std::vector<uint32_t> lazyViolCount;
+  std::vector<uint8_t> lazyPromoted;
+  std::vector<uint32_t> lazyUnpromotableEpoch;
+  std::vector<uint32_t> lazyPromoteQueue;
+  LazyPromoSet lazyPromoSeen;
+
+  // Scratch buffers reused across lazyCheck / conflict synthesis.
+  std::vector<Lit> lazyEscLits;
+  std::vector<LazyTermCand> lazyTerms;
+  std::vector<uint8_t> lazyPicked;
+  std::vector<uint32_t> lazyLitSeen;
+  uint32_t lazyLitSeenStamp = 0;
+  std::vector<std::pair<uint32_t, Lit>> lazyTmpWatchSlots;
+
+  // Ephemeral per-probe reason arena for H1b lazy unit propagation inside lookahead.
+  std::vector<Lit> lazyLkReasonLits;
+  std::vector<uint32_t> lazyLkReasonHead;
+  void lazyClearLkReasons() {
+    lazyLkReasonLits.clear();
+    lazyLkReasonHead.clear();
+    lazyLkReasonHead.push_back(0);
+  }
+
+  // Telemetry counters.
+  uint64_t lazyStrictCons = 0, lazyNsCons = 0, lazyUnitCons = 0;
+  uint64_t lazyRebuilds = 0, lazyChecks = 0, lazyConflicts = 0;
+  uint64_t lazyPrefConflicts = 0, lazyB0Conflicts = 0, lazyBposConflicts = 0;
+  uint64_t lazyNsConflicts = 0, lazyLevel0Unsat = 0, lazyLitSum = 0;
+  uint64_t lazyPreLkConflicts = 0, lazyLkChecks = 0, lazyLkSkipped = 0, lazyLkConflicts = 0;
+  uint64_t lazyLkCores = 0, lazyLkUnits = 0;
+  uint64_t lazyLkProps = 0, lazyLkPropsEsc = 0, lazyLkPropsTerm = 0;
+  uint64_t lazyBinClauses = 0, lazyBinUnits = 0, lazyBinRetired = 0;
+  uint64_t lazyPreProps = 0, lazyPreConfl = 0;
+  uint64_t lazyWakesPref = 0, lazyWakesEsc = 0, lazyWakesTerm = 0, lazyWatchGcs = 0;
+  uint64_t lazyPromotedCount = 0, lazyPromotedClauses = 0, lazyPromoteSkipped = 0;
+  uint64_t lazyPromoteDups = 0, lazyRecovers = 0;
+  double lazyInitCpu = 0.0, lazyRebuildCpu = 0.0, lazyPromoteCpu = 0.0;
+
+  void lazyInit(std::vector<EncC>& cs, std::vector<std::vector<Lit>>& H,
+                std::vector<std::vector<Lit>>& S, std::vector<Lit>& fix);
+  void lazyRebuild();
+  void lazyResetForRecover();
+  bool lazyCheck(bool inLookahead = false);
+  int lazyPropagateLK(bool multilocks);
+  bool lazyPropagateSimple(vec<Lit>* amoTrueLits);
+  int lazyScanTrail(bool inLookahead, int propMode, bool multilocks, vec<Lit>* amoTrueLits);
+  bool lazyPromoteAtRoot();
+  void lazyPrint() const;
+  bool lazyEscUnblocked(uint32_t hi, Lit rp) const;
+  bool lazyTermNonTrue(const LazyFlatTerm& t, Lit rp, Lit& watchLit) const;
+  void lazyAttachTermWatch(uint32_t k, uint32_t slot, const LazyFlatTerm& t, Lit watchLit, uint32_t gen);
+  int lazyTryEnterEscOrTerms(uint32_t k, uint32_t excludeEsc, uint32_t keepEsc, bool inLookahead,
+                             int propMode, bool multilocks, vec<Lit>* amoTrueLits);
+  int lazyWakeTerm(uint32_t k, uint32_t slot, bool inLookahead, int propMode, bool multilocks,
+                   vec<Lit>* amoTrueLits);
+  int lazyEmitUnit(uint32_t k, Lit imp, uint32_t skipEscIdx, uint32_t extraConjSi,
+                   __int128 needCover, int propMode, bool multilocks, vec<Lit>* amoTrueLits);
+  int lazyForceEscape(uint32_t k, uint32_t onlyEscIdx, int propMode, bool multilocks,
+                      vec<Lit>* amoTrueLits);
+  int lazyForceTerms(uint32_t k, __int128 slack, int propMode, bool multilocks,
+                     vec<Lit>* amoTrueLits);
+  void lazyWatchGC();
+  void lazyBuildConflict(uint32_t k, bool inLookahead);
+  void lazyDedupConfl();
+  int analyzeWithClauseLazy(vec<Lit>& out_learnt);
+  int analyzeWithClauseLazyProp(CRef confl, vec<Lit>& out_learnt, int start);
+#ifndef NDEBUG
+  void lazyVerifyNoneViolated() const;
+#endif
 
   void simpleAnalyzeSoftConflict(vec<Lit>& out_learnt);
 

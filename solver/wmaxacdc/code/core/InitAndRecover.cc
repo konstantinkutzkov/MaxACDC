@@ -62,6 +62,15 @@ void Solver::trimSoftLiterals(bool first) {
       }
     }
     softLitsPBorder.shrink(i - j);
+    if (encLazy && softLitsPBorder.size() < nSoftLits) {
+      for (i = 0; i < allSoftLits.size(); i++) {
+        Lit q = allSoftLits[i];
+        if (seen2[var(q)] < counter) {
+          softLitsPBorder.push(q);
+          seen2[var(q)] = counter;
+        }
+      }
+    }
     assert(softLitsPBorder.size() == nSoftLits);
   } else {
     for (i = 0, j = 0; i < softLitsPBorder.size(); i++) {
@@ -424,6 +433,7 @@ void Solver::cancelUntilBeginning(int beginning) {
     encCompCursor = 0;
     encCompLevel = -1;
   }
+  if (encLazy) lazyResetForRecover();
   for (int c = trail.size() - 1; c >= beginning; c--) {
     Var x = var(trail[c]);
     if (!VSIDS) {

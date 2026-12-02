@@ -668,27 +668,7 @@ static bool encGteCount(const std::vector<W>& w, W K, bool unit, uint64_t cap, u
   return encGteValsCap(w, K, 0, (int)w.size(), true, ncl, naux, cap, out);
 }
 
-// A constraint as encInit computes it (Lemma 2.4', with weights): the preferred literal l_v, the bound, the
-// terms and the escapes; and encPlan's result for a counting constraint.
-struct Solver::EncC {
-  Lit pref;
-  W bound = 0;
-  std::vector<std::pair<Lit, W>> lits;  // one-literal terms, with weights
-  // C46 (22 Nov): the long terms as (weight, index into encInit's soft clauses S): conj holds the soft clauses
-  // with pref, each giving [D = 0] (all of D false) for D = S[i] without pref; disj those with -pref, each giving
-  // [E = 1] (one true) for E = S[i] without -pref. Until C46 each term held a copy of D or E (MaxACDC's encoder
-  // reached 4.2 to 5.0 GiB on set covering this way, the C44 audit). The readers go through S in its order and
-  // skip the one literal, so they see the literals in the same order as before.
-  std::vector<std::pair<W, int>> conj, disj;
-  std::vector<int> esc;  // the hard clauses (-pref v R)
-  bool ns = false;  // C33: the non-strict constraint of the non-preferred literal (pref is then -l_v)
-  int form = -1;    // encPlan: 0 plain, 1 sequential counter, 2 totalizer; -1 not planned yet
-  int keep = 0;     // the terms kept, the first `keep` of order (all of them unless cut)
-  bool cut = false;
-  W gd = 1, b = 0;          // the gcd of the kept terms' weights, and the bound divided by it
-  uint64_t size = 0;        // the chosen form's clauses plus auxiliary variables
-  std::vector<int> order;   // the terms, heaviest first (stable): the one-literal terms, then conj, then disj
-};
+// Solver::EncC is defined in core/Solver.h so core/AcdcLazy.cc shares it.
 
 void Solver::encPlan(EncC& c) {
   // The form of a counting constraint and its size (MaxACDC's encChooseForm, C20 and C21: encSelect's
@@ -1002,6 +982,7 @@ void Solver::encInit() {
     return false;
   };
   char line[192];
+  std::vector<Lit> fix;  // the units of this round
   for (;;) {
     encRounds++;
     H.clear();
@@ -1038,7 +1019,7 @@ void Solver::encInit() {
     dumpLines.clear();
     encSkipFixed = encSkipGone = encVoidCount = encVoidAlo = encNsVoid = 0;
     uint64_t deadRound = 0;
-    std::vector<Lit> fix;  // the units of this round
+    fix.clear();  // the units of this round
     // C51 (24 Nov; the user: "You choose the seed and run the simpler version"): the round in three passes. Pass 1
     // builds the constraints in the order of the variables, as before. Pass 2 makes the escape tests in two phases,
     // the two-literal escapes and then the longer ones that the gate rule still needs, each in a random order and
@@ -1129,107 +1110,110 @@ void Solver::encInit() {
       }
     }
     lap(1);
-    // C51 (24 Nov): the records of the earlier rounds under this round's level-0 assignment (above, carried)
-    if (!carry.empty()) {
-      std::vector<Lit> lits2;
-      std::vector<CarryRec> carry2;
-      lits2.reserve(carryLits.size());
-      carry2.reserve(carry.size());
-      for (const CarryRec& r : carry) {
-        if (value(r.pref) != l_Undef) continue;  // its variable is set: no constraint
-        const uint64_t off = lits2.size();
-        bool sat = false;
-        for (uint32_t j = 0; j < r.len && !sat; j++) {
-          const Lit l = carryLits[r.off + j];
-          if (value(l) == l_True)
-            sat = true;
-          else if (value(l) == l_Undef)
-            lits2.push_back(l);
+    std::vector<char> binRes;
+    if (!encLazy) {
+      // C51 (24 Nov): the records of the earlier rounds under this round's level-0 assignment (above, carried)
+      if (!carry.empty()) {
+        std::vector<Lit> lits2;
+        std::vector<CarryRec> carry2;
+        lits2.reserve(carryLits.size());
+        carry2.reserve(carry.size());
+        for (const CarryRec& r : carry) {
+          if (value(r.pref) != l_Undef) continue;  // its variable is set: no constraint
+          const uint64_t off = lits2.size();
+          bool sat = false;
+          for (uint32_t j = 0; j < r.len && !sat; j++) {
+            const Lit l = carryLits[r.off + j];
+            if (value(l) == l_True)
+              sat = true;
+            else if (value(l) == l_Undef)
+              lits2.push_back(l);
+          }
+          const uint32_t len = (uint32_t)(lits2.size() - off);
+          if (sat || len < 2) {  // satisfied (fewer than two literals cannot occur after the level-0 propagation)
+            lits2.resize(off);
+            continue;
+          }
+          carry2.push_back(CarryRec{carryHash(lits2.data() + off, len, r.pref), off, len, r.pref});
         }
-        const uint32_t len = (uint32_t)(lits2.size() - off);
-        if (sat || len < 2) {  // satisfied (fewer than two literals cannot occur after the level-0 propagation)
-          lits2.resize(off);
-          continue;
-        }
-        carry2.push_back(CarryRec{carryHash(lits2.data() + off, len, r.pref), off, len, r.pref});
+        std::sort(carry2.begin(), carry2.end(), [](const CarryRec& a, const CarryRec& b) { return a.h < b.h; });
+        carryLits.swap(lits2);
+        carry.swap(carry2);
       }
-      std::sort(carry2.begin(), carry2.end(), [](const CarryRec& a, const CarryRec& b) { return a.h < b.h; });
-      carryLits.swap(lits2);
-      carry.swap(carry2);
-    }
-    carrySorted = carry.size();
-    // pass 2, phase 1: the two-literal escapes, one test per literal r (does -r fail? the same answer for every
-    // escape (-pref v r))
-    std::vector<char> binRes(2 * (size_t)n, 0);  // per literal r: 1 asked, 2 refuted
-    std::vector<Lit> binAsk;
-    if (carrySorted > 0)  // C51 (24 Nov): r follows from a record left with two literals (above, carried)
+      carrySorted = carry.size();
+      // pass 2, phase 1: the two-literal escapes, one test per literal r (does -r fail? the same answer for every
+      // escape (-pref v r))
+      binRes.assign(2 * (size_t)n, 0);  // per literal r: 1 asked, 2 refuted
+      std::vector<Lit> binAsk;
+      if (carrySorted > 0)  // C51 (24 Nov): r follows from a record left with two literals (above, carried)
+        for (auto& it : items)
+          if (it.isCons)
+            for (int i : it.c.esc)
+              if (H[i].size() == 2) {
+                const Lit r = H[i][0] == ~it.c.pref ? H[i][1] : H[i][0];
+                if (binRes[toInt(r)] != 2 && carried(H[i], it.c.pref)) {
+                  binRes[toInt(r)] = 2;
+                  encEscCarried++;
+                }
+              }
       for (auto& it : items)
         if (it.isCons)
           for (int i : it.c.esc)
             if (H[i].size() == 2) {
               const Lit r = H[i][0] == ~it.c.pref ? H[i][1] : H[i][0];
-              if (binRes[toInt(r)] != 2 && carried(H[i], it.c.pref)) {
-                binRes[toInt(r)] = 2;
-                encEscCarried++;
+              if (!binRes[toInt(r)]) {
+                binRes[toInt(r)] = 1;
+                binAsk.push_back(r);
               }
             }
-    for (auto& it : items)
-      if (it.isCons)
-        for (int i : it.c.esc)
-          if (H[i].size() == 2) {
-            const Lit r = H[i][0] == ~it.c.pref ? H[i][1] : H[i][0];
-            if (!binRes[toInt(r)]) {
-              binRes[toInt(r)] = 1;
-              binAsk.push_back(r);
+      escPhase(binAsk.size(), 1, [&](size_t k) {
+        const std::vector<Lit> h(1, binAsk[k]);
+        if (!refuted(h, lit_Undef)) return false;  // refuted counts the tests it makes
+        binRes[toInt(binAsk[k])] = 2;
+        return true;
+      });
+      // phase 2: the longer escapes that the gate rule still needs (C51, 23 Nov: when the delay without the escapes
+      // plus the two-literal escapes left already passes the gate's bound, encSelect drops the constraint whatever
+      // the longer ones give, so they stay untested: esc_gated)
+      std::vector<std::pair<uint32_t, uint32_t>> longAsk;  // (item, escape)
+      for (size_t t = 0; t < items.size(); t++) {
+        EncItem& it = items[t];
+        if (!it.isCons) continue;
+        int64_t binLeft = 0;
+        bool anyLong = false;
+        for (int i : it.c.esc) {
+          if (H[i].size() != 2) {
+            anyLong = true;
+            continue;
+          }
+          if (binRes[toInt(H[i][0] == ~it.c.pref ? H[i][1] : H[i][0])] != 2) binLeft++;
+        }
+        if (!anyLong) continue;
+        const bool longNeeded = !(encMaxDelay >= 0 && encDelayBase(it.c) + binLeft > (int64_t)encMaxDelay);
+        it.res.assign(it.c.esc.size(), 0);
+        for (size_t q = 0; q < it.c.esc.size(); q++)
+          if (H[it.c.esc[q]].size() != 2) {
+            if (!longNeeded) {
+              encEscGated++;
+            } else if (carried(H[it.c.esc[q]], it.c.pref)) {  // C51 (24 Nov): refuted in an earlier round
+              it.res[q] = 1;
+              encEscCarried++;
+            } else {
+              longAsk.push_back(std::make_pair((uint32_t)t, (uint32_t)q));
             }
           }
-    escPhase(binAsk.size(), 1, [&](size_t k) {
-      const std::vector<Lit> h(1, binAsk[k]);
-      if (!refuted(h, lit_Undef)) return false;  // refuted counts the tests it makes
-      binRes[toInt(binAsk[k])] = 2;
-      return true;
-    });
-    // phase 2: the longer escapes that the gate rule still needs (C51, 23 Nov: when the delay without the escapes
-    // plus the two-literal escapes left already passes the gate's bound, encSelect drops the constraint whatever
-    // the longer ones give, so they stay untested: esc_gated)
-    std::vector<std::pair<uint32_t, uint32_t>> longAsk;  // (item, escape)
-    for (size_t t = 0; t < items.size(); t++) {
-      EncItem& it = items[t];
-      if (!it.isCons) continue;
-      int64_t binLeft = 0;
-      bool anyLong = false;
-      for (int i : it.c.esc) {
-        if (H[i].size() != 2) {
-          anyLong = true;
-          continue;
-        }
-        if (binRes[toInt(H[i][0] == ~it.c.pref ? H[i][1] : H[i][0])] != 2) binLeft++;
       }
-      if (!anyLong) continue;
-      const bool longNeeded = !(encMaxDelay >= 0 && encDelayBase(it.c) + binLeft > (int64_t)encMaxDelay);
-      it.res.assign(it.c.esc.size(), 0);
-      for (size_t q = 0; q < it.c.esc.size(); q++)
-        if (H[it.c.esc[q]].size() != 2) {
-          if (!longNeeded) {
-            encEscGated++;
-          } else if (carried(H[it.c.esc[q]], it.c.pref)) {  // C51 (24 Nov): refuted in an earlier round
-            it.res[q] = 1;
-            encEscCarried++;
-          } else {
-            longAsk.push_back(std::make_pair((uint32_t)t, (uint32_t)q));
-          }
-        }
+      escPhase(longAsk.size(), 2, [&](size_t k) {
+        EncItem& it = items[longAsk[k].first];
+        const uint32_t q = longAsk[k].second;
+        const std::vector<Lit>& h = H[it.c.esc[q]];
+        if (!refuted(h, ~it.c.pref)) return false;
+        it.res[q] = 1;
+        carry.push_back(CarryRec{0, carryLits.size(), (uint32_t)h.size(), it.c.pref});  // C51: for the later rounds
+        carryLits.insert(carryLits.end(), h.begin(), h.end());
+        return true;
+      });
     }
-    escPhase(longAsk.size(), 2, [&](size_t k) {
-      EncItem& it = items[longAsk[k].first];
-      const uint32_t q = longAsk[k].second;
-      const std::vector<Lit>& h = H[it.c.esc[q]];
-      if (!refuted(h, ~it.c.pref)) return false;
-      it.res[q] = 1;
-      carry.push_back(CarryRec{0, carryLits.size(), (uint32_t)h.size(), it.c.pref});  // C51: for the later rounds
-      carryLits.insert(carryLits.end(), h.begin(), h.end());
-      return true;
-    });
     lap(2);
     // pass 3: the constraints finished in the order of the variables
     for (auto& it : items) {
@@ -1242,7 +1226,7 @@ void Solver::encInit() {
       const bool nonstrict = it.nonstrict;
       const char* tag = nonstrict ? "ns" : "var";
       const W bound = c.bound;
-      if (!c.esc.empty()) {  // C18, step 7c: the escapes that unit propagation refutes are left out
+      if (!encLazy && !c.esc.empty()) {  // C18, step 7c: the escapes that unit propagation refutes are left out
         std::vector<char> gone(c.esc.size(), 0);
         for (size_t q = 0; q < c.esc.size(); q++) {  // the two-literal escapes
           const int i = c.esc[q];
@@ -1314,7 +1298,7 @@ void Solver::encInit() {
       (nonstrict ? ns : cs).push_back(std::move(c));  // C46: moved, not copied
     }
     lap(3);
-    if (fix.empty()) {  // the last round: its constraints are written
+    if (fix.empty() || (encLazy && encRounds >= 16)) {  // the last round: its constraints are written / handed to lazy
       encEscDead = deadRound;
       break;
     }
@@ -1324,6 +1308,7 @@ void Solver::encInit() {
       encTime = cpuTime() - t0;
       return;
     }
+    fix.clear();
     lap(4);
   }
   if (encDump) {  // the formula the constraints are computed from
@@ -1360,6 +1345,20 @@ void Solver::encInit() {
   delete encWritten;  // C47 step 2
   encWritten = nullptr;
   lap(5);
+  if (encLazy) {
+    // Hand selected full-precision constraints to the lazy evaluator (0 aux vars, 0 upfront clauses).
+    std::vector<std::vector<int>>().swap(hocc);
+    std::vector<std::vector<int>>().swap(socc);
+    std::vector<W>().swap(w1);
+    std::vector<W>().swap(w2);
+    std::vector<W>().swap(Sw);
+    std::vector<Lit>().swap(carryLits);
+    std::vector<CarryRec>().swap(carry);
+    lazyInit(cs, H, S, fix);
+    encMemLine("end", cpuTime());
+    encTime = cpuTime() - t0;
+    return;
+  }
   encBuffering = true;  // the clauses go to a buffer until encFlush
 
   // C47 step 2 (23 Nov): the escapes and the constraints, by encWriteEscapes and encWriteOne, which a
@@ -1808,6 +1807,9 @@ void Solver::encTrialSize(EncC& c, const std::vector<std::vector<Lit>>& H, const
 // it to leave untested the longer escapes of a constraint that the gate drops whatever they give.
 int64_t Solver::encDelayBase(const EncC& c) const {
   if (c.bound < 0) return 0;
+  if (c.bound == 0 && !encDelayMaxacdc) {
+    return (!c.lits.empty() || !c.conj.empty() || !c.disj.empty()) ? 1 : INT64_MAX;
+  }
   if (encDelayMaxacdc) {  // MaxACDC's formula: floor(bound / gcd of the one-literal weights) + 1
     W gd = 0;
     for (auto& t : c.lits) gd = encGcd(gd, t.second);
@@ -1865,6 +1867,29 @@ void Solver::encSelect(std::vector<EncC>& cs, const std::vector<std::vector<Lit>
   encDelayBound = encMaxDelay;
   const bool gateOn = !(encGateHardOnly && H.empty());  // without hard clauses, no gate
   if (!gateOn) encDelayBound = -1;
+  if (encLazy && budget <= 0) {
+    // Lazy mode with no clause budget: apply only the delay gate without planning eager forms.
+    std::vector<EncC> kept;
+    kept.reserve(cs.size());
+    for (size_t i = 0; i < cs.size(); i++) {
+      const int64_t d = delay(cs[i]);
+      if (encDelayBound >= 0 && d > encDelayBound) {
+        (ns ? encNsGateDropped : encGateDropped)++;
+        continue;
+      }
+      kept.push_back(std::move(cs[i]));
+    }
+    if (ns) {
+      encNsUsed = 0;
+      encNsUsedLits = 0;
+    } else {
+      encBudgetKept = kept.size();
+      encBudgetUsed = 0;
+      encBudgetUsedLits = 0;
+    }
+    cs.swap(kept);
+    return;
+  }
   std::vector<double> hdeg;  // the weighted degree of each variable in the short hard clauses
   bool hdegAny = false;      // C46: some hard clause has 2 or 3 literals, so some degree is not 0
   if (encOrderDegree != 0) {

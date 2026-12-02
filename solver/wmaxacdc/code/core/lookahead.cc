@@ -115,9 +115,37 @@ void Solver::moreLookahead() {
     }
     recheckNext = false;
 
-    CRef confl = propagateForLK();
+    CRef confl = CRef_Undef;
+    while (true) {
+      confl = propagateForLK();
+      if (confl != CRef_Undef || falseVar != var_Undef) break;
+      if (!encLazy || !encLazyLk) break;
+      if (!lazyLkTouched) {
+#ifndef NDEBUG
+        for (int _li = lazyQhead; _li < trail.size(); _li++)
+          assert(var(trail[_li]) > lazyMaxWatchedVar);
+#endif
+        lazyQhead = trail.size();
+        lazyLkSkipped++;
+        break;
+      }
+      lazyLkTouched = false;
+      if (encLazyLkProp) {
+        const int prevTrail = trail.size();
+        const int rc = lazyPropagateLK(false);
+        if (rc == 2) {
+          confl = CRef_Lazy;
+          break;
+        }
+        if (rc == 1 || trail.size() == prevTrail) break;
+      } else {
+        if (lazyCheck(true)) confl = CRef_Lazy;
+        break;
+      }
+    }
     if (confl != CRef_Undef || falseVar != var_Undef) {
       assert(falseVar == var_Undef || reason(falseVar) != CRef_Undef);
+      const bool fromLazy = (confl == CRef_Lazy);
       if (confl == CRef_Undef) {
         confl = reason(falseVar);
         numCoresFalseVar++;
@@ -141,11 +169,16 @@ void Solver::moreLookahead() {
       // propagated at DL, because only  assigning ~out_learnt[0] suffices to
       // derive a conflicting clause
       if (core.coreLits.size() == 0) {
+        if (fromLazy) lazyLkUnits++;
         freeCores.push(coreIdx);
         resetConflicts_();
         int prevLevel = decisionLevel();
         fixByLookahead(out_learnt);
         CRef confl = lPropagate();
+        if (confl == CRef_Undef && !softConflictFlag && encLazy && encLazyLk &&
+            qhead == trail.size() && lazyCheck(false)) {
+          confl = CRef_Lazy;
+        }
         if (confl != CRef_Undef || softConflictFlag) {
           if (confl != CRef_Undef) {
             LHconfl = confl;
@@ -162,6 +195,7 @@ void Solver::moreLookahead() {
         nextIdx = 0;
         if (prevLevel > decisionLevel()) return;
       } else {
+        if (fromLazy) lazyLkCores++;
         setCore(coreIdx, coreCost);
       }
     }
@@ -183,6 +217,7 @@ bool Solver::uncheckedEnqueueForLKMultilocks(Lit p, CRef from) {
   vardata[v].level = decisionLevel() + 1;
   vardata[v].index = trail.size();
   trail.push_(p);
+  if (v <= lazyMaxWatchedVar) lazyLkTouched = true;
 
   // Handle the unlock logical:
   if (isSoftLits(v)) {
@@ -497,9 +532,57 @@ int Solver::analyzeWithClause(CRef confl, vec<Lit>& out_learnt, int start) {
   return res;
 }
 
+int Solver::analyzeWithClauseLazy(vec<Lit>& out_learnt) {
+  int res = 0;
+  for (int i = 0; i < lazyConfl.size(); i++) {
+    const Lit q = lazyConfl[i];
+    const Var v = var(q);
+    assert(value(q) == l_False);
+    if (level(v) > 0) {
+      if (!seen[v]) {
+        seen[v] = 1;
+        if (level(v) > decisionLevel())
+          res++;
+        else {
+          out_learnt.push(q);
+          newcoreReason.push(q);
+        }
+        if (VSIDS) varBumpActivity(v, .1);
+      }
+    }
+  }
+  assert(res >= 1);
+  return res;
+}
+
+int Solver::analyzeWithClauseLazyProp(CRef confl, vec<Lit>& out_learnt, int start) {
+  const uint32_t ridx = lazyPropIdx(confl);
+  const uint32_t beg = lazyLkReasonHead[ridx], end = lazyLkReasonHead[ridx + 1];
+  assert(beg < end);
+  int res = 0;
+  for (uint32_t i = beg + (uint32_t)start; i < end; i++) {
+    const Lit q = lazyLkReasonLits[i];
+    const Var v = var(q);
+    assert(value(q) == l_False);
+    if (level(v) > 0 && !seen[v]) {
+      seen[v] = 1;
+      if (level(v) > decisionLevel())
+        res++;
+      else {
+        out_learnt.push(q);
+        newcoreReason.push(q);
+      }
+      if (VSIDS) varBumpActivity(v, .1);
+    }
+  }
+  return res;
+}
+
 void Solver::analyzeWithConfl(CRef confl, int& pathC, vec<Lit>& out_learnt) {
   if (confl == CRef_Bin)
     pathC += analyzeWithClauseBin();
+  else if (confl == CRef_Lazy)
+    pathC += analyzeWithClauseLazy(out_learnt);
   else
     pathC += analyzeWithClause(confl, out_learnt, 0);
 }
@@ -510,12 +593,17 @@ void Solver::analyzeWithFalsevar(int& pathC, vec<Lit>& out_learnt) {
   newcoreLits.push(coreLit(softLits[falseVar], weights[falseVar]));
   keyAssignment.push(softLits[falseVar]);
   CRef confl = reason(falseVar);
-  Clause& c = ca[confl];
-  fixBinClauseOrder(c);
+  if (!isLazyPropCRef(confl)) {
+    Clause& c = ca[confl];
+    fixBinClauseOrder(c);
+  }
   if (weights[falseVar] == 0) pathC += seeUnlockLits(falseVar, falseVar);
   assert(level(falseVar) > decisionLevel());
   out_learnt.push(softLits[falseVar]);
-  pathC += analyzeWithClause(confl, out_learnt, 1);
+  if (isLazyPropCRef(confl))
+    pathC += analyzeWithClauseLazyProp(confl, out_learnt, 1);
+  else
+    pathC += analyzeWithClause(confl, out_learnt, 1);
 }
 
 void Solver::analyzeWithFalsecore(int& pathC, vec<Lit>& out_learnt) {
@@ -562,17 +650,25 @@ void Solver::analyzeWithFalsecore(int& pathC, vec<Lit>& out_learnt) {
           (trailIndex(var(p)) + 1 == core.unlockedIndex &&
            basic_weight == core.weight)) {
         confl = reason(v);
-        Clause& c = ca[confl];
-        fixBinClauseOrder(c);
-        pathC += analyzeWithClause(confl, out_learnt, 1);
+        if (isLazyPropCRef(confl)) {
+          pathC += analyzeWithClauseLazyProp(confl, out_learnt, 1);
+        } else {
+          Clause& c = ca[confl];
+          fixBinClauseOrder(c);
+          pathC += analyzeWithClause(confl, out_learnt, 1);
+        }
       } else {
         int64_t conf_weight =
             core.coreLits[i].weight - (core.weight - basic_weight);
         if (conf_weight == falseCoreInitWeight) {
           confl = reason(v);
-          Clause& c = ca[confl];
-          fixBinClauseOrder(c);
-          pathC += analyzeWithClause(confl, out_learnt, 1);
+          if (isLazyPropCRef(confl)) {
+            pathC += analyzeWithClauseLazyProp(confl, out_learnt, 1);
+          } else {
+            Clause& c = ca[confl];
+            fixBinClauseOrder(c);
+            pathC += analyzeWithClause(confl, out_learnt, 1);
+          }
           break;
         }
       }
@@ -656,6 +752,25 @@ void Solver::lookbackResetTrailMultilocks(CRef confl, vec<Lit>& out_learnt,
           pathC += seeUnlockLits(v, falseVar);
         } else {
           lastAssumed.push(p);
+        }
+      } else if (isLazyPropCRef(confl)) {
+        const uint32_t ridx = lazyPropIdx(confl);
+        const uint32_t beg = lazyLkReasonHead[ridx], end = lazyLkReasonHead[ridx + 1];
+        assert(beg < end && lazyLkReasonLits[beg] == p);
+        for (uint32_t j = beg + 1; j < end; j++) {
+          Lit q = lazyLkReasonLits[j];
+          Var vv = var(q);
+          assert(value(q) == l_False);
+          if (level(vv) > 0 && !seen[vv]) {
+            seen[vv] = 1;
+            if (level(vv) > decisionLevel())
+              pathC++;
+            else {
+              out_learnt.push(q);
+              newcoreReason.push(q);
+            }
+            if (VSIDS) varBumpActivity(vv, .1);
+          }
         }
       } else {
         // Undo the minimum for a softLit p s.t. reason(p)!=CRef_Undef, and
@@ -760,11 +875,39 @@ void Solver::lookaheadMultilocks() {
       break;
     }
 
-    CRef confl = propagateForLKMultilocks();
+    CRef confl = CRef_Undef;
+    while (true) {
+      confl = propagateForLKMultilocks();
+      if (confl != CRef_Undef || falseVar != var_Undef || allFalseCores.size() > 0) break;
+      if (!encLazy || !encLazyLk) break;
+      if (!lazyLkTouched) {
+#ifndef NDEBUG
+        for (int _li = lazyQhead; _li < trail.size(); _li++)
+          assert(var(trail[_li]) > lazyMaxWatchedVar);
+#endif
+        lazyQhead = trail.size();
+        lazyLkSkipped++;
+        break;
+      }
+      lazyLkTouched = false;
+      if (encLazyLkProp) {
+        const int prevTrail = trail.size();
+        const int rc = lazyPropagateLK(true);
+        if (rc == 2) {
+          confl = CRef_Lazy;
+          break;
+        }
+        if (rc == 1 || trail.size() == prevTrail) break;
+      } else {
+        if (lazyCheck(true)) confl = CRef_Lazy;
+        break;
+      }
+    }
     if (confl != CRef_Undef || falseVar != var_Undef ||
         allFalseCores.size() > 0) {
       assert(falseVar == var_Undef || reason(falseVar) != CRef_Undef ||
              allFalseCores.size() > 0);
+      const bool fromLazy = (confl == CRef_Lazy);
 
       if (confl != CRef_Undef) {
         // Hard conflict has higher priority than falseVar.
@@ -800,6 +943,7 @@ void Solver::lookaheadMultilocks() {
             confl, out_learnt, maxResDone,
             UB - countedWeight - lookaheadConflictCost);
         if (newcoreLits.size() > 0) {
+          if (fromLazy) lazyLkCores++;
           setCoreMultilock(coreid);
           counter++;
           for (int i = 0; i < lastAssumed.size(); i++) {
@@ -819,6 +963,7 @@ void Solver::lookaheadMultilocks() {
           clearFalseVar();
           clearFalseCores();
         } else {
+          if (fromLazy) lazyLkUnits++;
           cancelUntilTrailRecordUnsee();
           clearFalseVar();
           clearFalseCores();
@@ -829,6 +974,10 @@ void Solver::lookaheadMultilocks() {
           int prevLevel = decisionLevel();
           fixByLookahead(out_learnt);
           CRef confl = lPropagate();
+          if (confl == CRef_Undef && !softConflictFlag && encLazy && encLazyLk &&
+              qhead == trail.size() && lazyCheck(false)) {
+            confl = CRef_Lazy;
+          }
           if (confl != CRef_Undef || softConflictFlag) {
             if (confl != CRef_Undef) {
               LHconfl = confl;
