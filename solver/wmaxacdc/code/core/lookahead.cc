@@ -3,16 +3,69 @@
 #include "mtl/Sort.h"
 #include "utils/System.h"
 
+void Solver::flushLookaheadPrefix() {
+  if (!lkPrefixActive) return;
+  for (size_t i = 0; i < lkPrefixVar.size(); i++) {
+    const Var v = lkPrefixVar[i];
+    if (v != var_Undef) {
+      assert(v < (int)lkPrefixPos.size() && lkPrefixPos[v] == (int)i);
+      lkPrefixPos[v] = -1;
+      assert(!orderHeapLookahead.inHeap(v));
+      assert(isSoftLits(v));
+      orderHeapLookahead.insert(v);
+    }
+  }
+  lkPrefixVar.clear();
+  lkPrefixW.clear();
+  lkPrefixAct.clear();
+  lkCursor = 0;
+  lkPrefixDead = 0;
+  lkHasTail = false;
+  lkTailVar = var_Undef;
+  lkPrefixActive = false;
+}
+
+void Solver::compactLookaheadPrefix() {
+  size_t out = 0;
+  for (size_t i = 0; i < lkPrefixVar.size(); i++) {
+    const Var v = lkPrefixVar[i];
+    if (v != var_Undef) {
+      assert(lkPrefixPos[v] == (int)i);
+      lkPrefixVar[out] = v;
+      lkPrefixW[out] = lkPrefixW[i];
+      lkPrefixAct[out] = lkPrefixAct[i];
+      lkPrefixPos[v] = (int)out;
+      out++;
+    }
+  }
+  lkPrefixVar.resize(out);
+  lkPrefixW.resize(out);
+  lkPrefixAct.resize(out);
+  lkPrefixDead = 0;
+  if (out == 0) {
+    lkHasTail = false;
+    lkTailVar = var_Undef;
+  } else {
+    lkHasTail = true;
+    lkTailVar = lkPrefixVar[out - 1];
+    lkTailW = lkPrefixW[out - 1];
+    lkTailAct = lkPrefixAct[out - 1];
+  }
+}
+
 void Solver::cancelUntilTrailRecordFillHeap() {
   for (int i = trailRecord; i < trail.size(); i++) {
     Var v = var(trail[i]);
     assigns[v] = l_Undef;
     if (isSoftLits(v)) {
       activityLB[v] = (1 - stepSizeLB) * activityLB[v];
-      insertSoftLitOrder(v);
-      orderHeapLookahead.decrease(v);
+      if (!lkPrefixActive || v >= (int)lkPrefixPos.size() || lkPrefixPos[v] < 0) {
+        insertSoftLitOrder(v);
+        orderHeapLookahead.decrease(v);
+      }
     }
   }
+  if (lkPrefixActive) flushLookaheadPrefix();
   qhead = trailRecord;
   resetTrailRecord();
 }
@@ -25,13 +78,107 @@ Var Solver::pickLookaheadVar() {
     if (weights[v] > 0) assert(isSoftLits(v));
     if (value(v) == l_Undef && weights[v] > 0) return v;
   }
-  while (!orderHeapLookahead.empty()) {
-    v = orderHeapLookahead.removeMin();
-    assert(v != var_Undef);
-    if (weights[v] > 0) assert(isSoftLits(v));
-    if (value(v) == l_Undef && weights[v] > 0) return v;
+  if (!lkPrefixActive) {
+    while (!orderHeapLookahead.empty()) {
+      v = orderHeapLookahead.removeMin();
+      assert(v != var_Undef);
+      if (weights[v] > 0) assert(isSoftLits(v));
+      if (value(v) == l_Undef && weights[v] > 0) return v;
+    }
+    return var_Undef;
   }
-  return var_Undef;
+
+  // Phase 4: exact 2-way merge between sorted lkPrefix[lkCursor..] and orderHeapLookahead.
+  assert(acdcLkValidHeap);
+  auto ltKey = [](Var vx, int64_t wx, double ax, Var vy, int64_t wy, double ay) -> bool {
+    if (wx != wy) return wx > wy;
+    if (ax != ay) return ax < ay;
+    return vx < vy;
+  };
+  const int psize = (int)lkPrefixVar.size();
+  const Var* pvars = lkPrefixVar.data();
+  bool hasHeapTop = !orderHeapLookahead.empty();
+  Var h0 = var_Undef;
+  int64_t h0w = 0;
+  double h0a = 0.0;
+  if (hasHeapTop) {
+    h0 = orderHeapLookahead[0];
+    h0w = weights[h0];
+    h0a = activityLB[h0];
+  }
+  while (true) {
+    // Advance lkCursor past tombstones (var_Undef) and assigned entries using compact 4B array.
+    while (lkCursor < psize) {
+      const Var u = pvars[lkCursor];
+      if (u != var_Undef && value(u) == l_Undef) {
+        assert(lkPrefixPos[u] == lkCursor);
+        assert(weights[u] > 0 && weights[u] == lkPrefixW[lkCursor]);
+        assert(activityLB[u] == lkPrefixAct[lkCursor]);
+        break;
+      }
+      lkCursor++;
+    }
+    if (lkCursor < psize) {
+      const Var u = pvars[lkCursor];
+      if (!hasHeapTop || !ltKey(h0, h0w, h0a, u, lkPrefixW[lkCursor], lkPrefixAct[lkCursor])) {
+        lkCursor++;
+        return u;
+      }
+      // Heap top strictly precedes lkPrefix[lkCursor]: pop from heap directly.
+      const Var h = orderHeapLookahead.removeMin();
+      assert(h != var_Undef);
+      if (weights[h] > 0) assert(isSoftLits(h));
+      if (value(h) == l_Undef && weights[h] > 0) return h;
+      hasHeapTop = !orderHeapLookahead.empty();
+      if (hasHeapTop) {
+        h0 = orderHeapLookahead[0];
+        h0w = weights[h0];
+        h0a = activityLB[h0];
+      }
+      continue;
+    }
+    // lkPrefix exhausted: pull from orderHeapLookahead and extend lkPrefix when monotone.
+    while (!orderHeapLookahead.empty()) {
+      const Var h = orderHeapLookahead.removeMin();
+      assert(h != var_Undef);
+      const int64_t hw = weights[h];
+      if (hw <= 0) continue;
+      assert(isSoftLits(h));
+      const lbool val = value(h);
+      const double ha = activityLB[h];
+      const bool canAppend = !lkHasTail || !ltKey(h, hw, ha, lkTailVar, lkTailW, lkTailAct);
+      if (val == l_Undef) {
+        if (canAppend) {
+          if (h >= (int)lkPrefixPos.size()) lkPrefixPos.resize(nVars() + 1, -1);
+          assert(lkPrefixPos[h] < 0);
+          lkPrefixPos[h] = (int)lkPrefixVar.size();
+          lkPrefixVar.push_back(h);
+          lkPrefixW.push_back(hw);
+          lkPrefixAct.push_back(ha);
+          lkHasTail = true;
+          lkTailVar = h;
+          lkTailW = hw;
+          lkTailAct = ha;
+          lkCursor = (int)lkPrefixVar.size();
+        }
+        return h;
+      }
+      if (level(h) > decisionLevel() && canAppend) {
+        if (h >= (int)lkPrefixPos.size()) lkPrefixPos.resize(nVars() + 1, -1);
+        assert(lkPrefixPos[h] < 0);
+        lkPrefixPos[h] = (int)lkPrefixVar.size();
+        lkPrefixVar.push_back(h);
+        lkPrefixW.push_back(hw);
+        lkPrefixAct.push_back(ha);
+        lkHasTail = true;
+        lkTailVar = h;
+        lkTailW = hw;
+        lkTailAct = ha;
+        lkCursor = (int)lkPrefixVar.size();
+      }
+    }
+    return var_Undef;
+  }
 }
 
 bool Solver::enqueueAssumptions(int& nextIdx, bool recheckNext) {
@@ -93,6 +240,22 @@ void Solver::moreLookahead() {
   LAM_PRINT(LOOKAHEAD, "c begin moreLookahead level:%d trail_size:%d\n",
             decisionLevel(), trail.size());
   resetCoresData();
+  assert(!lkPrefixActive && lkPrefixVar.empty());
+#ifndef NDEBUG
+  if (acdcLkValidHeap) {
+    const VarOrderWeightActivityDec _chkLt(weights, activityLB, acdcLkValidHeap);
+    for (int _hi = 1; _hi < orderHeapLookahead.size(); _hi++) {
+      assert(!_chkLt(orderHeapLookahead[_hi], orderHeapLookahead[(_hi - 1) >> 1]));
+    }
+  }
+#endif
+  if (acdcLkCache) {
+    lkPrefixActive = true;
+    lkCursor = 0;
+    lkPrefixDead = 0;
+    lkHasTail = false;
+    lkTailVar = var_Undef;
+  }
   vec<Lit> out_learnt;
   softConflictFlag = false;
   clearFalseVar();
@@ -170,6 +333,7 @@ void Solver::moreLookahead() {
       // derive a conflicting clause
       if (core.coreLits.size() == 0) {
         if (fromLazy) lazyLkUnits++;
+        if (lkPrefixActive) flushLookaheadPrefix();
         freeCores.push(coreIdx);
         resetConflicts_();
         int prevLevel = decisionLevel();
@@ -194,12 +358,21 @@ void Solver::moreLookahead() {
         maxResDone = false;
         nextIdx = 0;
         if (prevLevel > decisionLevel()) return;
+        if (acdcLkCache) {
+          lkPrefixActive = true;
+          lkCursor = 0;
+          lkPrefixDead = 0;
+          lkHasTail = false;
+          lkTailVar = var_Undef;
+        }
       } else {
         if (fromLazy) lazyLkCores++;
         setCore(coreIdx, coreCost);
       }
     }
   }
+  if (lkPrefixActive) flushLookaheadPrefix();
+  assert(!lkPrefixActive && lkPrefixVar.empty());
   if (countedWeight + lookaheadConflictCost >= UB) {
     assert(LHconfl == CRef_Undef);
     softConflictFlag = true;

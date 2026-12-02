@@ -261,12 +261,16 @@ void Solver::updateCoreAfterAssignment(int coreid) {
       // TODO: can this be moved outside the loop?
       weights[v] += core.coreLits[i].weight;
       hardenHeap.update(v);
+      if (acdcLkValidHeap && orderHeapLookahead.inHeap(v))
+        orderHeapLookahead.update(v);
       countedWeight += core.coreLits[i].weight;
       core.coreLits[i].weight = 0;
     } else if (value(p) == l_True) {
       // TODO: can this be moved outside the loop?
       weights[v] += core.coreLits[i].weight;
       hardenHeap.update(v);
+      if (acdcLkValidHeap && orderHeapLookahead.inHeap(v))
+        orderHeapLookahead.update(v);
       satisfiedWeight += core.coreLits[i].weight;
       // Release the lock for this literal on the core.
       core.coreLits[i].weight = 0;
@@ -411,6 +415,8 @@ void Solver::setLitWeightBeforeCancelAssignment(int coreid) {
     Var v = var(p);
     weights[v] -= keyAssignmentWeight[i].freeWeight;
     hardenHeap.update(v);
+    if (acdcLkValidHeap && orderHeapLookahead.inHeap(v))
+      orderHeapLookahead.update(v);
     assert(!seen[var(p)]);
     core.coreLits.push(
         coreLit(keyAssignment[i], keyAssignmentWeight[i].freeWeight));
@@ -499,6 +505,13 @@ void Solver::setCore(int coreid, int64_t coreCost) {
     assert(softLits[v] == core.coreLits[i].lit);
     weights[v] -= core.weight;
     hardenHeap.update(v);
+    if (lkPrefixActive && v < (int)lkPrefixPos.size() && lkPrefixPos[v] >= 0) {
+      const int pos = lkPrefixPos[v];
+      assert(lkPrefixVar[pos] == v);
+      lkPrefixVar[pos] = var_Undef;
+      lkPrefixPos[v] = -1;
+      lkPrefixDead++;
+    }
     orderHeapLookahead.update(v);
     if (weights[v] > 0) {
       lastConflLits.update(v);

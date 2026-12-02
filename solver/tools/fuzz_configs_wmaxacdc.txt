@@ -32,3 +32,8 @@
 -no-acdc-low-degree -acdc-lazy -acdc-lazy-lk-prop -no-acdc-lazy-pre-prop -acdc-nonstrict -acdc-lazy-promote=1 -acdc-lazy-promote-cap=16
 -acdc-lazy -acdc-lazy-bin -no-acdc-lazy-pre-prop -acdc-nonstrict                                      # Weighted lazy H3b (0-aux binary implicates)
 -no-acdc-low-degree -acdc-lazy -acdc-lazy-bin -acdc-nonstrict -acdc-lazy-promote=1 -acdc-lazy-promote-cap=16  # Weighted lazy H3a+H3b + promotion
+-no-acdc-low-degree -acdc-lk-cache                                                                            # Phase 4: plain + lookahead prefix cache
+-acdc-lazy -acdc-nonstrict -acdc-lk-cache                                                                     # Phase 4: weighted lazy default + lookahead prefix cache
+-no-acdc-low-degree -acdc-lazy -acdc-nonstrict -acdc-lk-cache                                                 # Phase 4: weighted lazy (no low-degree) + lookahead prefix cache
+-no-acdc-low-degree -acdc-lazy -acdc-nonstrict -acdc-lk-order                                                 # Phase 4: valid min-heap + deterministic var-id total order (no cache)
+-acdc-encode -acdc-nonstrict -acdc-lk-cache                                                                   # Phase 4: eager + lookahead prefix cache

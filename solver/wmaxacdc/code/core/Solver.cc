@@ -246,8 +246,8 @@ Solver::Solver()
       lookaheadConflictCost(0),
       nonInferenceCost(0),
       updateCost(0),
-      lastConflLits(VarOrderWeightDec(weights)),
-      orderHeapLookahead(VarOrderWeightActivityDec(weights, activityLB)),
+      lastConflLits(VarOrderWeightDec(weights, &acdcLkValidHeap)),
+      orderHeapLookahead(VarOrderWeightActivityDec(weights, activityLB, acdcLkValidHeap)),
       tier2_lbd_cut(7),
       coreLimit(50000),
       coreInactiveLimit(100000),
@@ -1522,6 +1522,8 @@ bool Solver::eliminateEqLits_(int& debut, bool PBCremoved) {
           weights[targetV] += weights[v];
           weightsBckp[targetV] += weights[v];
           hardenHeap.update(targetV);
+          if (acdcLkValidHeap && orderHeapLookahead.inHeap(targetV))
+            orderHeapLookahead.update(targetV);
         } else {
           if (weights[targetV] < weights[v]) {
             rpr[toInt(targetP)] = p;
@@ -1545,6 +1547,8 @@ bool Solver::eliminateEqLits_(int& debut, bool PBCremoved) {
           weights[targetV] = w;
           weightsBckp[targetV] = w;
           hardenHeap.update(targetV);
+          if (acdcLkValidHeap && orderHeapLookahead.inHeap(targetV))
+            orderHeapLookahead.update(targetV);
           infeasibleUB -= emptyWeight;
           totalCost -= emptyWeight;
           derivedEmptyWeight += emptyWeight;
@@ -1553,6 +1557,8 @@ bool Solver::eliminateEqLits_(int& debut, bool PBCremoved) {
         }
         weights[v] = 0;
         hardenHeap.update(v);
+        if (acdcLkValidHeap && orderHeapLookahead.inHeap(v))
+          orderHeapLookahead.update(v);
         weightsBckp[v] = 0;
         removeSoftLit(softLits[v]);
         nbSofts++;
@@ -4801,6 +4807,11 @@ void Solver::lookbackResetTrail(CRef confl, Var falseVar, vec<Lit>& out_learnt,
   qhead = trailRecord;
   trail.shrink(trail.size() - trailRecord);
   falseLits.shrink(falseLits.size() - falseLitsRecord);
+  if (lkPrefixActive) {
+    lkCursor = 0;
+    if (lkPrefixDead >= 32 && lkPrefixDead * 4 > (int)lkPrefixVar.size())
+      compactLookaheadPrefix();
+  }
   if (encLazy && lazyQhead > trailRecord) lazyQhead = trailRecord;
   lazyLkTouched = false;
   if (encLazyLkProp) lazyClearLkReasons();
@@ -4833,6 +4844,12 @@ void Solver::resetConflicts() {
         if (value(p) == l_False) countedWeight += weightsBckp[v] - weights[v];
         weights[v] = weightsBckp[v];
         hardenHeap.update(v);
+        if (acdcLkValidHeap) {
+          assert(v >= 0 && v < activityLB.size());
+          double oldAct = activityLB[v];
+          activityLB[v] = oldAct + (1 - oldAct) * stepSizeLB;
+          if (isSoftLits(v)) orderHeapLookahead.update(v);
+        }
         conflLits.push(p);
         seen[v] = 1;
       }
@@ -4844,14 +4861,16 @@ void Solver::resetConflicts() {
 
   for (int i = 0; i < conflLits.size(); i++) {
     Var v = var(conflLits[i]);
-    assert(v >= 0 && v < activityLB.size());
-    double oldAct = activityLB[v];
-    // the two equations are equivalent, but the practical precision is
-    // different activityLB[v] = stepSizeLB + (1-stepSizeLB)*oldAct;
-    activityLB[v] = oldAct + (1 - oldAct) * stepSizeLB;
-    insertSoftLitOrder(v);
-    assert(activityLB[v] >= oldAct);
-    orderHeapLookahead.increase(v);
+    if (!acdcLkValidHeap) {
+      assert(v >= 0 && v < activityLB.size());
+      double oldAct = activityLB[v];
+      // the two equations are equivalent, but the practical precision is
+      // different activityLB[v] = stepSizeLB + (1-stepSizeLB)*oldAct;
+      activityLB[v] = oldAct + (1 - oldAct) * stepSizeLB;
+      insertSoftLitOrder(v);
+      assert(activityLB[v] >= oldAct);
+      orderHeapLookahead.increase(v);
+    }
     seen[var(conflLits[i])] = 0;
   }
 
@@ -4892,6 +4911,7 @@ void Solver::resetConflicts_() {
         coresOfVar[v].clear();
         weights[v] = weightsBckp[v];
         hardenHeap.update(v);
+        if (acdcLkValidHeap && isSoftLits(v)) orderHeapLookahead.update(v);
         conflLits.push(p);
         seen[v] = 1;
       }
@@ -4902,7 +4922,7 @@ void Solver::resetConflicts_() {
 
   for (int i = 0; i < conflLits.size(); i++) {
     Var v = var(conflLits[i]);
-    insertSoftLitOrder(v);
+    if (!acdcLkValidHeap) insertSoftLitOrder(v);
     seen[var(conflLits[i])] = 0;
   }
 
@@ -5264,6 +5284,7 @@ void Solver::addHardClausesForSoftClauses() {
 }
 
 void Solver::insertSoftLitOrder(Var x) {
+  if (lkPrefixActive && x < (int)lkPrefixPos.size() && lkPrefixPos[x] >= 0) return;
   if (!orderHeapLookahead.inHeap(x) && (isSoftLits(x)))
     orderHeapLookahead.insert(x);
 }

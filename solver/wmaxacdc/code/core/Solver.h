@@ -441,19 +441,27 @@ class Solver {
 
   struct VarOrderWeightDec {
     const vec<int64_t>& weights;
-    bool operator()(Var x, Var y) const { return weights[x] > weights[y]; }
-    VarOrderWeightDec(const vec<int64_t>& w) : weights(w) {}
+    const bool* totalOrder;
+    bool operator()(Var x, Var y) const {
+      if (weights[x] != weights[y]) return weights[x] > weights[y];
+      return totalOrder != nullptr && *totalOrder && x < y;
+    }
+    VarOrderWeightDec(const vec<int64_t>& w, const bool* t = nullptr)
+        : weights(w), totalOrder(t) {}
   };
 
   struct VarOrderWeightActivityDec {
     const vec<int64_t>& weights;
     const vec<double>& activity;
+    const bool& totalOrder;
     bool operator()(Var x, Var y) const {
-      return weights[x] > weights[y] ||
-             (weights[x] == weights[y] && activity[x] < activity[y]);
+      if (weights[x] != weights[y]) return weights[x] > weights[y];
+      if (activity[x] != activity[y]) return activity[x] < activity[y];
+      return totalOrder && x < y;
     }
-    VarOrderWeightActivityDec(const vec<int64_t>& w, const vec<double>& a)
-        : weights(w), activity(a) {}
+    VarOrderWeightActivityDec(const vec<int64_t>& w, const vec<double>& a,
+                              const bool& t)
+        : weights(w), activity(a), totalOrder(t) {}
   };
 
   struct LitOrderPartition {
@@ -1200,6 +1208,24 @@ class Solver {
   bool encLazyLkProp = false;   // -acdc-lazy-lk-prop: lazy unit propagation inside lookahead (H1b)
   bool encLazyPreProp = false;  // -acdc-lazy-pre-prop: lazy unit propagation inside pre-search simplePropagate (H3a)
   bool encLazyBin = false;      // -acdc-lazy-bin: emit exact 0-aux binary implicates before pre-search (H3b)
+  bool acdcLkCache = false;     // -acdc-lk-cache: cache sorted lookahead prefix during moreLookahead (Phase 4)
+  bool acdcLkValidHeap = false; // -acdc-lk-order (implied by -acdc-lk-cache): valid min-heap + deterministic (weight, activityLB, var_id) order
+
+  // Phase 4: sorted prefix cache over orderHeapLookahead during moreLookahead().
+  // Parallel arrays keep the inner scan (lkPrefixVar) 4 bytes/entry in L1 cache.
+  bool lkPrefixActive = false;
+  bool lkHasTail = false;
+  Var lkTailVar = var_Undef;
+  int64_t lkTailW = 0;
+  double lkTailAct = 0.0;
+  int lkCursor = 0;
+  int lkPrefixDead = 0;
+  std::vector<Var> lkPrefixVar;
+  std::vector<int64_t> lkPrefixW;
+  std::vector<double> lkPrefixAct;
+  std::vector<int> lkPrefixPos;  // index in lkPrefixVar, or -1 if not live
+  void flushLookaheadPrefix();
+  void compactLookaheadPrefix();
   int encLazyPromote = 0;       // -acdc-lazy-promote: fires before root promotion (0: off)
   int encLazyPromoteCap = 64;  // -acdc-lazy-promote-cap: max plain clauses per promoted constraint
 

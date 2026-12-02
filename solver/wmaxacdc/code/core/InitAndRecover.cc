@@ -285,6 +285,15 @@ bool Solver::initialization() {
 
   Qscores.growTo(allSoftLits.size() + 1, Qscore(0, 0));
 
+  if (acdcLkValidHeap) {
+    vec<int> vs;
+    for (int i = 0; i < allSoftLits.size(); i++) {
+      Var v = var(allSoftLits[i]);
+      if (value(v) == l_Undef) vs.push(v);
+    }
+    orderHeapLookahead.build(vs);
+  }
+
 #ifdef checkWrongOptValue
   assert(checkErrorsLoadSolution("checkSolFile.log"));
 #endif

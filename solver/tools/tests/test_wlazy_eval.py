@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 import random
+import re
 import subprocess
 import sys
 import tempfile
@@ -188,6 +189,42 @@ class WeightedLazyEvaluatorTest(unittest.TestCase):
                             total_promoted += stats["promoted"]
                             total_recovers += stats["recovers"]
         self.assertGreater(total_recovers, 0)
+
+    def test_lk_cache_and_order_identity(self):
+        """Phase 4: -acdc-lk-cache matches -acdc-lk-order bit-for-bit on conflicts & decisions."""
+        def parse_stat(output, key):
+            m = re.search(rf"c {key}\s*:\s*(\d+)", output)
+            return int(m.group(1)) if m else None
+
+        with tempfile.TemporaryDirectory() as td:
+            cases = [
+                (201, False, False),
+                (202, False, False),
+                (203, True, False),   # 64-bit weights
+                (204, False, True),   # multi-layer BMO
+            ]
+            for seed, huge, bmo in cases:
+                inst = random_weighted_instance(seed, n_vars=14, n_hard=8, n_soft=56, huge=huge, bmo=bmo)
+                expected = brute.solve(inst)
+                want_rc = 20 if expected["status"] == "UNSATISFIABLE" else 30
+                path = Path(td) / f"lkc_{seed}.wcnf"
+                with path.open("w") as f:
+                    wcnf.write_wcnf(inst, f)
+                for binary in filter(Path.is_file, BINARIES):
+                    for base_flags in (
+                        ["-no-acdc-low-degree"],
+                        ["-no-acdc-low-degree", "-acdc-lazy", "-acdc-nonstrict"],
+                        ["-no-acdc-low-degree", "-acdc-encode", "-acdc-nonstrict"],
+                    ):
+                        with self.subTest(binary=binary.name, case=seed, base=base_flags):
+                            r_heap = run_solver(binary, path, base_flags + ["-acdc-lk-order"])
+                            r_cache = run_solver(binary, path, base_flags + ["-acdc-lk-cache"])
+                            self.assertEqual(r_heap.returncode, want_rc, r_heap.stdout + r_heap.stderr)
+                            self.assertEqual(r_cache.returncode, want_rc, r_cache.stdout + r_cache.stderr)
+                            self.assertEqual(check.check_output(inst, r_heap.stdout, expected), [])
+                            self.assertEqual(check.check_output(inst, r_cache.stdout, expected), [])
+                            self.assertEqual(parse_stat(r_heap.stdout, "conflicts"), parse_stat(r_cache.stdout, "conflicts"))
+                            self.assertEqual(parse_stat(r_heap.stdout, "decisions"), parse_stat(r_cache.stdout, "decisions"))
 
 
 if __name__ == "__main__":

@@ -58,7 +58,7 @@ static Solver* kBaseSolver;
 // and given to every solver by initialSolver.
 struct EncSettings {
   bool on = false, lazy = false, lazyPreLk = false, lazyLk = false, lazyLkProp = false;
-  bool lazyPreProp = false, lazyBin = false;
+  bool lazyPreProp = false, lazyBin = false, lkOrder = false, lkCache = false;
   bool dump = false, orderDelay = false, gateHardOnly = false;
   bool ns = false, delayMaxacdc = false, orientShort = false;
   double budget = 0, nsBudget = 0;
@@ -145,6 +145,8 @@ void initialSolver(SimpSolver& solver, bool pre, int verb, bool drup = false,
   solver.encLazyLkProp = kEnc.lazyLkProp;
   solver.encLazyPreProp = kEnc.lazyPreProp;
   solver.encLazyBin = kEnc.lazyBin;
+  solver.acdcLkCache = kEnc.lkCache;
+  solver.acdcLkValidHeap = kEnc.lkCache || kEnc.lkOrder;
   solver.encLazyPromote = kEnc.lazyPromote;
   solver.encLazyPromoteCap = kEnc.lazyPromoteCap;
   solver.encDump = kEnc.dump;
@@ -520,6 +522,16 @@ int main(int argc, char** argv) {
                              "With -acdc-lazy, emit exact 0-aux binary implicates before pre-search "
                              "and peel covered terms/constraints from lazy evaluation (H3b).",
                              false);
+    BoolOption acdc_lk_order("WMAXACDC", "acdc-lk-order",
+                             "Maintain valid min-heap invariant and deterministic total-order "
+                             "tie-breaking (weight, activityLB, var_id) on lookahead heaps "
+                             "(Phase 4; implied by -acdc-lk-cache).",
+                             false);
+    BoolOption acdc_lk_cache("WMAXACDC", "acdc-lk-cache",
+                             "Cache sorted lookahead soft-variable prefix during moreLookahead to "
+                             "eliminate orderHeapLookahead pop/insert churn (Phase 4; implies "
+                             "-acdc-lk-order).",
+                             false);
     IntOption acdc_lazy_promote("WMAXACDC", "acdc-lazy-promote",
                                 "With -acdc-lazy, promote a constraint into plain clauses at level 0 "
                                 "after <K> lazy conflicts (0: off).",
@@ -624,6 +636,8 @@ int main(int argc, char** argv) {
     // run, as in MaxACDC (C21).
     kEnc.on = acdc_encode;
     kEnc.lazy = acdc_lazy;
+    kEnc.lkOrder = acdc_lk_order;
+    kEnc.lkCache = acdc_lk_cache;
     if (kEnc.lazy) {
       kEnc.lazyPreLk = acdc_lazy_pre_lk;
       kEnc.lazyLk = acdc_lazy_lk;
