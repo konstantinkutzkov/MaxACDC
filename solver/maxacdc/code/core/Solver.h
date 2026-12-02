@@ -579,7 +579,7 @@ class Solver {
   void litsEnqueue(int cutP, Clause& c);
   void cancelUntilTrailRecord();
   bool simpleUncheckEnqueue(Lit p, CRef from = CRef_Undef);
-  CRef simplePropagate();
+  CRef simplePropagate(bool useLazy = false);
   uint64_t nbSimplifyAll;
   uint64_t simplified_length_record, original_length_record;
   uint64_t s_propagations;
@@ -798,14 +798,17 @@ class Solver {
   bool trialActivateAtRoot();
   void trialDiscardAtRoot();
   bool encDormant() const { return (encWarm && !encWarmDecided) || encLazy; }
-  // Lazy conflict-only constraint evaluator (-acdc-lazy, with -acdc-encode):
-  // Builds the constraints without altering preprocessing, adding clauses, or creating
-  // auxiliary variables. Once a first feasible incumbent is found, checks incrementally
-  // at open search nodes (after propagation and lookahead) for violated constraints and
-  // cuts the branch by supplying a minimal falsified clause through coreConfl / CRef_Core.
+  // Lazy constraint evaluator (-acdc-lazy, with -acdc-encode):
+  // Holds exact Lemma 2.4' constraints natively in flat CSR storage without adding upfront
+  // clauses or auxiliary variables. Active across bottom-up and top-down search, with
+  // pre-lookahead checks, probe-gated lookahead core/unit extraction, and pre-search lazy
+  // unit propagation enabled by default.
   bool encLazy = false;
+  bool encLazyPreLk = false;    // -acdc-lazy-pre-lk: check lazy constraints before lookahead
+  bool encLazyLk = false;       // -acdc-lazy-lk: probe-gated lazy core/unit extraction inside lookahead
+  bool encLazyPreProp = false;  // -acdc-lazy-pre-prop: pre-search lazy unit propagation in simplePropagate
   int encLazyEvery = 1;
-  int encLazyPromote = 2;
+  int encLazyPromote = 0;
   int encLazyPromoteCap = 64;
   // Flat CSR master representation for lazy constraints (zero per-constraint/per-clause heap allocations).
   struct LazyMasterCon {
@@ -837,10 +840,11 @@ class Solver {
     uint32_t masterIdx;  // index into lazyCons
     uint32_t escBeg, escEnd;
     uint32_t termBeg, termEnd;
-    uint32_t escCur;     // cyclic search cursor in [escBeg, escEnd)
-    uint32_t termCur;    // cyclic search cursor in [termBeg, termEnd)
+    uint32_t escCur;     // primary watched escape in [escBeg, escEnd)
+    uint32_t escCur2;    // secondary watched escape (for bound < 0 pre-prop), or UINT32_MAX
     uint32_t gen;        // generation tag for O(1) lazy watch invalidation
     int32_t watchW;      // total weight of currently watched terms in Tier 2
+    int32_t watchMaxW;   // heaviest watched term weight in Tier 2 (for pre-prop slack check)
     uint8_t state;       // 0 = Tier 0 (pref), 1 = Tier 1 (escape), 2 = Tier 2 (terms), 3 = retired
     uint8_t flags;       // bit 0 = ns, bit 1 = isUnit
   };
@@ -861,9 +865,12 @@ class Solver {
   std::vector<Lit> lazyMSLits;
   uint32_t lazyNumH() const { return lazyMHHead.empty() ? 0u : (uint32_t)lazyMHHead.size() - 1u; }
   uint32_t lazyNumS() const { return lazyMSHead.empty() ? 0u : (uint32_t)lazyMSHead.size() - 1u; }
+  int lazyLiveVars() const { return staticNbVars > 0 ? staticNbVars : nVars(); }
   bool lazyHasConj = false;
   // Pre-compiled epoch representation & three-tier watched structures (rebuilt on equiv/elim/staticNbVars changes).
   int lazyOccVars = 0;
+  int lazyMaxWatchedVar = -1;  // highest var in any live watchable literal; vars above skip in O(1)
+  bool lazyLkTouched = false;  // 1-bit probe gate set when enqueueing var <= lazyMaxWatchedVar
   int lazyEquivSynced = -1;
   int lazyElimSynced = -1;
   bool lazyNeedsRebuild = true;
@@ -892,6 +899,9 @@ class Solver {
   uint64_t lazyStrictCons = 0, lazyNsCons = 0, lazyUnitCons = 0;
   uint64_t lazyOpenNodes = 0, lazyChecks = 0, lazyEvals = 0;
   uint64_t lazyConflicts = 0, lazyNsConflicts = 0, lazyUnitConflicts = 0;
+  uint64_t lazyPreLkConflicts = 0, lazyLkChecks = 0, lazyLkSkipped = 0;
+  uint64_t lazyLkConflicts = 0, lazyLkCores = 0, lazyLkUnits = 0;
+  uint64_t lazyPreProps = 0, lazyPreConfl = 0, lazyRecovers = 0;
   uint64_t lazyLevel0Unsat = 0, lazyLitSum = 0, lazyRebuilds = 0;
   double lazyInitCpu = 0, lazyRebuildCpu = 0;
   // On-demand promotion of hot compact lazy constraints into CNF clauses at level 0.
@@ -908,18 +918,25 @@ class Solver {
   double lazyPromoteCpu = 0;
   void lazyInit(std::vector<EncC>& cs, std::vector<Lit>& fix,
                 std::vector<std::vector<Lit>>& H, std::vector<std::vector<Lit>>& S);
+  void lazyResetForRecover();
   void lazyRebuild();
   void lazyWatchGC();
-  bool lazyCheck();
+  bool lazyCheck(bool inLookahead = false, bool ignoreEvery = false);
+  bool lazyPropagateSimple();
+  bool lazyScanTrail(bool inLookahead, bool simpleProp);
   bool lazyPromoteAtRoot();
   bool lazyPromClauseSeenOrInsert(const vec<Lit>& ps);
   bool lazyEscUnblocked(uint32_t hi, Lit pref) const;
   bool lazyTermNonTrue(const LazyFlatTerm& t, Lit pref, Lit& conjLit) const;
   void lazyClearTermsWatch(LazyLiveCon& c);
   void lazyAttachTermWatch(uint32_t k, uint32_t slot, uint32_t gen, Lit conjLit);
-  bool lazyTryEnterEscOrTerms(uint32_t k, uint32_t skipEscIdx);
-  bool lazyWakeTerm(uint32_t k, uint32_t slot);
-  void lazySynthesizeConflict(uint32_t k);
+  int lazyEmitPreUnit(Lit imp);
+  int lazyForceEscapeSimple(uint32_t k, uint32_t onlyEscIdx);
+  int lazyForceTermsSimple(uint32_t k, int32_t slack);
+  int lazyTryEnterEscOrTerms(uint32_t k, uint32_t keepEsc, uint32_t excludeEsc,
+                             bool inLookahead, bool simpleProp);
+  int lazyWakeTerm(uint32_t k, uint32_t slot, bool inLookahead, bool simpleProp);
+  void lazySynthesizeConflict(uint32_t k, bool inLookahead);
   void lazyDedupCoreConfl();
 #ifndef NDEBUG
   void lazyVerifyNoneViolated() const;
@@ -1157,11 +1174,29 @@ class Solver {
 
   struct VarOrderGt {
     const vec<double>& activity;
-    bool operator()(Var x, Var y) const { return activity[x] > activity[y]; }
-    VarOrderGt(const vec<double>& act) : activity(act) {}
+    const bool* totalOrder;
+    bool operator()(Var x, Var y) const {
+      if (activity[x] != activity[y]) return activity[x] > activity[y];
+      return totalOrder != nullptr && *totalOrder && x < y;
+    }
+    VarOrderGt(const vec<double>& act, const bool* t = nullptr)
+        : activity(act), totalOrder(t) {}
   };
 
   Heap<VarOrderGt> orderHeapAuxi;
+
+  // Deterministic total order (-acdc-lk-order) and sorted prefix cache (-acdc-lk-cache)
+  // over orderHeapAuxi during lookahead_().
+  bool acdcLkOrder = false;
+  bool acdcLkCache = false;
+  bool lkPrefixActive = false;
+  bool lkHasTail = false;
+  Var lkTailVar = var_Undef;
+  double lkTailAct = 0.0;
+  int lkCursor = 0;
+  std::vector<Var> lkPrefixVar;
+  std::vector<int> lkPrefixPos;  // index in lkPrefixVar, or -1 if not in prefix
+  void flushAuxiPrefix();
 
   Lit binConfl[2];
   CRef binConflCRef;

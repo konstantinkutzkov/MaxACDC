@@ -301,22 +301,41 @@ int main(int argc, char** argv) {
                                "With -acdc-warm, minimum total search conflicts before the checkpoint.",
                                0, Int64Range(0, INT64_MAX));
     BoolOption acdc_lazy("MAXACDC", "acdc-lazy",
-                         "With -acdc-encode, evaluate constraints lazily as conflict-only cuts at open "
-                         "nodes after a first feasible incumbent is found, without adding clauses or units "
-                         "before search (working name).",
+                         "With -acdc-encode, evaluate Lemma 2.4' constraints lazily during search "
+                         "without writing upfront clauses or auxiliary variables (default: "
+                         "pre-lookahead checks, probe-gated lookahead, and pre-search lazy propagation).",
                          false);
     IntOption acdc_lazy_every("MAXACDC", "acdc-lazy-every",
-                              "With -acdc-lazy, run the lazy conflict-only check every <N> open nodes "
+                              "With -acdc-lazy, run the open-node lazy check every <N> open nodes "
                               "(default 1: every open node).",
                               1, IntRange(1, INT32_MAX));
+    BoolOption acdc_lazy_pre_lk("MAXACDC", "acdc-lazy-pre-lk",
+                                "With -acdc-lazy, check lazy constraints before lookahead (default on).",
+                                true);
+    BoolOption acdc_lazy_lk("MAXACDC", "acdc-lazy-lk",
+                            "With -acdc-lazy, probe-gated lazy core/unit extraction inside lookahead "
+                            "(default on; implies -acdc-lazy-pre-lk).",
+                            true);
+    BoolOption acdc_lazy_pre_prop("MAXACDC", "acdc-lazy-pre-prop",
+                                  "With -acdc-lazy, zero-clause lazy unit propagation in pre-search "
+                                  "incompatibility and failed-literal probing (default on).",
+                                  true);
     IntOption acdc_lazy_promote("MAXACDC", "acdc-lazy-promote",
                                 "With -acdc-lazy, promote a compact aux-free constraint into CNF clauses "
-                                "at level 0 after <K> lazy conflicts (0 = off, default 2).",
-                                2, IntRange(0, INT32_MAX));
+                                "at level 0 after <K> lazy conflicts (0 = off, default 0).",
+                                0, IntRange(0, INT32_MAX));
     IntOption acdc_lazy_promote_cap("MAXACDC", "acdc-lazy-promote-cap",
                                     "With -acdc-lazy, maximum plain CNF clauses allowed when promoting a constraint "
                                     "(default 64).",
                                     64, IntRange(1, 10000));
+    BoolOption acdc_lk_order("MAXACDC", "acdc-lk-order",
+                             "Use deterministic (activityLB, var_id) total order on orderHeapAuxi "
+                             "(implied by -acdc-lk-cache).",
+                             false);
+    BoolOption acdc_lk_cache("MAXACDC", "acdc-lk-cache",
+                             "Cache sorted lookahead soft-variable prefix during lookahead_() to "
+                             "eliminate orderHeapAuxi pop/insert churn (implies -acdc-lk-order).",
+                             false);
     BoolOption low_degree("MAXACDC", "acdc-low-degree",
                           "Exactly project input variables with at most two distinct neighbors "
                           "before simplification and reconstruct their original assignments.", true);
@@ -333,6 +352,15 @@ int main(int argc, char** argv) {
 
     // -no-pre disables the default pass; callers can still request projection by itself.
     const bool requestedLowDegree = std::find(argv + 1, argv + argc, std::string("-acdc-low-degree")) != argv + argc;
+    bool requestedLazySub = false;
+    for (int i = 1; i < argc; i++) {
+      const char* a = argv[i];
+      if (a[0] == '-' && a[1] == '-') a++;
+      if (strncmp(a, "-acdc-lazy-", 11) == 0 || strncmp(a, "-no-acdc-lazy-", 14) == 0) {
+        requestedLazySub = true;
+        break;
+      }
+    }
     parseOptions(argc, argv, true);
 
     SimpSolver S;
@@ -360,6 +388,11 @@ int main(int argc, char** argv) {
     S.encLazyEvery = acdc_lazy_every;
     S.encLazyPromote = acdc_lazy_promote;
     S.encLazyPromoteCap = acdc_lazy_promote_cap;
+    S.encLazyPreLk = S.encLazy && (acdc_lazy_pre_lk || acdc_lazy_lk);
+    S.encLazyLk = S.encLazy && acdc_lazy_lk;
+    S.encLazyPreProp = S.encLazy && acdc_lazy_pre_prop;
+    S.acdcLkCache = acdc_lk_cache;
+    S.acdcLkOrder = acdc_lk_order || acdc_lk_cache;
     S.prepOnly = c53_prep_only;  // MaxACDC (C53, step 1)
     if (S.encGateHardOnly && S.encMaxDelay < 0) {
       printf("c acdc-gate-hard-only needs -acdc-max-delay\n");
@@ -397,16 +430,8 @@ int main(int argc, char** argv) {
       printf("c acdc-lazy needs -acdc-encode\n");
       exit(1);
     }
-    if (S.encLazyEvery != 1 && !S.encLazy) {
-      printf("c acdc-lazy-every needs -acdc-lazy\n");
-      exit(1);
-    }
-    if (S.encLazyPromote != 2 && !S.encLazy) {
-      printf("c acdc-lazy-promote needs -acdc-lazy\n");
-      exit(1);
-    }
-    if (S.encLazyPromoteCap != 64 && !S.encLazy) {
-      printf("c acdc-lazy-promote-cap needs -acdc-lazy\n");
+    if (requestedLazySub && !S.encLazy) {
+      printf("c acdc-lazy-* sub-options need -acdc-lazy\n");
       exit(1);
     }
     if (S.encLazy && (S.encWarm || drup || strlen(drup_file))) {

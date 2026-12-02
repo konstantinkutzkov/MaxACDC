@@ -500,37 +500,36 @@ int main(int argc, char** argv) {
                            false);
     BoolOption acdc_lazy("WMAXACDC", "acdc-lazy",
                          "Evaluate weighted Lemma 2.4' constraints lazily during search "
-                         "without writing upfront clauses or auxiliary variables (defaults to "
-                         "probe-gated lookahead + pre-search lazy propagation, H3a_pre).",
+                         "without writing upfront clauses or auxiliary variables (default: "
+                         "pre-lookahead checks, probe-gated lookahead, and pre-search lazy propagation).",
                          false);
     BoolOption acdc_lazy_pre_lk("WMAXACDC", "acdc-lazy-pre-lk",
-                                "With -acdc-lazy, check lazy constraints before lookaheadQscore (H2).",
+                                "With -acdc-lazy, check lazy constraints before lookaheadQscore (default on).",
                                 true);
     BoolOption acdc_lazy_lk("WMAXACDC", "acdc-lazy-lk",
-                            "With -acdc-lazy, evaluate lazy constraints inside lookahead for core "
-                            "extraction and unit forcing (H1a; implies pre-lookahead check).",
+                            "With -acdc-lazy, probe-gated lazy core/unit extraction inside lookahead "
+                            "(default on; implies -acdc-lazy-pre-lk).",
                             true);
     BoolOption acdc_lazy_lk_prop("WMAXACDC", "acdc-lazy-lk-prop",
                                  "With -acdc-lazy, enable lazy unit propagation inside lookahead "
-                                 "(H1b; implies -acdc-lazy-lk and pre-lookahead check).",
+                                 "(default off; implies -acdc-lazy-lk and -acdc-lazy-pre-lk).",
                                  false);
     BoolOption acdc_lazy_pre_prop("WMAXACDC", "acdc-lazy-pre-prop",
-                                  "With -acdc-lazy, enable lazy unit propagation inside pre-search "
-                                  "findAMOs and failedLiteralDetection (H3a).",
+                                  "With -acdc-lazy, enable zero-clause lazy unit propagation inside pre-search "
+                                  "findAMOs and failedLiteralDetection (default on).",
                                   true);
     BoolOption acdc_lazy_bin("WMAXACDC", "acdc-lazy-bin",
                              "With -acdc-lazy, emit exact 0-aux binary implicates before pre-search "
-                             "and peel covered terms/constraints from lazy evaluation (H3b).",
+                             "and peel covered terms/constraints from lazy evaluation (default off).",
                              false);
     BoolOption acdc_lk_order("WMAXACDC", "acdc-lk-order",
                              "Maintain valid min-heap invariant and deterministic total-order "
                              "tie-breaking (weight, activityLB, var_id) on lookahead heaps "
-                             "(Phase 4; implied by -acdc-lk-cache).",
+                             "(implied by -acdc-lk-cache).",
                              false);
     BoolOption acdc_lk_cache("WMAXACDC", "acdc-lk-cache",
                              "Cache sorted lookahead soft-variable prefix during moreLookahead to "
-                             "eliminate orderHeapLookahead pop/insert churn (Phase 4; implies "
-                             "-acdc-lk-order).",
+                             "eliminate orderHeapLookahead pop/insert churn (implies -acdc-lk-order).",
                              false);
     IntOption acdc_lazy_promote("WMAXACDC", "acdc-lazy-promote",
                                 "With -acdc-lazy, promote a constraint into plain clauses at level 0 "

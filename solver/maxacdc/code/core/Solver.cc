@@ -352,7 +352,7 @@ Solver::Solver()
       nbFixedByLH(0)
 
       ,
-      orderHeapAuxi(VarOrderGt(activityLB))
+      orderHeapAuxi(VarOrderGt(activityLB, &acdcLkOrder))
 
       ,
       feasibleNbEq(0),
@@ -447,7 +447,7 @@ Solver::~Solver() {}
 
 // simplify All
 //
-CRef Solver::simplePropagate() {
+CRef Solver::simplePropagate(bool useLazy) {
   if (falseLits.size() + costByLA >=
       UB) {  // no need to propagate if a soft conflict occurs
     softConflictFlag = true;
@@ -458,7 +458,8 @@ CRef Solver::simplePropagate() {
   softConflictFlag = false;
   watches.cleanAll();
   watches_bin.cleanAll();
-  while (qhead < trail.size()) {
+  while (true) {
+    while (qhead < trail.size()) {
     Lit p = trail[qhead++];  // 'p' is enqueued fact to propagate.
     vec<Watcher>& ws = watches[p];
     Watcher *i, *j, *end;
@@ -589,6 +590,23 @@ CRef Solver::simplePropagate() {
     // if (confl == CRef_Undef)
     // 	if (shortenSoftClauses(p))
     // 	  break;
+    }
+    if (confl != CRef_Undef || softConflictFlag || falseLits.size() + costByLA >= UB ||
+        !useLazy || !encLazy || lazyCons.empty())
+      break;
+    if (!lazyNeedsRebuild && equivLits.size() == lazyEquivSynced &&
+        eliminatedVars.size() == lazyElimSynced && lazyOccVars >= lazyLiveVars() &&
+        lazyQhead >= trailRecord && !lazyLkTouched) {
+      lazyQhead = trail.size();
+      break;
+    }
+    const int prevTrail = trail.size();
+    if (lazyPropagateSimple()) {
+      confl = CRef_Core;
+      qhead = trail.size();
+      break;
+    }
+    if (softConflictFlag || trail.size() == prevTrail) break;
   }
   s_propagations += num_props;
   s_ticks += myTicks;
@@ -634,6 +652,7 @@ bool Solver::simpleUncheckEnqueue(Lit p, CRef from) {
   vardata[v].level = decisionLevel() + 1;
   vardata[v].index = trail.size();
   trail.push_(p);
+  if (v <= lazyMaxWatchedVar) lazyLkTouched = true;
 
   if (auxiVar(v) &&
       value(softLits[v]) == l_False) {  // a soft clause is falsified
@@ -663,6 +682,8 @@ void Solver::cancelUntilTrailRecord() {
   qhead = trailRecord;
   trail.shrink(trail.size() - trailRecord);
   falseLits.shrink(falseLits.size() - falseLitsRecord);
+  if (encLazy && lazyQhead > trailRecord) lazyQhead = trailRecord;
+  lazyLkTouched = false;
 
   restoreCoreLock(unLockVarsRecord);
 }
@@ -1272,6 +1293,8 @@ void Solver::cancelUntilTrailRecord1() {
   qhead = trailRecord;
   trail.shrink(trail.size() - trailRecord);
   falseLits.shrink(falseLits.size() - falseLitsRecord);
+  if (encLazy && lazyQhead > trailRecord) lazyQhead = trailRecord;
+  lazyLkTouched = false;
 
   restoreCoreLock(unLockVarsRecord);
 }
@@ -1318,6 +1341,8 @@ void Solver::cancelUntilTrailRecord2(Lit p, int& nbeq, int& myNbSoftEq) {
   qhead = trailRecord;
   trail.shrink(trail.size() - trailRecord);
   falseLits.shrink(falseLits.size() - falseLitsRecord);
+  if (encLazy && lazyQhead > trailRecord) lazyQhead = trailRecord;
+  lazyLkTouched = false;
 
   restoreCoreLock(unLockVarsRecord);
 }
@@ -1336,6 +1361,10 @@ Lit Solver::simplePickBranchLit() {
 }
 
 void Solver::getUIPs(CRef confl, Lit testedLit, vec<Lit>& uips) {
+  if (confl == CRef_Core) {
+    uips.push(testedLit);
+    return;
+  }
   int pathC;
   Lit p = lit_Undef;
   int index = trail.size() - 1;
@@ -1383,6 +1412,12 @@ void Solver::getUIPs(CRef confl, Lit testedLit, vec<Lit>& uips) {
       break;
     else {
       assert(confl != CRef_Undef);
+      if (confl == CRef_Core) {
+        for (int j = trailRecord; j < trail.size(); j++) seen[var(trail[j])] = 0;
+        uips.clear();
+        uips.push(testedLit);
+        return;
+      }
       Clause& c = ca[confl];
       if (c.size() == 2) pushTrueLitAt0(c);
       for (int j = 1; j < c.size(); j++) {
@@ -1436,7 +1471,7 @@ bool Solver::failedLiteralDetection() {
     nbTested++;
 #endif
     simpleUncheckEnqueue(p);
-    confl = simplePropagate();
+    confl = simplePropagate(encLazyPreProp);
     if (confl != CRef_Undef || softConflictFlag) {
       vec<Lit> uips;
       // if (confl != CRef_Undef)
@@ -1463,7 +1498,7 @@ bool Solver::failedLiteralDetection() {
     } else {
       cancelUntilTrailRecord1();
       simpleUncheckEnqueue(~p);
-      confl = simplePropagate();
+      confl = simplePropagate(encLazyPreProp);
       if (confl != CRef_Undef || softConflictFlag) {
         vec<Lit> uips;
         // if (confl != CRef_Undef)
@@ -2815,6 +2850,7 @@ void Solver::cancelUntil(int blevel) {
     }
     qhead = trail_lim[blevel];
     if (encLazy && lazyQhead > trail_lim[blevel]) lazyQhead = trail_lim[blevel];
+    lazyLkTouched = false;
     trail.shrink(trail.size() - trail_lim[blevel]);
     trail_lim.shrink(trail_lim.size() - blevel);
     falseLits.shrink(falseLits.size() - falseLits_lim[blevel]);
@@ -4562,6 +4598,8 @@ bool Solver::collectAssumedLits(vec<Lit>& lits, int pathC, int endIndex) {
         }
         qhead = trailRecord;
         trail.shrink(trail.size() - trailRecord);
+        if (encLazy && lazyQhead > trailRecord) lazyQhead = trailRecord;
+        lazyLkTouched = false;
         return false;
       }
       if (confl == CRef_Undef) {
@@ -4598,6 +4636,16 @@ void Solver::simplelookback(CRef confl, Var falseVar, vec<Lit>& lits) {
       seen[var(binConfl[0])] = 1;
       seen[var(binConfl[1])] = 1;
       pathC = 2;
+    } else if (confl == CRef_Core) {
+      pathC = 0;
+      for (int i = 0; i < coreConfl.size(); i++) {
+        Lit q = coreConfl[i];
+        Var v = var(q);
+        if (level(v) > 0 && !seen[v]) {
+          seen[v] = 1;
+          if (level(v) > decisionLevel()) pathC++;
+        }
+      }
     } else {
       pathC = 0;
       Clause& c = ca[confl];
@@ -4623,6 +4671,8 @@ void Solver::simplelookback(CRef confl, Var falseVar, vec<Lit>& lits) {
       vv = var(trail[--index2]);
     }
     trail.shrink(trail.size() - index2 - 1);
+    if (encLazy && lazyQhead > trail.size()) lazyQhead = trail.size();
+    lazyLkTouched = false;
   }
   for (int i = trailRecord; i < trail.size(); i++) {
     Var v = var(trail[i]);
@@ -4658,6 +4708,8 @@ bool Solver::learnIsetClause(CRef confl, Var falseVar, vec<Lit>& ps) {
     csize = 2;
     seen2[toInt(binConfl[0])] = counter;
     seen2[toInt(binConfl[1])] = counter;
+  } else if (confl == CRef_Core) {
+    csize = ps.size() + 1;
   } else {
     if (confl == CRef_Undef) {
       assert(falseVar != var_Undef);
@@ -5279,7 +5331,7 @@ lbool Solver::search(int& nof_conflicts) {
     if (!activate) trialDiscardAtRoot();
     else if (!trialActivateAtRoot()) return l_False;
   }
-  if (encLazy && encLazyPromote > 0 && feasible && model.size() &&
+  if (encLazy && encLazyPromote > 0 &&
       !lazyPromoteQueue.empty() && decisionLevel() == 0) {
     if (!lazyPromoteAtRoot()) return l_False;
   }
@@ -5413,10 +5465,15 @@ lbool Solver::search(int& nof_conflicts) {
     // every soft literal is assigned and the lookahead has nothing to bound.
     bool lhConfl = false, lazyConfl = false;
     if (confl == CRef_Undef && !softConflictFlag) {
-      if (!(encOn && encInComp()) && !lookahead())
-        lhConfl = true;
-      else if (encLazy && qhead == trail.size() && lazyCheck())
+      if (encLazy && encLazyPreLk && qhead == trail.size() && lazyCheck(false)) {
         lazyConfl = true;
+        lazyPreLkConflicts++;
+      } else if (!(encOn && encInComp()) && !lookahead()) {
+        lhConfl = true;
+      } else if (encLazy && qhead == trail.size() &&
+                 (!encLazyPreLk || lazyQhead < trail.size()) && lazyCheck(false)) {
+        lazyConfl = true;
+      }
     }
     if (confl != CRef_Undef || softConflictFlag || lhConfl || lazyConfl) {
       if (lhConfl && !softConflictFlag) {
@@ -5855,6 +5912,7 @@ bool Solver::uncheckedEnqueueForLK(Lit p, CRef from) {
   vardata[v].level = decisionLevel() + 1;
   vardata[v].index = trail.size();
   trail.push_(p);
+  if (v <= lazyMaxWatchedVar) lazyLkTouched = true;
 
   if (auxiVar(v) &&
       value(softLits[v]) == l_False) {  // a soft clause is falsified
@@ -6118,6 +6176,22 @@ void Solver::lookbackResetTrail(CRef confl, Var falseVar, Core& core, bool last,
       varBumpActivity(var(binConfl[0]), .1);
       varBumpActivity(var(binConfl[0]), .1);
     }
+  } else if (confl == CRef_Core) {
+    assert(falseVar == var_Undef);
+    pathC = 0;
+    for (int i = 0; i < coreConfl.size(); i++) {
+      Lit q = coreConfl[i];
+      Var v = var(q);
+      if (level(v) > 0 && !seen[v]) {
+        seen[v] = 1;
+        if (level(v) > decisionLevel())
+          pathC++;
+        else
+          reasons.push(q);
+        if (VSIDS) varBumpActivity(v, .1);
+      }
+    }
+    assert(pathC > 0);
   } else {
     Clause& c = ca[confl];
     if (falseVar == var_Undef)
@@ -6214,11 +6288,33 @@ void Solver::lookbackResetTrail(CRef confl, Var falseVar, Core& core, bool last,
   }
   qhead = trailRecord;
   trail.shrink(trail.size() - trailRecord);
+  if (encLazy && lazyQhead > trailRecord) lazyQhead = trailRecord;
+  lazyLkTouched = false;
   for (int i = 0; i < reasons.size(); i++) seen[var(reasons[i])] = 0;
   sort(lits, coreLitOrd(vardata));
   for (int i = 1; i < lits.size(); i++)
     assert(trailIndex(var(lits[i - 1])) > trailIndex(var(lits[i])));
   for (int i = 0; i < lits.size(); i++) core.lits.push(lits[i]);
+}
+
+// Sorted prefix cache over orderHeapAuxi during lookahead_() (-acdc-lk-cache):
+// While lkPrefixActive is true, activityLB is immutable and lookahead_() rebuilds
+// orderHeapAuxi from scratch on every call. Soft variables popped in strictly ascending
+// order (activityLB desc, var_id asc) are parked in lkPrefixVar instead of being
+// re-inserted on probe rewinds; unlocking an earlier prefix slot rewinds lkCursor in O(1),
+// and exiting lookahead_() simply clears lkPrefixPos without re-inserting into the heap.
+void Solver::flushAuxiPrefix() {
+  if (!lkPrefixActive) return;
+  for (size_t i = 0; i < lkPrefixVar.size(); i++) {
+    const Var v = lkPrefixVar[i];
+    assert(v < (int)lkPrefixPos.size() && lkPrefixPos[v] == (int)i);
+    lkPrefixPos[v] = -1;
+  }
+  lkPrefixVar.clear();
+  lkCursor = 0;
+  lkHasTail = false;
+  lkTailVar = var_Undef;
+  lkPrefixActive = false;
 }
 
 Var Solver::pickAuxiVar() {
@@ -6229,15 +6325,76 @@ Var Solver::pickAuxiVar() {
     if (auxiVar(vv) && value(vv) == l_Undef && unLockedSoftVarForLK(vv))
       return vv;
   }
-  while (v == var_Undef || !auxiVar(v) || value(v) != l_Undef ||
-         !unLockedSoftVarForLK(v)) {
-    if (orderHeapAuxi.empty())
-      return var_Undef;
-    else {
-      v = orderHeapAuxi.removeMin();
+  if (!lkPrefixActive) {
+    while (v == var_Undef || !auxiVar(v) || value(v) != l_Undef ||
+           !unLockedSoftVarForLK(v)) {
+      if (orderHeapAuxi.empty())
+        return var_Undef;
+      else {
+        v = orderHeapAuxi.removeMin();
+      }
     }
+    return v;
   }
-  return v;
+
+  // Exact 2-way merge between sorted lkPrefixVar[lkCursor..] and orderHeapAuxi.
+  assert(acdcLkOrder);
+  auto ltKey = [](Var x, double ax, Var y, double ay) -> bool {
+    if (ax != ay) return ax > ay;
+    return x < y;
+  };
+  auto appendPrefix = [&](Var h, double ha) {
+    if (h >= (int)lkPrefixPos.size()) lkPrefixPos.resize(nVars() + 1, -1);
+    assert(lkPrefixPos[h] < 0);
+    lkPrefixPos[h] = (int)lkPrefixVar.size();
+    lkPrefixVar.push_back(h);
+    lkHasTail = true;
+    lkTailVar = h;
+    lkTailAct = ha;
+    lkCursor = (int)lkPrefixVar.size();
+  };
+  const int psize = (int)lkPrefixVar.size();
+  const Var* pvars = lkPrefixVar.data();
+  bool hasHeapTop = !orderHeapAuxi.empty();
+  Var h0 = var_Undef;
+  double h0a = 0.0;
+  if (hasHeapTop) {
+    h0 = orderHeapAuxi[0];
+    h0a = activityLB[h0];
+  }
+  while (true) {
+    while (lkCursor < psize) {
+      const Var u = pvars[lkCursor];
+      if (auxiVar(u) && value(u) == l_Undef && unLockedSoftVarForLK(u)) break;
+      lkCursor++;
+    }
+    if (lkCursor < psize) {
+      const Var u = pvars[lkCursor];
+      if (!hasHeapTop || !ltKey(h0, h0a, u, activityLB[u])) {
+        lkCursor++;
+        return u;
+      }
+      const Var h = orderHeapAuxi.removeMin();
+      if (auxiVar(h) && value(h) == l_Undef && unLockedSoftVarForLK(h)) return h;
+      hasHeapTop = !orderHeapAuxi.empty();
+      if (hasHeapTop) {
+        h0 = orderHeapAuxi[0];
+        h0a = activityLB[h0];
+      }
+      continue;
+    }
+    while (!orderHeapAuxi.empty()) {
+      const Var h = orderHeapAuxi.removeMin();
+      if (!auxiVar(h)) continue;
+      const lbool val = value(h);
+      if (val != l_Undef && level(h) <= decisionLevel()) continue;
+      const double ha = activityLB[h];
+      const bool canAppend = !lkHasTail || !ltKey(h, ha, lkTailVar, lkTailAct);
+      if (canAppend) appendPrefix(h, ha);
+      if (val == l_Undef && unLockedSoftVarForLK(h)) return h;
+    }
+    return var_Undef;
+  }
 }
 
 void Solver::restoreCoreLitLockForLK(int debut) {
@@ -6535,6 +6692,16 @@ bool Solver::lookahead() {
   bool redo;
   // int savedLevel = decisionLevel();
   do {
+    if (encLazy && encLazyLk && qhead == trail.size() &&
+        (lazyNeedsRebuild || equivLits.size() != lazyEquivSynced ||
+         eliminatedVars.size() != lazyElimSynced || lazyOccVars < lazyLiveVars() ||
+         lazyQhead < trail.size())) {
+      if (lazyCheck(false, true)) {
+        LHconfl = CRef_Core;
+        lazyPreLkConflicts++;
+        return false;
+      }
+    }
     if (!lookahead_()) {
       return false;
     }
@@ -6683,8 +6850,24 @@ bool Solver::lookahead_() {
   }
   freeLitList.shrink(freeLitList.size() - jj);
   orderHeapAuxi.build(vs);
+  assert(!lkPrefixActive && lkPrefixVar.empty());
+#ifndef NDEBUG
+  if (acdcLkOrder) {
+    const VarOrderGt _chkLt(activityLB, &acdcLkOrder);
+    for (int _hi = 1; _hi < orderHeapAuxi.size(); _hi++) {
+      assert(!_chkLt(orderHeapAuxi[_hi], orderHeapAuxi[(_hi - 1) >> 1]));
+    }
+  }
+#endif
+  if (acdcLkCache) {
+    lkPrefixActive = true;
+    lkCursor = 0;
+    lkHasTail = false;
+    lkTailVar = var_Undef;
+  }
 
   setBeginRecords();
+  lazyLkTouched = false;
   while (1) {
     Var v = pickAuxiVar();
     if (v == var_Undef) break;
@@ -6693,11 +6876,30 @@ bool Solver::lookahead_() {
 #endif
     uncheckedEnqueueForLK(softLits[v]);
     CRef confl = propagateForLK();
+    bool fromLazy = false;
+    if (confl == CRef_Undef && falseVar == var_Undef && encLazy && encLazyLk) {
+      if (!lazyLkTouched) {
+#ifndef NDEBUG
+        for (int _li = lazyQhead; _li < trail.size(); _li++)
+          assert(var(trail[_li]) > lazyMaxWatchedVar);
+#endif
+        lazyQhead = trail.size();
+        lazyLkSkipped++;
+      } else {
+        lazyLkTouched = false;
+        if (lazyCheck(true)) {
+          confl = CRef_Core;
+          fromLazy = true;
+        }
+      }
+    }
     if (confl != CRef_Undef || falseVar != var_Undef) {
       if (decisionLevel() == 0) {
         vec<Lit> ps;
         if (!learnIsetClause(confl, falseVar, ps)) {
           assert(ps.size() == 1);
+          if (fromLazy) lazyLkUnits++;
+          flushAuxiPrefix();
           restoreCoreLitLockForLK(unLockVarsRecord);
           // cntxt.coresEnd = currentNbCores; cntxt.costByLA=nbConfl;
           costByLA += nbConfl;
@@ -6722,6 +6924,8 @@ bool Solver::lookahead_() {
       if (confl != CRef_Undef) {
         lookbackResetTrail(confl, var_Undef, core, nbConfl == lb);
         if (core.lits.size() == 0 && lb > nbConfl) {
+          if (fromLazy) lazyLkUnits++;
+          flushAuxiPrefix();
           // assert(decisionLevel() > 0);
           vec<Lit>& reasons = core.reasons;
           vec<Lit> out_learnt;
@@ -6750,6 +6954,7 @@ bool Solver::lookahead_() {
 #endif
           return true;
         }
+        if (fromLazy) lazyLkCores++;
         setCore(core);
 #ifdef printTestedVar
         printf("£ %d\n", nbConfl);
@@ -6763,6 +6968,7 @@ bool Solver::lookahead_() {
         falseVar = var_Undef;
       }
       if (lb == nbConfl + costByLA) {
+        flushAuxiPrefix();
         // cntxt.coresEnd = currentNbCores;
         // saveConflLits(cntxt);
         // cntxt.costByLA=nbConfl;
@@ -6785,6 +6991,7 @@ bool Solver::lookahead_() {
       }
     }
   }
+  flushAuxiPrefix();
   vec<Lit> toHarden;
   for (int i = trailRecord; i < trail.size(); i++) {
     Var v = var(trail[i]);
@@ -6796,6 +7003,8 @@ bool Solver::lookahead_() {
   }
   trail.shrink(trail.size() - trailRecord);
   qhead = trailRecord;
+  if (encLazy && lazyQhead > trailRecord) lazyQhead = trailRecord;
+  lazyLkTouched = false;
   restoreCoreLitLockForLK(unLockVarsRecord);
 
   nbConfl += furtherLookahead(lb - nbConfl - costByLA, toHarden);
@@ -6968,6 +7177,10 @@ bool Solver::addHardClausesForSoftClauses() {
 }
 
 void Solver::insertAuxiVarOrder(Var x) {
+  if (lkPrefixActive && x < (int)lkPrefixPos.size() && lkPrefixPos[x] >= 0) {
+    if (lkPrefixPos[x] < lkCursor) lkCursor = lkPrefixPos[x];
+    return;
+  }
   if (!orderHeapAuxi.inHeap(x) && (auxiVar(x))) orderHeapAuxi.insert(x);
 }
 
@@ -7008,10 +7221,7 @@ void Solver::cancelUntilBeginning(int begnning) {
     encCompCursor = 0;
     encCompLevel = -1;
   }
-  if (encLazy) {
-    lazyNeedsRebuild = true;
-    lazyQhead = 0;
-  }
+  if (encLazy) lazyResetForRecover();
   for (int c = trail.size() - 1; c >= begnning; c--) {
     Var x = var(trail[c]);
     if (!VSIDS) {
@@ -7269,7 +7479,7 @@ bool Solver::getSoftLitIncompatibilities() {
     Lit p = allSoftLits[i];
     if (value(p) != l_Undef) continue;
     simpleUncheckEnqueue(p);
-    confl = simplePropagate();
+    confl = simplePropagate(encLazyPreProp);
     if (confl != CRef_Undef || softConflictFlag) {
       cancelUntilTrailRecord();
       softConflictFlag = false;
@@ -7681,6 +7891,7 @@ void Solver::simpleuncheckedEnqueueForLK(Lit p, CRef from) {
   vardata[v].level = decisionLevel() + 1;
   vardata[v].index = trail.size();
   trail.push_(p);
+  if (v <= lazyMaxWatchedVar) lazyLkTouched = true;
 }
 
 CRef Solver::simplepropagateForLK() {

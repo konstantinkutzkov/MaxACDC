@@ -67,8 +67,15 @@ class LazyEvaluatorTest(unittest.TestCase):
         bad_flag_sets = [
             ["-acdc-lazy"],
             ["-acdc-encode", "-acdc-lazy-every=2"],
+            ["-acdc-encode", "-acdc-lazy-promote=0"],
             ["-acdc-encode", "-acdc-lazy-promote=1"],
             ["-acdc-encode", "-acdc-lazy-promote-cap=32"],
+            ["-acdc-encode", "-acdc-lazy-pre-lk"],
+            ["-acdc-encode", "-no-acdc-lazy-pre-lk"],
+            ["-acdc-encode", "-acdc-lazy-lk"],
+            ["-acdc-encode", "-no-acdc-lazy-lk"],
+            ["-acdc-encode", "-acdc-lazy-pre-prop"],
+            ["-acdc-encode", "-no-acdc-lazy-pre-prop"],
             ["-acdc-encode", "-acdc-lazy", "-acdc-warm=1"],
             ["-acdc-encode", "-acdc-lazy", "-drup"],
         ]
@@ -190,7 +197,65 @@ class LazyEvaluatorTest(unittest.TestCase):
                     rec = parse_json_line(res.stdout, "c acdc-lazy ")
                     self.assertEqual(rec["strict"], n)
                     self.assertEqual(rec["nonstrict"], n)
-                    self.assertGreater(rec["conflicts"], 0)
+                    self.assertGreater(rec["conflicts"] + rec["lk_confl"], 0)
+                    self.assertGreater(rec["lk_checks"], 0)
+
+    def test_default_lazy_is_h3a_pre(self):
+        """Phase 5: default -acdc-lazy enables H2 (pre_lk), H1a (lk), H3a (pre_prop) with promote=0."""
+        binary = next(b for b in BINARIES if b.is_file())
+        fixture = FIXTURES / "c53_all_soft_violated.wcnf"
+        res = run_solver(binary, fixture, ["-no-acdc-low-degree", "-acdc-encode", "-acdc-lazy"])
+        self.assertEqual(res.returncode, 30, res.stdout + res.stderr)
+        rec = parse_json_line(res.stdout, "c acdc-lazy ")
+        self.assertIsNotNone(rec, res.stdout)
+        self.assertEqual(rec["pre_lk"], 1)
+        self.assertEqual(rec["lk"], 1)
+        self.assertEqual(rec["pre_prop"], 1)
+        self.assertEqual(rec["promote"], 0)
+
+        res_off = run_solver(
+            binary,
+            fixture,
+            [
+                "-no-acdc-low-degree",
+                "-acdc-encode",
+                "-acdc-lazy",
+                "-no-acdc-lazy-pre-lk",
+                "-no-acdc-lazy-lk",
+                "-no-acdc-lazy-pre-prop",
+            ],
+        )
+        self.assertEqual(res_off.returncode, 30, res_off.stdout + res_off.stderr)
+        rec_off = parse_json_line(res_off.stdout, "c acdc-lazy ")
+        self.assertIsNotNone(rec_off, res_off.stdout)
+        self.assertEqual(rec_off["pre_lk"], 0)
+        self.assertEqual(rec_off["lk"], 0)
+        self.assertEqual(rec_off["pre_prop"], 0)
+
+    def test_lk_cache_and_order_identity(self):
+        """Phase 5: -acdc-lk-cache matches -acdc-lk-order bit-for-bit on conflicts & decisions."""
+        instances = [random_mixed_instance(seed, n_vars=15, n_hard=8, n_soft=56) for seed in (101, 102, 103, 104)]
+        optima = [brute.solve(inst) for inst in instances]
+        with tempfile.TemporaryDirectory() as tmp:
+            for idx, (inst, opt) in enumerate(zip(instances, optima)):
+                p = Path(tmp) / f"lkc_{idx}.wcnf"
+                with p.open("w") as f:
+                    wcnf.write_wcnf(inst, f)
+                want_rc = 20 if opt["status"] == "UNSATISFIABLE" else 30
+                for binary in filter(Path.is_file, BINARIES):
+                    for base_flags in (
+                        ["-no-acdc-low-degree"],
+                        ["-no-acdc-low-degree", "-acdc-encode", "-acdc-lazy", "-acdc-nonstrict"],
+                        ["-no-acdc-low-degree", "-acdc-encode", "-acdc-nonstrict"],
+                    ):
+                        with self.subTest(binary=binary.name, idx=idx, base=base_flags):
+                            r_ord = run_solver(binary, p, base_flags + ["-acdc-lk-order"])
+                            r_cac = run_solver(binary, p, base_flags + ["-acdc-lk-cache"])
+                            self.assertEqual(r_ord.returncode, want_rc, r_ord.stdout + r_ord.stderr)
+                            self.assertEqual(r_cac.returncode, want_rc, r_cac.stdout + r_cac.stderr)
+                            self.assertEqual(check.check_output(inst, r_ord.stdout, opt), [])
+                            self.assertEqual(check.check_output(inst, r_cac.stdout, opt), [])
+                            self.assertEqual(parse_counters(r_ord.stdout), parse_counters(r_cac.stdout))
 
 
 if __name__ == "__main__":

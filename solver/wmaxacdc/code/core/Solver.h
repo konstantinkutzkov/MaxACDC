@@ -1203,15 +1203,15 @@ class Solver {
   // minimal conflict clauses into lazyConfl (CRef_Lazy), and optionally
   // promotes hot compact constraints into plain clauses at level 0.
   bool encLazy = false;
-  bool encLazyPreLk = false;    // -acdc-lazy-pre-lk: check lazy constraints before lookaheadQscore (H2)
-  bool encLazyLk = false;       // -acdc-lazy-lk: check lazy constraints inside lookahead for core extraction (H1)
-  bool encLazyLkProp = false;   // -acdc-lazy-lk-prop: lazy unit propagation inside lookahead (H1b)
-  bool encLazyPreProp = false;  // -acdc-lazy-pre-prop: lazy unit propagation inside pre-search simplePropagate (H3a)
-  bool encLazyBin = false;      // -acdc-lazy-bin: emit exact 0-aux binary implicates before pre-search (H3b)
-  bool acdcLkCache = false;     // -acdc-lk-cache: cache sorted lookahead prefix during moreLookahead (Phase 4)
-  bool acdcLkValidHeap = false; // -acdc-lk-order (implied by -acdc-lk-cache): valid min-heap + deterministic (weight, activityLB, var_id) order
+  bool encLazyPreLk = false;     // -acdc-lazy-pre-lk: check lazy constraints before lookaheadQscore
+  bool encLazyLk = false;        // -acdc-lazy-lk: probe-gated lazy core/unit extraction inside lookahead
+  bool encLazyLkProp = false;    // -acdc-lazy-lk-prop: lazy unit propagation inside lookahead
+  bool encLazyPreProp = false;   // -acdc-lazy-pre-prop: lazy unit propagation inside pre-search simplePropagate
+  bool encLazyBin = false;       // -acdc-lazy-bin: emit exact 0-aux binary implicates before pre-search
+  bool acdcLkCache = false;      // -acdc-lk-cache: cache sorted lookahead prefix during moreLookahead
+  bool acdcLkValidHeap = false;  // -acdc-lk-order (implied by -acdc-lk-cache): valid min-heap + deterministic (weight, activityLB, var_id) order
 
-  // Phase 4: sorted prefix cache over orderHeapLookahead during moreLookahead().
+  // Sorted prefix cache over orderHeapLookahead during moreLookahead().
   // Parallel arrays keep the inner scan (lkPrefixVar) 4 bytes/entry in L1 cache.
   bool lkPrefixActive = false;
   bool lkHasTail = false;

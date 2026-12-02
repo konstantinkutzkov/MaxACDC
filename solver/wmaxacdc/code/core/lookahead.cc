@@ -3,6 +3,13 @@
 #include "mtl/Sort.h"
 #include "utils/System.h"
 
+// Sorted prefix cache over orderHeapLookahead during moreLookahead() (-acdc-lk-cache):
+// While lkPrefixActive is true, soft variables popped in strictly ascending key order
+// (weight desc, activityLB asc, var_id asc) are parked in lkPrefixVar instead of being
+// re-inserted into orderHeapLookahead on every probe rewind. Any variable whose weight
+// changes during core extraction is tombstoned (var_Undef) and returned to the heap, so
+// pickLookaheadVar() executes an exact 2-way merge between lkPrefixVar[lkCursor..] and
+// orderHeapLookahead, producing the exact same variable sequence as -acdc-lk-order.
 void Solver::flushLookaheadPrefix() {
   if (!lkPrefixActive) return;
   for (size_t i = 0; i < lkPrefixVar.size(); i++) {
@@ -88,12 +95,25 @@ Var Solver::pickLookaheadVar() {
     return var_Undef;
   }
 
-  // Phase 4: exact 2-way merge between sorted lkPrefix[lkCursor..] and orderHeapLookahead.
+  // Exact 2-way merge between sorted lkPrefix[lkCursor..] and orderHeapLookahead.
   assert(acdcLkValidHeap);
   auto ltKey = [](Var vx, int64_t wx, double ax, Var vy, int64_t wy, double ay) -> bool {
     if (wx != wy) return wx > wy;
     if (ax != ay) return ax < ay;
     return vx < vy;
+  };
+  auto appendPrefix = [&](Var h, int64_t hw, double ha) {
+    if (h >= (int)lkPrefixPos.size()) lkPrefixPos.resize(nVars() + 1, -1);
+    assert(lkPrefixPos[h] < 0);
+    lkPrefixPos[h] = (int)lkPrefixVar.size();
+    lkPrefixVar.push_back(h);
+    lkPrefixW.push_back(hw);
+    lkPrefixAct.push_back(ha);
+    lkHasTail = true;
+    lkTailVar = h;
+    lkTailW = hw;
+    lkTailAct = ha;
+    lkCursor = (int)lkPrefixVar.size();
   };
   const int psize = (int)lkPrefixVar.size();
   const Var* pvars = lkPrefixVar.data();
@@ -148,34 +168,10 @@ Var Solver::pickLookaheadVar() {
       const double ha = activityLB[h];
       const bool canAppend = !lkHasTail || !ltKey(h, hw, ha, lkTailVar, lkTailW, lkTailAct);
       if (val == l_Undef) {
-        if (canAppend) {
-          if (h >= (int)lkPrefixPos.size()) lkPrefixPos.resize(nVars() + 1, -1);
-          assert(lkPrefixPos[h] < 0);
-          lkPrefixPos[h] = (int)lkPrefixVar.size();
-          lkPrefixVar.push_back(h);
-          lkPrefixW.push_back(hw);
-          lkPrefixAct.push_back(ha);
-          lkHasTail = true;
-          lkTailVar = h;
-          lkTailW = hw;
-          lkTailAct = ha;
-          lkCursor = (int)lkPrefixVar.size();
-        }
+        if (canAppend) appendPrefix(h, hw, ha);
         return h;
       }
-      if (level(h) > decisionLevel() && canAppend) {
-        if (h >= (int)lkPrefixPos.size()) lkPrefixPos.resize(nVars() + 1, -1);
-        assert(lkPrefixPos[h] < 0);
-        lkPrefixPos[h] = (int)lkPrefixVar.size();
-        lkPrefixVar.push_back(h);
-        lkPrefixW.push_back(hw);
-        lkPrefixAct.push_back(ha);
-        lkHasTail = true;
-        lkTailVar = h;
-        lkTailW = hw;
-        lkTailAct = ha;
-        lkCursor = (int)lkPrefixVar.size();
-      }
+      if (level(h) > decisionLevel() && canAppend) appendPrefix(h, hw, ha);
     }
     return var_Undef;
   }

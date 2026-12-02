@@ -1,9 +1,18 @@
 // WMaxACDC lazy weighted constraint evaluator (-acdc-lazy):
 // Holds full untruncated 64-bit weighted Lemma 2.4' constraints natively (0 aux
-// vars, 0 upfront clauses), checks them lazily via 3-tier watched evaluation
-// during search, synthesizes minimal conflict clauses into Solver::lazyConfl
-// (CRef_Lazy), and optionally promotes hot compact constraints into plain
-// clauses at decision level 0 (-acdc-lazy-promote, -acdc-lazy-promote-cap).
+// vars, 0 upfront clauses) in flat CSR storage. Active across bottom-up and
+// top-down search (reset on cancelUntilBeginning), with pre-lookahead conflict
+// checks, 1-bit probe-gated lookahead core/unit extraction (lazyLkTouched),
+// pre-search lazy unit propagation in findAMOs/failedLiteralDetection, and
+// optional lookahead unit propagation, binary implicates, or level-0 promotion.
+//
+// Three-tier hierarchical watched state machine (zero backtrack undo; epoch
+// rebuilt only when equivLits, eliminatedVars, or live variable count changes):
+//   Tier 0 (kStatePref):  watch ~pref only; zero work while pref != False.
+//   Tier 1 (kStateEsc):   watch 1 unblocked escape (2 for bound < 0 under prop).
+//   Tier 2 (kStateTerms): watch heaviest-first non-true terms totaling >= needSafe
+//                         (plus watchMaxW slack under unit propagation).
+// Non-watched/auxiliary variables above lazyMaxWatchedVar are skipped in O(1).
 
 #include <algorithm>
 #include <cassert>

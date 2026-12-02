@@ -172,11 +172,29 @@ bool Solver::propagateSoftLitForLK(Lit p, Core& core) {
   vec<Lit> out_learnt;
   uncheckedEnqueueForLK(p);
   CRef confl = propagateForLK(true);
+  bool fromLazy = false;
+  if (confl == CRef_Undef && falseVar == var_Undef && encLazy && encLazyLk) {
+    if (!lazyLkTouched) {
+#ifndef NDEBUG
+      for (int _li = lazyQhead; _li < trail.size(); _li++)
+        assert(var(trail[_li]) > lazyMaxWatchedVar);
+#endif
+      lazyQhead = trail.size();
+      lazyLkSkipped++;
+    } else {
+      lazyLkTouched = false;
+      if (lazyCheck(true)) {
+        confl = CRef_Core;
+        fromLazy = true;
+      }
+    }
+  }
   if (confl != CRef_Undef || falseVar != var_Undef) {
     if (confl != CRef_Undef)
       falseVar = var_Undef;
     else
       confl = reason(falseVar);
+    if (fromLazy) lazyLkCores++;
     lookbackResetTrail(confl, falseVar, core, true, true);
     falseVar = var_Undef;
     return false;
@@ -253,6 +271,8 @@ bool Solver::testCore(int coreIndex, Core& newCore) {
     }
     trail.shrink(trail.size() - trailRecord);
     qhead = trailRecord;
+    if (encLazy && lazyQhead > trailRecord) lazyQhead = trailRecord;
+    lazyLkTouched = false;
 
     restoreCoreLitLockForLK(unLockVarsRecord);
 

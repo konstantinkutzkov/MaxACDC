@@ -4844,6 +4844,8 @@ void Solver::resetConflicts() {
         if (value(p) == l_False) countedWeight += weightsBckp[v] - weights[v];
         weights[v] = weightsBckp[v];
         hardenHeap.update(v);
+        // Under -acdc-lk-order, update both activityLB and heap position immediately
+        // after restoring weights[v] so orderHeapLookahead never violates its min-heap order.
         if (acdcLkValidHeap) {
           assert(v >= 0 && v < activityLB.size());
           double oldAct = activityLB[v];
@@ -4911,6 +4913,7 @@ void Solver::resetConflicts_() {
         coresOfVar[v].clear();
         weights[v] = weightsBckp[v];
         hardenHeap.update(v);
+        // Keep orderHeapLookahead heap-valid after restoring weights[v].
         if (acdcLkValidHeap && isSoftLits(v)) orderHeapLookahead.update(v);
         conflLits.push(p);
         seen[v] = 1;

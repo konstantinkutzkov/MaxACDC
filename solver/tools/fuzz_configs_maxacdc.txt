@@ -14,5 +14,12 @@
 -acdc-encode -acdc-budget=0.0001 -acdc-nonstrict   # non-strict constraints nearly alone
 -no-acdc-low-degree   # plain MaxCDCL (no encoder and no projection)
 -no-acdc-low-degree -acdc-encode -acdc-max-delay=5 -acdc-budget=2 -acdc-order-delay -acdc-order-degree=-1 -acdc-gate-hard-only -acdc-nonstrict -acdc-nonstrict-budget=2   # eager MaxACDC without low-degree projection
--no-acdc-low-degree -acdc-encode -acdc-lazy -acdc-nonstrict   # lazy conflict-only evaluator (after first incumbent, strict + non-strict)
--no-acdc-low-degree -acdc-encode -acdc-lazy -acdc-nonstrict -acdc-lazy-every=2   # lazy conflict-only evaluator sampled every 2 open nodes
+-no-acdc-low-degree -acdc-encode -acdc-lazy -acdc-nonstrict   # Phase 5 lazy default (H3a_pre: pre-lk + probe-gated lk + pre-prop, promote=0)
+-no-acdc-low-degree -acdc-encode -acdc-lazy -acdc-nonstrict -acdc-lazy-every=2   # lazy evaluator sampled every 2 open nodes
+-no-acdc-low-degree -acdc-encode -acdc-lazy -acdc-nonstrict -acdc-lk-cache   # Phase 5 lazy default + lookahead prefix cache
+-acdc-encode -acdc-lazy -acdc-nonstrict -acdc-lk-cache   # Phase 5 lazy default + low-degree + lookahead prefix cache
+-no-acdc-low-degree -acdc-encode -acdc-lazy -acdc-nonstrict -acdc-lazy-promote=1 -acdc-lazy-promote-cap=16   # Phase 5 lazy + root promotion across bottom-up/top-down
+-no-acdc-low-degree -acdc-encode -acdc-lazy -no-acdc-lazy-pre-lk -no-acdc-lazy-lk -no-acdc-lazy-pre-prop -acdc-nonstrict   # Phase 5 H0 conflict-only lazy mode
+-no-acdc-low-degree -acdc-lk-order   # Phase 5: plain + deterministic (activityLB, var_id) order on orderHeapAuxi
+-no-acdc-low-degree -acdc-lk-cache   # Phase 5: plain + lookahead prefix cache on orderHeapAuxi
+-acdc-encode -acdc-nonstrict -acdc-lk-cache   # Phase 5: eager + lookahead prefix cache

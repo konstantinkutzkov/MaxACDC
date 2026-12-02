@@ -1,13 +1,17 @@
-// MaxACDC: lazy conflict-only constraint evaluator (-acdc-lazy, with -acdc-encode).
-// Evaluates comparison constraints lazily at open search nodes after a first feasible incumbent
-// is found (after propagation and lookahead), without modifying preprocessing, adding upfront
-// clauses, or creating auxiliary variables.
+// MaxACDC lazy constraint evaluator (-acdc-lazy, with -acdc-encode):
+// Holds exact Lemma 2.4' comparison constraints natively in flat CSR storage without adding
+// upfront clauses or auxiliary variables. Active across both bottom-up and top-down search
+// (reset cleanly on cancelUntilBeginning), with pre-lookahead conflict checks, 1-bit probe-gated
+// lookahead core/unit extraction (lazyLkTouched), pre-search lazy unit propagation in
+// simplePropagate(), and optional level-0 promotion of hot compact constraints.
 //
-// Maintains constraints with a three-tier hierarchical lazy watch structure (zero backtrack undo)
-// over a pre-compiled flat epoch representation rebuilt only when equivLits/eliminatedVars/staticNbVars change:
-//   Tier 0 (STATE_PREF):  watch ~pref only; zero work on terms or escapes while pref != False.
-//   Tier 1 (STATE_ESC):   watch 1 unblocked escape clause hi (cyclic cursor over live escapes).
-//   Tier 2 (STATE_TERMS): watch a subset of non-true terms with total weight >= maxW - bound.
+// Three-tier hierarchical watched state machine (zero backtrack undo; epoch rebuilt only when
+// equivLits, eliminatedVars, or live variable count changes):
+//   Tier 0 (kStatePref):  watch ~pref only; zero work on escapes/terms while pref != False.
+//   Tier 1 (kStateEsc):   watch 1 unblocked escape clause (2 escapes for bound < 0 under pre-prop).
+//   Tier 2 (kStateTerms): watch heaviest-first non-true terms with total weight >= needSafe
+//                         (plus watchMaxW slack under pre-prop so remaining single terms can force).
+// Non-watched/auxiliary variables above lazyMaxWatchedVar are skipped in O(1).
 
 #include <algorithm>
 #include <cassert>
@@ -191,6 +195,8 @@ void Solver::lazyInit(std::vector<EncC>& cs, std::vector<Lit>& fix,
   lazyNeedsRebuild = true;
   lazyQhead = 0;
   lazyOccVars = 0;
+  lazyMaxWatchedVar = -1;
+  lazyLkTouched = false;
   lazyEquivSynced = -1;
   lazyElimSynced = -1;
   lazyEpoch = 0;
@@ -201,9 +207,26 @@ void Solver::lazyInit(std::vector<EncC>& cs, std::vector<Lit>& fix,
   lazyInitCpu += cpuTime() - tStart;
 }
 
+void Solver::lazyResetForRecover() {
+  lazyNeedsRebuild = true;
+  lazyQhead = 0;
+  lazyLkTouched = false;
+  std::fill(lazyPromoted.begin(), lazyPromoted.end(), 0);
+  std::fill(lazyViolCount.begin(), lazyViolCount.end(), 0);
+  std::fill(lazyUnpromotableEpoch.begin(), lazyUnpromotableEpoch.end(), 0);
+  lazyPromoteQueue.clear();
+  lazyPromPool.clear();
+  lazyPromOff.clear();
+  lazyPromLen.clear();
+  lazyPromHash.clear();
+  lazyPromSlots.clear();
+  lazyRecovers++;
+}
+
 void Solver::lazyRebuild() {
   const double tStart = cpuTime();
-  const int nVarsLive = staticNbVars;
+  const int nVarsLive = lazyLiveVars();
+  (void)nVarsLive;
   const int nLits = 2 * nVarsLive;
   auto liveRep = [&](Lit l) -> Lit {
     Lit r = getRpr(l);
@@ -420,6 +443,7 @@ void Solver::lazyRebuild() {
     }
     lc.escEnd = (uint32_t)lazyEscPool.size();
     lc.escCur = lc.escBeg;
+    lc.escCur2 = UINT32_MAX;
 
     lc.termBeg = (uint32_t)lazyTermPool.size();
     int64_t maxW = 0;
@@ -449,9 +473,9 @@ void Solver::lazyRebuild() {
       lc.needSafe = 0;
     }
     lc.termEnd = (uint32_t)lazyTermPool.size();
-    lc.termCur = lc.termBeg;
     lc.gen = 1;
     lc.watchW = 0;
+    lc.watchMaxW = 0;
     lc.state = kStatePref;
     lc.flags = c.flags;
     lazyMasterToLive[mk] = (int32_t)lazyLive.size();
@@ -508,13 +532,40 @@ void Solver::lazyRebuild() {
   lazyDisjNonEmpty = 0;
   lazyTermActiveCount = 0;
 
+  int maxWVar = -1;
   for (uint32_t k = 0; k < (uint32_t)lazyLive.size(); k++) {
-    lazyWatchPref[toInt(~lazyLive[k].pref)].push_back(LazyWatch{k, 1});
+    const LazyLiveCon& c = lazyLive[k];
+    lazyWatchPref[toInt(~c.pref)].push_back(LazyWatch{k, 1});
+    if (var(c.pref) > maxWVar) maxWVar = var(c.pref);
+    for (uint32_t s = c.termBeg; s < c.termEnd; s++) {
+      const LazyFlatTerm& t = lazyTermPool[s];
+      if (t.weight > 0) {
+        const Var tv = var(toLit((int)t.data));
+        if (tv > maxWVar) maxWVar = tv;
+      } else if (t.weight < 0) {
+        const uint32_t beg = lazySRepHead[t.data], end = lazySRepHead[t.data + 1];
+        for (uint32_t p = beg; p < end; p++) {
+          const Lit q = toLit((int)(lazySRepPacked[p] & kIdxMask));
+          if (q == c.pref || isL0False(q)) continue;
+          if (var(q) > maxWVar) maxWVar = var(q);
+        }
+      }
+    }
+  }
+  for (const auto& p : hPairs) {
+    const Var hv = var(toLit((int)p.first));
+    if (hv > maxWVar) maxWVar = hv;
+  }
+  for (const auto& p : disjPairs) {
+    const Var dv = var(toLit((int)p.first));
+    if (dv > maxWVar) maxWVar = dv;
   }
 
   lazyWatchPushes = 0;
   lazyWatchGcLimit = std::max<uint64_t>(262144ULL, 4ULL * ((uint64_t)lazyTermPool.size() + lazyLive.size()));
   lazyOccVars = nVarsLive;
+  lazyMaxWatchedVar = maxWVar;
+  lazyLkTouched = false;
   lazyEquivSynced = equivLits.size();
   lazyElimSynced = eliminatedVars.size();
   lazyNeedsRebuild = false;
@@ -550,7 +601,12 @@ void Solver::lazyWatchGC() {
     if (ws.empty()) continue;
     size_t out = 0;
     for (size_t i = 0; i < ws.size(); i++) {
-      if (ws[i].gen == lazyLive[ws[i].k].gen) ws[out++] = ws[i];
+      const LazyLiveCon& c = lazyLive[ws[i].k];
+      if (c.state == kStateEsc && ws[i].gen == c.gen &&
+          (lazyEscPool[c.escCur] == hi ||
+           (c.escCur2 != UINT32_MAX && lazyEscPool[c.escCur2] == hi))) {
+        ws[out++] = ws[i];
+      }
     }
     ws.resize(out);
     if (out == 0) {
@@ -625,11 +681,13 @@ void Solver::lazyClearTermsWatch(LazyLiveCon& c) {
     std::memset(&lazyTermWatched[c.termBeg], 0, c.termEnd - c.termBeg);
   }
   c.watchW = 0;
+  c.watchMaxW = 0;
 }
 
 void Solver::lazyAttachTermWatch(uint32_t k, uint32_t slot, uint32_t gen, Lit conjLit) {
   const LazyFlatTerm& t = lazyTermPool[slot];
   if (t.weight > 0) {
+    assert(var(toLit((int)t.data)) <= lazyMaxWatchedVar);
     lazyWatchTermLit[t.data].push_back(LazyTermWatch{k, slot, gen});
   } else if (t.weight == 0) {
     auto& ws = lazyWatchDisj[t.data];
@@ -639,110 +697,268 @@ void Solver::lazyAttachTermWatch(uint32_t k, uint32_t slot, uint32_t gen, Lit co
     }
     ws.push_back(LazyTermWatch{k, slot, gen});
   } else {
+    assert(var(conjLit) <= lazyMaxWatchedVar);
     lazyWatchConjLit[toInt(~conjLit)].push_back(LazyTermWatch{k, slot, gen});
   }
   lazyWatchPushes++;
 }
 
-// Called when value(c.pref) == l_False and we need an unblocked escape (Tier 1) or
-// watched non-true terms (Tier 2). Returns true on conflict (leaving caller's watch intact).
-// skipEscIdx == UINT32_MAX when called from Tier 0; otherwise the escape index that just got blocked.
-bool Solver::lazyTryEnterEscOrTerms(uint32_t k, uint32_t skipEscIdx) {
+int Solver::lazyEmitPreUnit(Lit imp) {
+  assert(value(imp) == l_Undef);
+  lazyPreProps++;
+  if (!simpleUncheckEnqueue(imp, CRef_Core)) {
+    if (falseLits.size() + costByLA >= UB) {
+      softConflictFlag = true;
+      return 1;
+    }
+  }
+  return 0;
+}
+
+int Solver::lazyForceEscapeSimple(uint32_t k, uint32_t onlyEscIdx) {
+  const LazyLiveCon& c = lazyLive[k];
+  const Lit rp = c.pref;
+  const Lit nrp = ~rp;
+  const uint32_t hi = lazyEscPool[onlyEscIdx];
+  const uint32_t beg = lazyHRepHead[hi], end = lazyHRepHead[hi + 1];
+  for (uint32_t p = beg; p < end; p++) {
+    const uint32_t packed = lazyHRepPacked[p];
+    const Lit q = toLit((int)(packed & kIdxMask));
+    if (q == nrp && !(packed & kDupBit)) continue;
+    const lbool vq = value(q);
+    if (vq == l_False) continue;
+    if (vq == l_True) {
+      lazyPreConfl++;
+      return 3;  // tautological escape became blocked after forcing an earlier literal in it
+    }
+    const int rc = lazyEmitPreUnit(~q);
+    if (rc != 0) return rc;
+  }
+  return 0;
+}
+
+int Solver::lazyForceTermsSimple(uint32_t k, int32_t slack) {
+  const LazyLiveCon& c = lazyLive[k];
+  const Lit rp = c.pref;
+  const Lit nrp = ~rp;
+  for (uint32_t s = c.termBeg; s < c.termEnd; s++) {
+    const LazyFlatTerm& t = lazyTermPool[s];
+    if (t.w() <= slack) break;  // terms sorted in non-increasing weight order
+    if (t.weight > 0) {
+      const Lit rl = toLit((int)t.data);
+      if (value(rl) == l_Undef) {
+        const int rc = lazyEmitPreUnit(~rl);
+        if (rc != 0) return rc;
+      }
+    } else if (t.weight == 0) {
+      const uint32_t beg = lazySRepHead[t.data], end = lazySRepHead[t.data + 1];
+      bool alreadyTrue = false;
+      for (uint32_t p = beg; p < end; p++) {
+        const uint32_t packed = lazySRepPacked[p];
+        const Lit q = toLit((int)(packed & kIdxMask));
+        if (q == nrp && !(packed & kDupBit)) continue;
+        if (value(q) == l_True) {
+          alreadyTrue = true;
+          break;
+        }
+      }
+      if (alreadyTrue) continue;
+      for (uint32_t p = beg; p < end; p++) {
+        const uint32_t packed = lazySRepPacked[p];
+        const Lit q = toLit((int)(packed & kIdxMask));
+        if (q == nrp && !(packed & kDupBit)) continue;
+        if (value(q) == l_Undef) {
+          const int rc = lazyEmitPreUnit(~q);
+          if (rc != 0) return rc;
+        }
+      }
+    } else {
+      // Conjunctive soft clause (weight 1): if zero True and exactly one Undef literal, force it True.
+      const uint32_t beg = lazySRepHead[t.data], end = lazySRepHead[t.data + 1];
+      Lit onlyU = lit_Undef;
+      int nUndef = 0;
+      bool anyTrue = false;
+      for (uint32_t p = beg; p < end; p++) {
+        const Lit q = toLit((int)(lazySRepPacked[p] & kIdxMask));
+        if (q == rp) continue;
+        const lbool vq = value(q);
+        if (vq == l_True) {
+          anyTrue = true;
+          break;
+        }
+        if (vq == l_Undef) {
+          onlyU = q;
+          if (++nUndef > 1) break;
+        }
+      }
+      if (!anyTrue && nUndef == 1) {
+        const int rc = lazyEmitPreUnit(onlyU);
+        if (rc != 0) return rc;
+      }
+    }
+  }
+  return 0;
+}
+
+// Called when value(c.pref) == l_False and we need unblocked escape(s) (Tier 1) or
+// watched non-true terms (Tier 2).
+// Return codes:
+//   0: watch updated, no conflict
+//   1: softConflictFlag tripped during simpleProp (stop early, no hard conflict)
+//   2: hard lazy conflict (caller's watch left untouched)
+//   3: tautological conflict during simpleProp AFTER committing Tier 1 watch (caller drops old watch)
+int Solver::lazyTryEnterEscOrTerms(uint32_t k, uint32_t keepEsc, uint32_t excludeEsc,
+                                   bool inLookahead, bool simpleProp) {
   lazyEvals++;
   LazyLiveCon& c = lazyLive[k];
-  assert(value(c.pref) == l_False);
+  const Lit rp = c.pref;
+  assert(value(rp) == l_False);
 
-  // 1. Search escapes cyclically for an unblocked escape (Tier 1).
-  if (c.escBeg < c.escEnd) {
-    const uint32_t nEsc = c.escEnd - c.escBeg;
-    const uint32_t startOff = c.escCur - c.escBeg;
-    for (uint32_t step = 0; step < nEsc; step++) {
-      const uint32_t idx = c.escBeg + (startOff + step) % nEsc;
-      if (idx == skipEscIdx) continue;
-      const uint32_t hi = lazyEscPool[idx];
-      if (lazyEscUnblocked(hi, c.pref)) {
-        c.escCur = idx;
-        c.state = kStateEsc;
-        auto& ws = lazyWatchEsc[hi];
-        if (ws.empty()) {
-          lazyEscActiveBits[hi >> 6] |= (1ULL << (hi & 63));
-          lazyEscNonEmpty++;
+  // 1. Search escapes for unblocked escape(s) (Tier 1; 2 escapes when simpleProp && bound < 0).
+  const uint32_t nEsc = c.escEnd - c.escBeg;
+  if (nEsc > 0) {
+    uint32_t aliveKeep = keepEsc;
+    if (aliveKeep != UINT32_MAX && !lazyEscUnblocked(lazyEscPool[aliveKeep], rp)) {
+      aliveKeep = UINT32_MAX;
+    }
+    const int needEsc = (simpleProp && c.bound < 0) ? 2 : 1;
+    uint32_t found[2] = {UINT32_MAX, UINT32_MAX};
+    int nFound = 0;
+    if (aliveKeep != UINT32_MAX) found[nFound++] = aliveKeep;
+    if (nFound < needEsc) {
+      uint32_t start = c.escCur;
+      if (start < c.escBeg || start >= c.escEnd) start = c.escBeg;
+      for (uint32_t step = 0; step < nEsc; step++) {
+        uint32_t idx = start + step;
+        if (idx >= c.escEnd) idx -= nEsc;
+        if (idx == excludeEsc || idx == aliveKeep) continue;
+        const uint32_t hi = lazyEscPool[idx];
+        if (lazyEscUnblocked(hi, rp)) {
+          found[nFound++] = idx;
+          if (nFound == needEsc) break;
         }
-        ws.push_back(LazyWatch{k, c.gen});
-        lazyWatchPushes++;
-        return false;
       }
+    }
+    auto attachEsc = [&](uint32_t idx, uint32_t gen) {
+      const uint32_t hi = lazyEscPool[idx];
+      auto& ws = lazyWatchEsc[hi];
+      if (ws.empty()) {
+        lazyEscActiveBits[hi >> 6] |= (1ULL << (hi & 63));
+        lazyEscNonEmpty++;
+      }
+      ws.push_back(LazyWatch{k, gen});
+      lazyWatchPushes++;
+    };
+    if (nFound == 2) {
+      assert(lazyEscPool[found[0]] != lazyEscPool[found[1]]);
+      if (aliveKeep != UINT32_MAX) {
+        c.escCur = found[0];
+        c.escCur2 = found[1];
+        attachEsc(found[1], c.gen);
+      } else {
+        c.gen++;
+        c.state = kStateEsc;
+        c.escCur = found[0];
+        c.escCur2 = found[1];
+        attachEsc(found[0], c.gen);
+        attachEsc(found[1], c.gen);
+      }
+      return 0;
+    }
+    if (nFound == 1) {
+      if (aliveKeep != UINT32_MAX) {
+        c.escCur = found[0];
+        c.escCur2 = UINT32_MAX;
+      } else {
+        c.gen++;
+        c.state = kStateEsc;
+        c.escCur = found[0];
+        c.escCur2 = UINT32_MAX;
+        attachEsc(found[0], c.gen);
+      }
+      if (simpleProp && c.bound < 0) return lazyForceEscapeSimple(k, found[0]);
+      return 0;
     }
   }
 
   // 2. All escapes are blocked; if bound < 0 this is an immediate conflict.
   if (c.bound < 0) {
-    lazySynthesizeConflict(k);
-    return true;
+    if (simpleProp) lazyPreConfl++;
+    else lazySynthesizeConflict(k, inLookahead);
+    return 2;
   }
 
-  // 3. Collect non-true terms up to needSafe (Tier 2).
+  // 3. Collect non-true terms heaviest-first up to needSafe (+ firstW when simpleProp).
   lazyReplSlots.clear();
   int32_t sumW = 0;
-  const uint32_t nTerms = c.termEnd - c.termBeg;
-  const uint32_t startOff = c.termCur - c.termBeg;
-  uint32_t lastIdx = c.termCur;
-  for (uint32_t step = 0; step < nTerms; step++) {
-    const uint32_t s = c.termBeg + (startOff + step) % nTerms;
-    lastIdx = s;
+  int32_t firstW = 0;
+  for (uint32_t s = c.termBeg; s < c.termEnd; s++) {
     Lit conjLit = lit_Undef;
-    if (lazyTermNonTrue(lazyTermPool[s], c.pref, conjLit)) {
+    if (lazyTermNonTrue(lazyTermPool[s], rp, conjLit)) {
+      const int32_t tw = lazyTermPool[s].w();
+      if (firstW == 0) firstW = tw;
       lazyReplSlots.emplace_back(s, conjLit);
-      sumW += lazyTermPool[s].w();
-      if (sumW >= c.needSafe) break;
+      sumW += tw;
+      if (simpleProp ? (sumW >= c.needSafe + firstW) : (sumW >= c.needSafe)) break;
     }
   }
   if (sumW < c.needSafe) {
-    lazySynthesizeConflict(k);
-    return true;
+    if (simpleProp) lazyPreConfl++;
+    else lazySynthesizeConflict(k, inLookahead);
+    return 2;
   }
 
-  c.termCur = (lastIdx + 1 < c.termEnd) ? (lastIdx + 1) : c.termBeg;
+  c.gen++;
   c.state = kStateTerms;
+  c.escCur2 = UINT32_MAX;
   lazyTermActiveCount++;
   c.watchW = sumW;
+  c.watchMaxW = firstW;
   for (const auto& p : lazyReplSlots) {
     lazyTermWatched[p.first] = 1;
     lazyAttachTermWatch(k, p.first, c.gen, p.second);
   }
-  return false;
+  if (simpleProp && sumW < c.needSafe + firstW) {
+    return lazyForceTermsSimple(k, sumW - c.needSafe);
+  }
+  return 0;
 }
 
 // Called in Tier 2 when watched term `slot` has genuinely become True.
-// Returns true on conflict (leaving c's Tier-2 watches and `slot` completely untouched).
-bool Solver::lazyWakeTerm(uint32_t k, uint32_t slot) {
+// Return codes match lazyTryEnterEscOrTerms (0/1/2).
+int Solver::lazyWakeTerm(uint32_t k, uint32_t slot, bool inLookahead, bool simpleProp) {
   lazyEvals++;
   LazyLiveCon& c = lazyLive[k];
+  const Lit rp = c.pref;
   assert(c.state == kStateTerms && lazyTermWatched[slot] == 1);
 
   // Fast collapse to Tier 0 if pref is no longer False (due to backtracking).
-  if (value(c.pref) != l_False) {
+  if (value(rp) != l_False) {
     lazyClearTermsWatch(c);
     lazyTermActiveCount--;
     c.gen++;
+    c.escCur2 = UINT32_MAX;
     c.state = kStatePref;
-    lazyWatchPref[toInt(~c.pref)].push_back(LazyWatch{k, c.gen});
+    lazyWatchPref[toInt(~rp)].push_back(LazyWatch{k, c.gen});
     lazyWatchPushes++;
-    return false;
+    return 0;
   }
 
   // Collapse to Tier 1 if any escape is currently unblocked (due to backtracking).
   if (c.escBeg < c.escEnd) {
     const uint32_t nEsc = c.escEnd - c.escBeg;
-    const uint32_t startOff = c.escCur - c.escBeg;
+    uint32_t start = c.escCur;
+    if (start < c.escBeg || start >= c.escEnd) start = c.escBeg;
     for (uint32_t step = 0; step < nEsc; step++) {
-      const uint32_t idx = c.escBeg + (startOff + step) % nEsc;
+      uint32_t idx = start + step;
+      if (idx >= c.escEnd) idx -= nEsc;
       const uint32_t hi = lazyEscPool[idx];
-      if (lazyEscUnblocked(hi, c.pref)) {
+      if (lazyEscUnblocked(hi, rp)) {
         lazyClearTermsWatch(c);
         lazyTermActiveCount--;
         c.gen++;
         c.escCur = idx;
+        c.escCur2 = UINT32_MAX;
         c.state = kStateEsc;
         auto& ws = lazyWatchEsc[hi];
         if (ws.empty()) {
@@ -751,64 +967,82 @@ bool Solver::lazyWakeTerm(uint32_t k, uint32_t slot) {
         }
         ws.push_back(LazyWatch{k, c.gen});
         lazyWatchPushes++;
-        return false;
+        return 0;
       }
     }
   }
 
-  // Try to replace `slot` in Tier 2 without touching any other watched term.
+  // Try to drop `slot` in O(1) if remaining watched weight satisfies invariant.
   const int32_t wSlot = lazyTermPool[slot].w();
   int32_t remW = c.watchW - wSlot;
-  if (remW >= c.needSafe) {
-    lazyTermWatched[slot] = 0;
-    c.watchW = remW;
-    return false;
+  if (!simpleProp) {
+    if (remW >= c.needSafe) {
+      lazyTermWatched[slot] = 0;
+      c.watchW = remW;
+      return 0;
+    }
+  } else {
+    if (remW >= c.needSafe + c.watchMaxW) {
+      lazyTermWatched[slot] = 0;
+      c.watchW = remW;
+      return 0;
+    }
   }
 
+  // Refill heaviest-first from unwatched non-true terms (two-phase commit).
   lazyReplSlots.clear();
-  const uint32_t nTerms = c.termEnd - c.termBeg;
-  const uint32_t startOff = c.termCur - c.termBeg;
-  uint32_t lastIdx = c.termCur;
-  for (uint32_t step = 0; step < nTerms; step++) {
-    const uint32_t s = c.termBeg + (startOff + step) % nTerms;
-    lastIdx = s;
-    if (lazyTermWatched[s]) continue;
+  int32_t curMaxW = 0;
+  for (uint32_t s = c.termBeg; s < c.termEnd; s++) {
+    if (s == slot) continue;
+    if (lazyTermWatched[s]) {
+      if (curMaxW == 0) curMaxW = lazyTermPool[s].w();
+      if (simpleProp && remW >= c.needSafe + curMaxW) break;
+      continue;
+    }
     Lit conjLit = lit_Undef;
-    if (lazyTermNonTrue(lazyTermPool[s], c.pref, conjLit)) {
+    if (lazyTermNonTrue(lazyTermPool[s], rp, conjLit)) {
+      const int32_t tw = lazyTermPool[s].w();
+      if (curMaxW == 0) curMaxW = tw;
       lazyReplSlots.emplace_back(s, conjLit);
-      remW += lazyTermPool[s].w();
-      if (remW >= c.needSafe) break;
+      remW += tw;
+      if (simpleProp ? (remW >= c.needSafe + curMaxW) : (remW >= c.needSafe)) break;
     }
   }
   if (remW < c.needSafe) {
-    lazySynthesizeConflict(k);
-    return true;
+    if (simpleProp) lazyPreConfl++;
+    else lazySynthesizeConflict(k, inLookahead);
+    return 2;
   }
 
   lazyTermWatched[slot] = 0;
   c.watchW = remW;
-  c.termCur = (lastIdx + 1 < c.termEnd) ? (lastIdx + 1) : c.termBeg;
+  c.watchMaxW = curMaxW;
   for (const auto& p : lazyReplSlots) {
     lazyTermWatched[p.first] = 1;
     lazyAttachTermWatch(k, p.first, c.gen, p.second);
   }
-  return false;
+  if (simpleProp && remW < c.needSafe + curMaxW) {
+    return lazyForceTermsSimple(k, remW - c.needSafe);
+  }
+  return 0;
 }
 
 void Solver::lazyDedupCoreConfl() {
   assert(coreConfl.size() >= 1);
   sort(coreConfl);
+  const int nVarsLive = lazyLiveVars();
+  (void)nVarsLive;
   int out = 0;
   for (int i = 0; i < coreConfl.size(); i++) {
     if (out > 0 && coreConfl[i] == coreConfl[out - 1]) continue;
-    assert(var(coreConfl[i]) < staticNbVars && !isEliminated(var(coreConfl[i])) && value(coreConfl[i]) == l_False);
+    assert(var(coreConfl[i]) < nVarsLive && !isEliminated(var(coreConfl[i])) && value(coreConfl[i]) == l_False);
     coreConfl[out++] = coreConfl[i];
   }
   coreConfl.shrink(coreConfl.size() - out);
   assert(coreConfl.size() >= 1);
 }
 
-void Solver::lazySynthesizeConflict(uint32_t k) {
+void Solver::lazySynthesizeConflict(uint32_t k, bool inLookahead) {
   const LazyLiveCon& c = lazyLive[k];
   const Lit rp = c.pref;
   const Lit nrp = ~rp;
@@ -838,6 +1072,7 @@ void Solver::lazySynthesizeConflict(uint32_t k) {
   }
 
   auto recordViol = [&](uint32_t mk) {
+    if (inLookahead) return;
     lazyViolCount[mk]++;
     if (encLazyPromote > 0 && lazyPromoted[mk] == 0 &&
         lazyViolCount[mk] >= (uint32_t)encLazyPromote &&
@@ -852,11 +1087,15 @@ void Solver::lazySynthesizeConflict(uint32_t k) {
     coreConfl.push(rp);
     for (Lit q : lazyEscLits) coreConfl.push(q);
     lazyDedupCoreConfl();
-    lazyConflicts++;
-    lazyLitSum += (uint64_t)coreConfl.size();
-    if (c.flags & 1) lazyNsConflicts++;
-    if (c.flags & 2) lazyUnitConflicts++;
-    recordViol(c.masterIdx);
+    if (inLookahead) {
+      lazyLkConflicts++;
+    } else {
+      lazyConflicts++;
+      lazyLitSum += (uint64_t)coreConfl.size();
+      if (c.flags & 1) lazyNsConflicts++;
+      if (c.flags & 2) lazyUnitConflicts++;
+      recordViol(c.masterIdx);
+    }
     return;
   }
 
@@ -953,10 +1192,14 @@ void Solver::lazySynthesizeConflict(uint32_t k) {
     }
   }
   lazyDedupCoreConfl();
-  lazyConflicts++;
-  lazyLitSum += (uint64_t)coreConfl.size();
-  if (c.flags & 1) lazyNsConflicts++;
-  recordViol(c.masterIdx);
+  if (inLookahead) {
+    lazyLkConflicts++;
+  } else {
+    lazyConflicts++;
+    lazyLitSum += (uint64_t)coreConfl.size();
+    if (c.flags & 1) lazyNsConflicts++;
+    recordViol(c.masterIdx);
+  }
 }
 
 #ifndef NDEBUG
@@ -984,21 +1227,10 @@ void Solver::lazyVerifyNoneViolated() const {
 }
 #endif
 
-bool Solver::lazyCheck() {
-  if (!encLazy || !feasible || lazyCons.empty()) return false;
-  if (++lazyOpenNodes % (uint64_t)encLazyEvery != 0) return false;
-  lazyChecks++;
-
-  if (lazyNeedsRebuild || equivLits.size() != lazyEquivSynced ||
-      eliminatedVars.size() != lazyElimSynced || lazyOccVars < staticNbVars) {
-    lazyRebuild();
-  }
-  if (lazyLive.empty() || lazyQhead >= trail.size()) return false;
-  if (lazyWatchPushes >= lazyWatchGcLimit) lazyWatchGC();
-
+bool Solver::lazyScanTrail(bool inLookahead, bool simpleProp) {
   for (int i = lazyQhead; i < trail.size(); i++) {
     const Lit l = trail[i];
-    if (var(l) >= lazyOccVars) {
+    if (var(l) > lazyMaxWatchedVar) {
       lazyQhead = i + 1;
       continue;
     }
@@ -1010,19 +1242,21 @@ bool Solver::lazyCheck() {
       size_t out = 0;
       for (size_t wi = 0; wi < ws.size(); wi++) {
         const LazyWatch w = ws[wi];
-        if (w.gen != lazyLive[w.k].gen) continue;
-        if (lazyTryEnterEscOrTerms(w.k, UINT32_MAX)) {
-          ws[out++] = w;
+        const LazyLiveCon& c = lazyLive[w.k];
+        if (c.state != kStatePref || w.gen != c.gen) continue;
+        const int rc = lazyTryEnterEscOrTerms(w.k, UINT32_MAX, UINT32_MAX, inLookahead, simpleProp);
+        if (rc != 0) {
+          if (rc == 2) ws[out++] = w;  // keep Tier-0 watch intact on conflict before commit
           for (size_t r = wi + 1; r < ws.size(); r++) ws[out++] = ws[r];
           ws.resize(out);
           lazyQhead = i;
-          return true;
+          return rc >= 2;
         }
       }
       ws.resize(out);
     }
 
-    // Tier 1: constraints parked on an open hard escape hi containing l.
+    // Tier 1: constraints parked on open hard escape(s) hi containing l.
     if (lazyEscNonEmpty > 0) {
       for (uint32_t p = lazyHHead[li], end = lazyHHead[li + 1]; p < end; p++) {
         const uint32_t entry = lazyHData[p];
@@ -1034,23 +1268,35 @@ bool Solver::lazyCheck() {
         for (size_t wi = 0; wi < ws.size(); wi++) {
           const LazyWatch w = ws[wi];
           LazyLiveCon& c = lazyLive[w.k];
-          if (w.gen != c.gen) continue;
+          if (c.state != kStateEsc || w.gen != c.gen) continue;
+          const bool match1 = (lazyEscPool[c.escCur] == hi);
+          const bool match2 = (c.escCur2 != UINT32_MAX && lazyEscPool[c.escCur2] == hi);
+          if (!match1 && !match2) continue;
           if (!isDup && l == ~c.pref) {
             ws[out++] = w;
             continue;
           }
           if (value(c.pref) != l_False) {
+            c.gen++;
+            c.escCur2 = UINT32_MAX;
             c.state = kStatePref;
             lazyWatchPref[toInt(~c.pref)].push_back(LazyWatch{w.k, c.gen});
             lazyWatchPushes++;
             continue;
           }
-          if (lazyTryEnterEscOrTerms(w.k, c.escCur)) {
-            ws[out++] = w;
+          const uint32_t excludeEsc = match1 ? c.escCur : c.escCur2;
+          const uint32_t keepEsc = match1 ? c.escCur2 : c.escCur;
+          const int rc = lazyTryEnterEscOrTerms(w.k, keepEsc, excludeEsc, inLookahead, simpleProp);
+          if (rc != 0) {
+            if (rc == 2) ws[out++] = w;
             for (size_t r = wi + 1; r < ws.size(); r++) ws[out++] = ws[r];
             ws.resize(out);
+            if (out == 0) {
+              lazyEscActiveBits[hi >> 6] &= ~(1ULL << (hi & 63));
+              lazyEscNonEmpty--;
+            }
             lazyQhead = i;
-            return true;
+            return rc >= 2;
           }
         }
         ws.resize(out);
@@ -1068,13 +1314,15 @@ bool Solver::lazyCheck() {
         size_t out = 0;
         for (size_t wi = 0; wi < ws.size(); wi++) {
           const LazyTermWatch w = ws[wi];
-          if (w.gen != lazyLive[w.k].gen || !lazyTermWatched[w.slot]) continue;
-          if (lazyWakeTerm(w.k, w.slot)) {
-            ws[out++] = w;
+          const LazyLiveCon& c = lazyLive[w.k];
+          if (c.state != kStateTerms || w.gen != c.gen || !lazyTermWatched[w.slot]) continue;
+          const int rc = lazyWakeTerm(w.k, w.slot, inLookahead, simpleProp);
+          if (rc != 0) {
+            if (rc == 2) ws[out++] = w;
             for (size_t r = wi + 1; r < ws.size(); r++) ws[out++] = ws[r];
             ws.resize(out);
             lazyQhead = i;
-            return true;
+            return rc >= 2;
           }
         }
         ws.resize(out);
@@ -1091,17 +1339,23 @@ bool Solver::lazyCheck() {
           size_t out = 0;
           for (size_t wi = 0; wi < ws.size(); wi++) {
             const LazyTermWatch w = ws[wi];
-            if (w.gen != lazyLive[w.k].gen || !lazyTermWatched[w.slot]) continue;
-            if (!isDup && l == ~lazyLive[w.k].pref) {
+            const LazyLiveCon& c = lazyLive[w.k];
+            if (c.state != kStateTerms || w.gen != c.gen || !lazyTermWatched[w.slot]) continue;
+            if (!isDup && l == ~c.pref) {
               ws[out++] = w;
               continue;
             }
-            if (lazyWakeTerm(w.k, w.slot)) {
-              ws[out++] = w;
+            const int rc = lazyWakeTerm(w.k, w.slot, inLookahead, simpleProp);
+            if (rc != 0) {
+              if (rc == 2) ws[out++] = w;
               for (size_t r = wi + 1; r < ws.size(); r++) ws[out++] = ws[r];
               ws.resize(out);
+              if (out == 0) {
+                lazyDisjActiveBits[si >> 6] &= ~(1ULL << (si & 63));
+                lazyDisjNonEmpty--;
+              }
               lazyQhead = i;
-              return true;
+              return rc >= 2;
             }
           }
           ws.resize(out);
@@ -1118,9 +1372,10 @@ bool Solver::lazyCheck() {
         size_t out = 0;
         for (size_t wi = 0; wi < ws.size(); wi++) {
           const LazyTermWatch w = ws[wi];
-          if (w.gen != lazyLive[w.k].gen || !lazyTermWatched[w.slot]) continue;
+          const LazyLiveCon& c = lazyLive[w.k];
+          if (c.state != kStateTerms || w.gen != c.gen || !lazyTermWatched[w.slot]) continue;
           const LazyFlatTerm& t = lazyTermPool[w.slot];
-          const Lit rp = lazyLive[w.k].pref;
+          const Lit rp = c.pref;
           Lit repl = lit_Undef;
           const uint32_t beg = lazySRepHead[t.data], end = lazySRepHead[t.data + 1];
           for (uint32_t p = beg; p < end; p++) {
@@ -1132,16 +1387,18 @@ bool Solver::lazyCheck() {
             }
           }
           if (repl != lit_Undef) {
+            assert(var(repl) <= lazyMaxWatchedVar);
             lazyWatchConjLit[toInt(~repl)].push_back(w);
             lazyWatchPushes++;
             continue;
           }
-          if (lazyWakeTerm(w.k, w.slot)) {
-            ws[out++] = w;
+          const int rc = lazyWakeTerm(w.k, w.slot, inLookahead, simpleProp);
+          if (rc != 0) {
+            if (rc == 2) ws[out++] = w;
             for (size_t r = wi + 1; r < ws.size(); r++) ws[out++] = ws[r];
             ws.resize(out);
             lazyQhead = i;
-            return true;
+            return rc >= 2;
           }
         }
         ws.resize(out);
@@ -1151,8 +1408,57 @@ bool Solver::lazyCheck() {
     lazyQhead = i + 1;
   }
 
+  return false;
+}
+
+bool Solver::lazyCheck(bool inLookahead, bool ignoreEvery) {
+  if (!encLazy || lazyCons.empty()) return false;
+  if (!inLookahead) {
+    if (!ignoreEvery && ++lazyOpenNodes % (uint64_t)encLazyEvery != 0) return false;
+    if (ignoreEvery) lazyOpenNodes++;
+    lazyChecks++;
+  } else {
+    lazyLkChecks++;
+  }
+
+  const int nVarsLive = lazyLiveVars();
+  (void)nVarsLive;
+  if (lazyNeedsRebuild || equivLits.size() != lazyEquivSynced ||
+      eliminatedVars.size() != lazyElimSynced || lazyOccVars < nVarsLive) {
+    lazyRebuild();
+  }
+  if (lazyLive.empty() || lazyQhead >= trail.size()) {
+    lazyLkTouched = false;
+    return false;
+  }
+  if (lazyWatchPushes >= lazyWatchGcLimit) lazyWatchGC();
+
+  if (lazyScanTrail(inLookahead, false)) return true;
+  lazyLkTouched = false;
 #ifndef NDEBUG
   if (lazyLive.size() <= 128) lazyVerifyNoneViolated();
+#endif
+  return false;
+}
+
+bool Solver::lazyPropagateSimple() {
+  if (!encLazy || lazyCons.empty()) return false;
+  const int nVarsLive = lazyLiveVars();
+  (void)nVarsLive;
+  if (lazyNeedsRebuild || equivLits.size() != lazyEquivSynced ||
+      eliminatedVars.size() != lazyElimSynced || lazyOccVars < nVarsLive) {
+    lazyRebuild();
+  }
+  if (lazyLive.empty() || lazyQhead >= trail.size()) {
+    lazyLkTouched = false;
+    return false;
+  }
+  if (lazyWatchPushes >= lazyWatchGcLimit) lazyWatchGC();
+
+  if (lazyScanTrail(false, true)) return true;
+  lazyLkTouched = false;
+#ifndef NDEBUG
+  if (!softConflictFlag && lazyLive.size() <= 128) lazyVerifyNoneViolated();
 #endif
   return false;
 }
@@ -1195,10 +1501,11 @@ bool Solver::lazyPromClauseSeenOrInsert(const vec<Lit>& ps) {
 }
 
 bool Solver::lazyPromoteAtRoot() {
-  assert(encLazy && encLazyPromote > 0 && feasible && decisionLevel() == 0);
+  assert(encLazy && encLazyPromote > 0 && decisionLevel() == 0);
   if (lazyPromoteQueue.empty()) return true;
   const double tStart = cpuTime();
-  const int nVarsLive = staticNbVars;
+  const int nVarsLive = lazyLiveVars();
+  (void)nVarsLive;
   auto liveRep = [&](Lit l) -> Lit {
     Lit r = getRpr(l);
     if (var(r) >= nVarsLive || isEliminated(var(r))) return lit_Undef;
@@ -1561,16 +1868,26 @@ void Solver::lazyPrint() const {
   printf("c acdc-lazy {\"cons\": %zu, \"live_cons\": %zu, \"strict\": %" PRIu64 ", \"nonstrict\": %" PRIu64
          ", \"units\": %" PRIu64 ", \"h_clauses\": %" PRIu32 ", \"s_clauses\": %" PRIu32
          ", \"every\": %d, \"promote\": %d, \"promote_cap\": %d"
+         ", \"pre_lk\": %d, \"lk\": %d, \"pre_prop\": %d"
          ", \"open_nodes\": %" PRIu64 ", \"checks\": %" PRIu64 ", \"evals\": %" PRIu64
-         ", \"conflicts\": %" PRIu64 ", \"ns_conflicts\": %" PRIu64 ", \"unit_conflicts\": %" PRIu64
+         ", \"conflicts\": %" PRIu64 ", \"pre_lk_confl\": %" PRIu64
+         ", \"lk_checks\": %" PRIu64 ", \"lk_skipped\": %" PRIu64 ", \"lk_confl\": %" PRIu64
+         ", \"lk_cores\": %" PRIu64 ", \"lk_units\": %" PRIu64
+         ", \"pre_props\": %" PRIu64 ", \"pre_confl\": %" PRIu64 ", \"recovers\": %" PRIu64
+         ", \"ns_conflicts\": %" PRIu64 ", \"unit_conflicts\": %" PRIu64
          ", \"level0_unsat\": %" PRIu64 ", \"lit_sum\": %" PRIu64 ", \"rebuilds\": %" PRIu64
          ", \"watch_gcs\": %" PRIu64
          ", \"promoted_cons\": %" PRIu64 ", \"promoted_clauses\": %" PRIu64
          ", \"promoted_units\": %" PRIu64 ", \"promote_skipped\": %" PRIu64
          ", \"init_cpu\": %.3f, \"rebuild_cpu\": %.3f, \"promote_cpu\": %.3f}\n",
          lazyCons.size(), lazyLive.size(), lazyStrictCons, lazyNsCons, lazyUnitCons, lazyNumH(), lazyNumS(),
-         encLazyEvery, encLazyPromote, encLazyPromoteCap, lazyOpenNodes, lazyChecks, lazyEvals,
-         lazyConflicts, lazyNsConflicts, lazyUnitConflicts, lazyLevel0Unsat, lazyLitSum,
+         encLazyEvery, encLazyPromote, encLazyPromoteCap,
+         encLazyPreLk ? 1 : 0, encLazyLk ? 1 : 0, encLazyPreProp ? 1 : 0,
+         lazyOpenNodes, lazyChecks, lazyEvals,
+         lazyConflicts, lazyPreLkConflicts,
+         lazyLkChecks, lazyLkSkipped, lazyLkConflicts, lazyLkCores, lazyLkUnits,
+         lazyPreProps, lazyPreConfl, lazyRecovers,
+         lazyNsConflicts, lazyUnitConflicts, lazyLevel0Unsat, lazyLitSum,
          lazyRebuilds, lazyWatchGcs,
          lazyPromotedCons, lazyPromotedClauses, lazyPromotedUnits, lazyPromoteSkipped,
          lazyInitCpu, lazyRebuildCpu, lazyPromoteCpu);
