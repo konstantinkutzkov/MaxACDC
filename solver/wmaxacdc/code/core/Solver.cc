@@ -447,9 +447,7 @@ CRef Solver::simplePropagate(bool useLazy) {
       ws.shrink(i - j);
     }
     if (confl != CRef_Undef || !useLazy || !encLazy || lazyCons.empty()) break;
-    if (!lazyNeedsRebuild && equivLits.size() == lazyEquivSynced &&
-        eliminatedVars.size() == lazyElimSynced && lazyOccVars >= staticNbVars &&
-        !lazyLkTouched) {
+    if (!lazyNeedsSync() && !lazyLkTouched) {
       lazyQhead = trail.size();
       break;
     }
@@ -578,9 +576,7 @@ CRef Solver::simplePropagateForAMO(vec<Lit>& trueLits, bool useLazy) {
       ws.shrink(i - j);
     }
     if (confl != CRef_Undef || !useLazy || !encLazy || lazyCons.empty()) break;
-    if (!lazyNeedsRebuild && equivLits.size() == lazyEquivSynced &&
-        eliminatedVars.size() == lazyElimSynced && lazyOccVars >= staticNbVars &&
-        !lazyLkTouched) {
+    if (!lazyNeedsSync() && !lazyLkTouched) {
       lazyQhead = trail.size();
       break;
     }

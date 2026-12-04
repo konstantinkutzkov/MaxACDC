@@ -1121,7 +1121,13 @@ bool Solver::encInit() {
       Lit x = mkLit(v);
       // the bound of l is d(-l) - d1(l) - 1, so l = x has the smaller (or equal) bound exactly when g >= 0
       int g = d2[toInt(x)] - d2[toInt(~x)] + 2 * (d1[toInt(x)] - d1[toInt(~x)]);
-      const Lit pl = g >= 0 ? x : ~x;  // the preferred literal l_v
+      // When g == 0 in lazy mode (including all zero-soft variables), pick the polarity with fewer
+      // hard escapes so negative pure literals become root units and escape lists stay minimal.
+      const size_t xi = (size_t)toInt(x), nxi = (size_t)toInt(~x);
+      const Lit pl = (g > 0 || (g == 0 && (!encLazy || hocc.head[nxi + 1] - hocc.head[nxi] <=
+                                                            hocc.head[xi + 1] - hocc.head[xi])))
+                         ? x
+                         : ~x;
       // C33 (19 Nov): pass 0 builds Lemma 2.4''s constraint of l_v (strict: the bound d(-l) - d1(l) - 1).
       // With -acdc-nonstrict, pass 1 builds the non-strict constraint of -l_v by the same construction with
       // the bound one higher: on the branch l_v = 1, setting v to -l_v must not satisfy strictly more soft
@@ -1198,6 +1204,9 @@ bool Solver::encInit() {
       }
     }
     lap(1);
+    std::vector<char> binRes;
+    // Skip dead-escape UP probing (and its ask/shuffle overhead) in dormant and lazy modes.
+    if (!encDormant()) {
     // C51 (24 Nov): the records of the earlier rounds under this round's level-0 assignment (above, carried)
     if (!carry.empty()) {
       std::vector<Lit> lits2;
@@ -1229,7 +1238,7 @@ bool Solver::encInit() {
     carrySorted = carry.size();
     // pass 2, phase 1: the two-literal escapes, one test per literal r (does -r fail? the same answer for every
     // escape (-pref v r))
-    std::vector<char> binRes(2 * (size_t)n, 0);  // per literal r: 1 asked, 2 refuted
+    binRes.assign(2 * (size_t)n, 0);  // per literal r: 1 asked, 2 refuted
     std::vector<Lit> binAsk;
     if (carrySorted > 0)  // C51 (24 Nov): r follows from a record left with two literals (above, carried)
       for (auto& it : items)
@@ -1299,6 +1308,7 @@ bool Solver::encInit() {
       carryLits.insert(carryLits.end(), h.begin(), h.end());
       return true;
     });
+    }
     lap(2);
     // pass 3: the constraints finished in the order of the variables
     for (auto& it : items) {
@@ -1311,7 +1321,7 @@ bool Solver::encInit() {
       const bool nonstrict = it.nonstrict;
       const char* tag = nonstrict ? "ns" : "var";
       const int bound = c.bound;
-      if (!c.esc.empty()) {  // C18, step 7c: the escapes that unit propagation refutes are left out
+      if (!encDormant() && !c.esc.empty()) {  // C18, step 7c: the escapes that unit propagation refutes are left out
         std::vector<char> gone(c.esc.size(), 0);
         for (size_t q = 0; q < c.esc.size(); q++) {  // the two-literal escapes
           const int i = c.esc[q];
@@ -1402,7 +1412,7 @@ bool Solver::encInit() {
       encEscDead = deadRound;
       break;
     }
-    if (encLazy && encRounds >= 16) {  // cap cascading unit-only rounds in lazy mode
+    if (encLazy && encRounds >= 16 && (encRounds >= 128 || cpuTime() - t0 >= 5.0)) {  // cap cascading unit-only rounds in lazy mode
       encEscDead = deadRound;
       lazyFix.swap(fix);
       break;
@@ -2141,6 +2151,121 @@ void Solver::encSelect(std::vector<EncC>& cs, const std::vector<std::vector<Lit>
   encDelayBound = encMaxDelay;  // C21: -acdc-delay-log, which could raise it to floor(log2 n), was removed
   const bool gateOn = !(encGateHardOnly && H.empty());  // C20, step 6: without hard clauses, no gate
   if (!gateOn) encDelayBound = -1;
+  if (encLazy && budget <= 0) {
+    // Lazy mode with no clause budget: apply only the delay gate without planning eager forms.
+    // When raw escape count exceeds the remaining delay cap, check whether a small hitting set
+    // of {H_i \ {~pref}} covers all escapes (one-pass frequency check + bounded greedy peeling).
+    constexpr int64_t kMaxConstraintScan = 8192;
+    int64_t hitBudget = 20000000;
+    std::vector<uint32_t> litCnt;
+    std::vector<int> touched;
+    std::vector<int> uncov;
+    auto escHitSetAtMost = [&](const EncC& c, int64_t cap) -> bool {
+      const int64_t m = (int64_t)c.esc.size();
+      if (m <= cap) return true;
+      if (cap <= 0) return false;
+      int64_t sumR = 0;
+      for (int hi : c.esc) sumR += (int64_t)H[hi].size() - 1;
+      if (sumR <= 0 || sumR > kMaxConstraintScan || hitBudget < sumR) return false;
+      if (litCnt.empty()) litCnt.assign(2 * (size_t)nVars(), 0);
+      hitBudget -= sumR;
+      const Lit np = ~c.pref;
+      touched.clear();
+      int bestLit = -1;
+      uint32_t fmax = 0;
+      for (int hi : c.esc) {
+        for (Lit q : H[hi]) {
+          if (q == np) continue;
+          const int qi = toInt(q);
+          const uint32_t cnt = ++litCnt[qi];
+          if (cnt == 1) touched.push_back(qi);
+          if (cnt > fmax) {
+            fmax = cnt;
+            bestLit = qi;
+          }
+        }
+      }
+      auto cleanup = [&]() {
+        for (int qi : touched) litCnt[qi] = 0;
+        touched.clear();
+      };
+      if ((int64_t)fmax >= m) {
+        cleanup();
+        return true;
+      }
+      if (fmax == 0 || (m + (int64_t)fmax - 1) / (int64_t)fmax > cap || cap == 1) {
+        cleanup();
+        return false;
+      }
+      uncov.assign(c.esc.begin(), c.esc.end());
+      int64_t picks = 0;
+      while (!uncov.empty() && picks < cap) {
+        if (bestLit < 0 || fmax == 0) break;
+        const int64_t rem = (int64_t)uncov.size();
+        const int64_t remCap = cap - picks;
+        if ((rem + (int64_t)fmax - 1) / (int64_t)fmax > remCap) break;
+        picks++;
+        hitBudget -= rem * 4;
+        const Lit chosen = toLit(bestLit);
+        size_t out = 0;
+        for (size_t ui = 0; ui < uncov.size(); ui++) {
+          const int hi = uncov[ui];
+          const auto& cl = H[hi];
+          if (std::binary_search(cl.begin(), cl.end(), chosen)) {
+            for (Lit q : cl) {
+              if (q == np) continue;
+              litCnt[toInt(q)]--;
+            }
+          } else {
+            uncov[out++] = hi;
+          }
+        }
+        uncov.resize(out);
+        if (uncov.empty()) {
+          cleanup();
+          return true;
+        }
+        if (picks == cap || hitBudget <= 0) break;
+        bestLit = -1;
+        fmax = 0;
+        size_t tout = 0;
+        for (size_t ti = 0; ti < touched.size(); ti++) {
+          const int qi = touched[ti];
+          const uint32_t cnt = litCnt[qi];
+          if (cnt == 0) continue;
+          touched[tout++] = qi;
+          if (cnt > fmax) {
+            fmax = cnt;
+            bestLit = qi;
+          }
+        }
+        touched.resize(tout);
+      }
+      cleanup();
+      return false;
+    };
+
+    std::vector<EncC> kept;
+    kept.reserve(cs.size());
+    for (size_t i = 0; i < cs.size(); i++) {
+      if (encDelayBound >= 0) {
+        const int64_t base = encDelayBase(cs[i]);
+        if (base == INT64_MAX || base > encDelayBound || !escHitSetAtMost(cs[i], encDelayBound - base)) {
+          (ns ? encNsGateDropped : encGateDropped)++;
+          continue;
+        }
+      }
+      kept.push_back(std::move(cs[i]));
+    }
+    if (ns) {
+      encNsUsed = 0;
+    } else {
+      encBudgetKept = kept.size();
+      encBudgetUsed = 0;
+    }
+    cs.swap(kept);
+    return;
+  }
   std::vector<double> hdeg;  // C20, step 5: the weighted degree of each variable in the short hard clauses
   bool hdegAny = false;      // C46: some hard clause has 2 or 3 literals, so some degree is not 0
   if (encOrderDegree != 0) {

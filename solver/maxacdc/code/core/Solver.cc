@@ -594,9 +594,7 @@ CRef Solver::simplePropagate(bool useLazy) {
     if (confl != CRef_Undef || softConflictFlag || falseLits.size() + costByLA >= UB ||
         !useLazy || !encLazy || lazyCons.empty())
       break;
-    if (!lazyNeedsRebuild && equivLits.size() == lazyEquivSynced &&
-        eliminatedVars.size() == lazyElimSynced && lazyOccVars >= lazyLiveVars() &&
-        lazyQhead >= trailRecord && !lazyLkTouched) {
+    if (!lazyNeedsSync() && lazyQhead >= trailRecord && !lazyLkTouched) {
       lazyQhead = trail.size();
       break;
     }
@@ -6693,9 +6691,7 @@ bool Solver::lookahead() {
   // int savedLevel = decisionLevel();
   do {
     if (encLazy && encLazyLk && qhead == trail.size() &&
-        (lazyNeedsRebuild || equivLits.size() != lazyEquivSynced ||
-         eliminatedVars.size() != lazyElimSynced || lazyOccVars < lazyLiveVars() ||
-         lazyQhead < trail.size())) {
+        (lazyNeedsSync() || lazyQhead < trail.size())) {
       if (lazyCheck(false, true)) {
         LHconfl = CRef_Core;
         lazyPreLkConflicts++;

@@ -1301,15 +1301,28 @@ class Solver {
   std::vector<Lit> lazyMHLits, lazyMSLits;
   bool lazyHasConj = false;
 
-  // Compiled live epoch state (rebuilt after equivLits / eliminatedVars / recover).
+  // Compiled live epoch state (rebuilt only when a variable in lazyLiveVarUsed is eliminated, or on recover).
   bool lazyNeedsRebuild = false;
   int lazyQhead = 0;
   int lazyOccVars = 0;
   int lazyMaxWatchedVar = -1;  // max Var index referenced by any live lazy watch/occurrence
-  bool lazyLkTouched = false;  // H1a: set when lookahead enqueues a var <= lazyMaxWatchedVar
-  int lazyEquivSynced = -1;
+  bool lazyLkTouched = false;  // set when lookahead/pre-search enqueues a var <= lazyMaxWatchedVar
   int lazyElimSynced = -1;
+  std::vector<uint8_t> lazyLiveVarUsed;  // 1 iff var is referenced by any live lazy constraint/escape/term
   uint32_t lazyEpoch = 0;
+  inline bool lazyNeedsSync() {
+    if (lazyNeedsRebuild || lazyOccVars < staticNbVars ||
+        lazyElimSynced < 0 || eliminatedVars.size() < lazyElimSynced)
+      return true;
+    if (eliminatedVars.size() != lazyElimSynced) {
+      for (int i = lazyElimSynced; i < eliminatedVars.size(); i++) {
+        const Var v = eliminatedVars[i];
+        if (v < (int)lazyLiveVarUsed.size() && lazyLiveVarUsed[v]) return true;
+      }
+      lazyElimSynced = eliminatedVars.size();
+    }
+    return false;
+  }
   std::vector<uint32_t> lazyHRepHead, lazyHRepPacked;
   std::vector<uint8_t> lazyHHasUndef;
   std::vector<uint32_t> lazySRepHead, lazySRepPacked;

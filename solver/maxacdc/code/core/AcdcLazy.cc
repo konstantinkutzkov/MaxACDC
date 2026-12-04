@@ -197,8 +197,8 @@ void Solver::lazyInit(std::vector<EncC>& cs, std::vector<Lit>& fix,
   lazyOccVars = 0;
   lazyMaxWatchedVar = -1;
   lazyLkTouched = false;
-  lazyEquivSynced = -1;
   lazyElimSynced = -1;
+  lazyLiveVarUsed.clear();
   lazyEpoch = 0;
   lazyViolCount.assign(lazyCons.size(), 0);
   lazyPromoted.assign(lazyCons.size(), 0);
@@ -242,11 +242,23 @@ void Solver::lazyRebuild() {
 
   // 1. Pre-compile flat live representatives for hard escape clauses (with dup bit).
   const uint32_t nH = lazyNumH();
+  // 1. Pre-compile live representatives for referenced hard escape clauses (with O(1) L0/live summaries
+  // so Step 3 avoids O(|H_i|^2) rescans on long hard clauses shared by many constraints).
+  struct ClauseSum {
+    uint32_t liveCnt = 0;
+    uint32_t l0TrueCnt = 0;
+    Lit onlyL0True = lit_Undef;
+    Lit live1 = lit_Undef;
+    Lit live2 = lit_Undef;
+    uint8_t hasDup = 0;
+  };
   const uint32_t nS = lazyNumS();
   lazyHRepHead.resize((size_t)nH + 1);
   lazyHRepPacked.clear();
+  std::vector<ClauseSum> hSum(nH);
   for (uint32_t hi = 0; hi < nH; hi++) {
     lazyHRepHead[hi] = (uint32_t)lazyHRepPacked.size();
+    ClauseSum& hs = hSum[hi];
     st++;
     for (uint32_t q = lazyMHHead[hi], qe = lazyMHHead[hi + 1]; q < qe; q++) {
       const Lit rl = liveRep(lazyMHLits[q]);
@@ -256,8 +268,19 @@ void Solver::lazyRebuild() {
         litStamp[li] = st;
         litPos[li] = (uint32_t)lazyHRepPacked.size();
         lazyHRepPacked.push_back(li);
+        if (isL0True(rl)) {
+          hs.onlyL0True = rl;
+          hs.l0TrueCnt++;
+        } else if (!isL0False(rl)) {
+          if (hs.liveCnt == 0)
+            hs.live1 = rl;
+          else if (hs.liveCnt == 1)
+            hs.live2 = rl;
+          hs.liveCnt++;
+        }
       } else {
         lazyHRepPacked[litPos[li]] |= kDupBit;
+        hs.hasDup = 1;
       }
     }
   }
@@ -267,8 +290,10 @@ void Solver::lazyRebuild() {
   lazySRepHead.resize((size_t)nS + 1);
   lazySRepPacked.clear();
   lazySHasUndef.assign(nS, 0);
+  std::vector<ClauseSum> sSum(nS);
   for (uint32_t si = 0; si < nS; si++) {
     lazySRepHead[si] = (uint32_t)lazySRepPacked.size();
+    ClauseSum& ss = sSum[si];
     st++;
     for (uint32_t q = lazyMSHead[si], qe = lazyMSHead[si + 1]; q < qe; q++) {
       const Lit rl = liveRep(lazyMSLits[q]);
@@ -281,8 +306,19 @@ void Solver::lazyRebuild() {
         litStamp[li] = st;
         litPos[li] = (uint32_t)lazySRepPacked.size();
         lazySRepPacked.push_back(li);
+        if (isL0True(rl)) {
+          ss.onlyL0True = rl;
+          ss.l0TrueCnt++;
+        } else if (!isL0False(rl)) {
+          if (ss.liveCnt == 0)
+            ss.live1 = rl;
+          else if (ss.liveCnt == 1)
+            ss.live2 = rl;
+          ss.liveCnt++;
+        }
       } else {
         lazySRepPacked[litPos[li]] |= kDupBit;
+        ss.hasDup = 1;
       }
     }
   }
@@ -312,6 +348,21 @@ void Solver::lazyRebuild() {
     bool deadCon = false;
     for (uint32_t ei = c.escBeg; ei < c.escEnd; ei++) {
       const uint32_t hi = lazyMasterEsc[ei];
+      const ClauseSum& hs = hSum[hi];
+      if (hs.l0TrueCnt >= 2 || (hs.l0TrueCnt == 1 && hs.onlyL0True != nrp)) continue;
+      if (hs.l0TrueCnt == 0 && !hs.hasDup) {
+        if (hs.liveCnt >= 2) {
+          tmpEsc.push_back(hi);
+          continue;
+        }
+        const bool canBlock = (hs.liveCnt == 1 && hs.live1 != nrp);
+        if (!canBlock) {
+          deadCon = true;
+          break;
+        }
+        tmpEsc.push_back(hi);
+        continue;
+      }
       bool permBlocked = false;
       bool canBlock = false;
       const uint32_t beg = lazyHRepHead[hi], end = lazyHRepHead[hi + 1];
@@ -366,6 +417,15 @@ void Solver::lazyRebuild() {
 
       for (uint32_t di = c.disjBeg; di < c.disjEnd; di++) {
         const uint32_t si = lazyMasterDisj[di];
+        const ClauseSum& ss = sSum[si];
+        if (ss.l0TrueCnt >= 2 || (ss.l0TrueCnt == 1 && ss.onlyL0True != nrp)) {
+          liveBound -= 1;
+          continue;
+        }
+        if (ss.l0TrueCnt == 0 && !ss.hasDup && ss.liveCnt >= 4) {
+          tmpDisj.push_back(si);
+          continue;
+        }
         bool permTrue = false;
         int nLive = 0;
         Lit onlyLit = lit_Undef;
@@ -532,41 +592,38 @@ void Solver::lazyRebuild() {
   lazyDisjNonEmpty = 0;
   lazyTermActiveCount = 0;
 
+  lazyLiveVarUsed.assign(nVarsLive, 0);
   int maxWVar = -1;
+  auto bumpW = [&](Var v) {
+    if (v > maxWVar) maxWVar = v;
+    if (v >= 0 && v < nVarsLive) lazyLiveVarUsed[v] = 1;
+  };
   for (uint32_t k = 0; k < (uint32_t)lazyLive.size(); k++) {
     const LazyLiveCon& c = lazyLive[k];
     lazyWatchPref[toInt(~c.pref)].push_back(LazyWatch{k, 1});
-    if (var(c.pref) > maxWVar) maxWVar = var(c.pref);
+    bumpW(var(c.pref));
     for (uint32_t s = c.termBeg; s < c.termEnd; s++) {
       const LazyFlatTerm& t = lazyTermPool[s];
       if (t.weight > 0) {
-        const Var tv = var(toLit((int)t.data));
-        if (tv > maxWVar) maxWVar = tv;
+        bumpW(var(toLit((int)t.data)));
       } else if (t.weight < 0) {
         const uint32_t beg = lazySRepHead[t.data], end = lazySRepHead[t.data + 1];
         for (uint32_t p = beg; p < end; p++) {
           const Lit q = toLit((int)(lazySRepPacked[p] & kIdxMask));
           if (q == c.pref || isL0False(q)) continue;
-          if (var(q) > maxWVar) maxWVar = var(q);
+          bumpW(var(q));
         }
       }
     }
   }
-  for (const auto& p : hPairs) {
-    const Var hv = var(toLit((int)p.first));
-    if (hv > maxWVar) maxWVar = hv;
-  }
-  for (const auto& p : disjPairs) {
-    const Var dv = var(toLit((int)p.first));
-    if (dv > maxWVar) maxWVar = dv;
-  }
+  for (const auto& p : hPairs) bumpW(var(toLit((int)p.first)));
+  for (const auto& p : disjPairs) bumpW(var(toLit((int)p.first)));
 
   lazyWatchPushes = 0;
   lazyWatchGcLimit = std::max<uint64_t>(262144ULL, 4ULL * ((uint64_t)lazyTermPool.size() + lazyLive.size()));
   lazyOccVars = nVarsLive;
   lazyMaxWatchedVar = maxWVar;
   lazyLkTouched = false;
-  lazyEquivSynced = equivLits.size();
   lazyElimSynced = eliminatedVars.size();
   lazyNeedsRebuild = false;
   lazyQhead = 0;
@@ -1421,12 +1478,7 @@ bool Solver::lazyCheck(bool inLookahead, bool ignoreEvery) {
     lazyLkChecks++;
   }
 
-  const int nVarsLive = lazyLiveVars();
-  (void)nVarsLive;
-  if (lazyNeedsRebuild || equivLits.size() != lazyEquivSynced ||
-      eliminatedVars.size() != lazyElimSynced || lazyOccVars < nVarsLive) {
-    lazyRebuild();
-  }
+  if (lazyNeedsSync()) lazyRebuild();
   if (lazyLive.empty() || lazyQhead >= trail.size()) {
     lazyLkTouched = false;
     return false;
@@ -1443,12 +1495,7 @@ bool Solver::lazyCheck(bool inLookahead, bool ignoreEvery) {
 
 bool Solver::lazyPropagateSimple() {
   if (!encLazy || lazyCons.empty()) return false;
-  const int nVarsLive = lazyLiveVars();
-  (void)nVarsLive;
-  if (lazyNeedsRebuild || equivLits.size() != lazyEquivSynced ||
-      eliminatedVars.size() != lazyElimSynced || lazyOccVars < nVarsLive) {
-    lazyRebuild();
-  }
+  if (lazyNeedsSync()) lazyRebuild();
   if (lazyLive.empty() || lazyQhead >= trail.size()) {
     lazyLkTouched = false;
     return false;

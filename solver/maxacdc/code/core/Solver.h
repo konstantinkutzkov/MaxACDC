@@ -867,14 +867,27 @@ class Solver {
   uint32_t lazyNumS() const { return lazyMSHead.empty() ? 0u : (uint32_t)lazyMSHead.size() - 1u; }
   int lazyLiveVars() const { return staticNbVars > 0 ? staticNbVars : nVars(); }
   bool lazyHasConj = false;
-  // Pre-compiled epoch representation & three-tier watched structures (rebuilt on equiv/elim/staticNbVars changes).
+  // Pre-compiled epoch representation & three-tier watched structures (rebuilt when a live lazy var is eliminated or on recover).
   int lazyOccVars = 0;
   int lazyMaxWatchedVar = -1;  // highest var in any live watchable literal; vars above skip in O(1)
   bool lazyLkTouched = false;  // 1-bit probe gate set when enqueueing var <= lazyMaxWatchedVar
-  int lazyEquivSynced = -1;
   int lazyElimSynced = -1;
+  std::vector<uint8_t> lazyLiveVarUsed;  // 1 iff var is referenced by any live lazy constraint/escape/term
   bool lazyNeedsRebuild = true;
   int lazyQhead = 0;
+  inline bool lazyNeedsSync() {
+    if (lazyNeedsRebuild || lazyOccVars < lazyLiveVars() ||
+        lazyElimSynced < 0 || eliminatedVars.size() < lazyElimSynced)
+      return true;
+    if (eliminatedVars.size() != lazyElimSynced) {
+      for (int i = lazyElimSynced; i < eliminatedVars.size(); i++) {
+        const Var v = eliminatedVars[i];
+        if (v < (int)lazyLiveVarUsed.size() && lazyLiveVarUsed[v]) return true;
+      }
+      lazyElimSynced = eliminatedVars.size();
+    }
+    return false;
+  }
   std::vector<uint32_t> lazyHRepHead, lazyHRepPacked;
   std::vector<uint32_t> lazySRepHead, lazySRepPacked;
   std::vector<uint8_t> lazySHasUndef;
