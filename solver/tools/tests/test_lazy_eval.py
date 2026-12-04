@@ -78,6 +78,14 @@ class LazyEvaluatorTest(unittest.TestCase):
             ["-acdc-encode", "-no-acdc-lazy-pre-prop"],
             ["-acdc-encode", "-acdc-lazy", "-acdc-warm=1"],
             ["-acdc-encode", "-acdc-lazy", "-drup"],
+            ["-acdc-encode", "-acdc-lazy", "-acdc-budget=1"],
+            ["-acdc-encode", "-acdc-lazy", "-acdc-nonstrict", "-acdc-nonstrict-budget=1"],
+            ["-acdc-encode", "-acdc-lazy", "-acdc-encode-dump"],
+            ["-acdc-encode", "-acdc-lazy", "-acdc-lazy-promote-cap=16"],
+            ["-acdc-encode", "-acdc-lazy-lift"],
+            ["-acdc-encode", "-no-acdc-lazy-lift"],
+            ["-acdc-encode", "-acdc-lazy-swap"],
+            ["-acdc-encode", "-no-acdc-lazy-swap"],
         ]
         for flags in bad_flag_sets:
             with self.subTest(flags=flags):

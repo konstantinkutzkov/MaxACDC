@@ -361,13 +361,14 @@ int main(int argc, char** argv) {
     // -no-pre disables the default pass; callers can still request projection by itself.
     const bool requestedLowDegree = std::find(argv + 1, argv + argc, std::string("-acdc-low-degree")) != argv + argc;
     bool requestedLazySub = false;
+    bool requestedPromoteCap = false;
     for (int i = 1; i < argc; i++) {
       const char* a = argv[i];
       if (a[0] == '-' && a[1] == '-') a++;
-      if (strncmp(a, "-acdc-lazy-", 11) == 0 || strncmp(a, "-no-acdc-lazy-", 14) == 0) {
+      if (strncmp(a, "-acdc-lazy-", 11) == 0 || strncmp(a, "-no-acdc-lazy-", 14) == 0)
         requestedLazySub = true;
-        break;
-      }
+      if (strncmp(a, "-acdc-lazy-promote-cap=", 23) == 0 || strcmp(a, "-acdc-lazy-promote-cap") == 0)
+        requestedPromoteCap = true;
     }
     parseOptions(argc, argv, true);
 
@@ -444,8 +445,16 @@ int main(int argc, char** argv) {
       printf("c acdc-lazy-* sub-options need -acdc-lazy\n");
       exit(1);
     }
+    if (requestedPromoteCap && S.encLazyPromote == 0) {
+      printf("c acdc-lazy-promote-cap needs a positive -acdc-lazy-promote\n");
+      exit(1);
+    }
     if (S.encLazy && (S.encWarm || drup || strlen(drup_file))) {
       printf("c acdc-lazy cannot go with -acdc-warm or DRUP\n");
+      exit(1);
+    }
+    if (S.encLazy && (S.encBudget > 0 || S.encNsBudget > 0 || S.encOrderDelay || S.encOrderDegree != 0 || S.encDump)) {
+      printf("c acdc-budget, -acdc-nonstrict-budget, -acdc-order-delay, -acdc-order-degree and -acdc-encode-dump need eager -acdc-encode (not -acdc-lazy)\n");
       exit(1);
     }
     // MaxACDC (C21): a switch that would have no effect stops the run, so that an omission on the

@@ -85,6 +85,17 @@ class WeightedLazyEvaluatorTest(unittest.TestCase):
             ["-acdc-lazy", "-acdc-encode-dump"],
             ["-acdc-lazy", "-acdc-dedup"],
             ["-acdc-lazy", "-acdc-max-terms=8"],
+            ["-acdc-lazy", "-acdc-budget=1"],
+            ["-acdc-lazy", "-acdc-nonstrict", "-acdc-nonstrict-budget=1"],
+            ["-acdc-lazy", "-acdc-esc-ticks=100"],
+            ["-acdc-esc-ticks=100"],
+            ["-acdc-lazy", "-acdc-lazy-promote-cap=16"],
+            ["-acdc-lazy-lift"],
+            ["-no-acdc-lazy-lift"],
+            ["-acdc-lazy-swap"],
+            ["-no-acdc-lazy-swap"],
+            ["-acdc-encode", "-acdc-lazy-lift"],
+            ["-acdc-encode", "-acdc-lazy-swap"],
         ]
         for flags in bad_flag_sets:
             with self.subTest(flags=flags):

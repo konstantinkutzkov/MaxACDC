@@ -62,12 +62,11 @@ struct EncSettings {
   bool dump = false, orderDelay = false, gateHardOnly = false;
   bool ns = false, delayMaxacdc = false, orientShort = false;
   double budget = 0, nsBudget = 0;
-  int maxDelay = -1, orderDegree = 0, maxTerms = 12, maxSets = 100000;
+  int maxDelay = -1, orderDegree = 0, maxTerms = 12;
   int lazyPromote = 0, lazyPromoteCap = 64;
   int measure = 0;     // C47 step 2: -acdc-budget-measure
   bool dedup = false;  // C47 step 2: -acdc-dedup
   int escTicks = 1000000000;  // C51: -acdc-esc-ticks
-  int escSeed = 1, escYield = 10000000;  // C51: -acdc-esc-seed, -acdc-esc-yield
 };
 static EncSettings kEnc;
 // Terminate by notifying the solver and back out gracefully. This is mainly to
@@ -162,12 +161,9 @@ void initialSolver(SimpSolver& solver, bool pre, int verb, bool drup = false,
   solver.encDelayMaxacdc = kEnc.delayMaxacdc;
   solver.encOrientShort = kEnc.orientShort;
   solver.encMaxTerms = kEnc.maxTerms;
-  solver.encMaxSets = kEnc.maxSets;
   solver.encMeasure = kEnc.measure;  // C47 step 2
   solver.encDedup = kEnc.dedup;
   solver.encEscTicksMax = (uint64_t)kEnc.escTicks;  // C51
-  solver.encEscSeed = (uint64_t)kEnc.escSeed;
-  solver.encEscYield = (uint64_t)kEnc.escYield;
 
   if (!pre) {
     solver.eliminate(true);
@@ -549,18 +545,18 @@ int main(int argc, char** argv) {
                                     "With -acdc-lazy-promote, maximum plain clauses per promoted constraint.",
                                     64, IntRange(1, INT32_MAX));
     BoolOption acdc_dump("WMAXACDC", "acdc-encode-dump",
-                         "With -acdc-encode, print the formula the constraints are computed "
+                         "With eager -acdc-encode, print the formula the constraints are computed "
                          "from, the constraints and every clause written (C41).",
                          false);
     DoubleOption acdc_budget("WMAXACDC", "acdc-budget",
-                             "With -acdc-encode, keep the constraints with the smallest estimated "
+                             "With eager -acdc-encode, keep the constraints with the smallest estimated "
                              "encodings until they reach <k> times the formula's clauses; 0 keeps "
                              "all (C41, as MaxACDC's C20).",
                              0, DoubleRange(0, true, 1e9, true));
     IntOption acdc_max_delay("WMAXACDC", "acdc-max-delay",
-                             "With -acdc-encode, keep only the constraints that can act after at "
-                             "most <D> literals: the fewest terms whose weight exceeds the bound, "
-                             "plus the escapes; -1 keeps all (C41, as MaxACDC's C20).",
+                             "With -acdc-encode or -acdc-lazy, keep only the constraints that can act "
+                             "after at most <D> literals: the fewest terms whose weight exceeds the "
+                             "bound, plus the escapes (hitting-set gated in lazy mode); -1 keeps all.",
                              -1, IntRange(-1, INT32_MAX));
     BoolOption acdc_order_delay("WMAXACDC", "acdc-order-delay",
                                 "With -acdc-budget, fill the budget by delay and then size, "
@@ -572,19 +568,18 @@ int main(int argc, char** argv) {
                                 "first, -1 lowest first, 0 off (C41, as MaxACDC's C20).",
                                 0, IntRange(-1, 1));
     BoolOption acdc_gate_hard_only("WMAXACDC", "acdc-gate-hard-only",
-                                   "With -acdc-max-delay, apply the delay gate and the order by "
-                                   "delay only when the formula has hard clauses (C41, as "
-                                   "MaxACDC's C20).",
+                                   "With -acdc-max-delay, apply the delay gate only when the "
+                                   "formula has hard clauses (C41, as MaxACDC's C20).",
                                    false);
     BoolOption acdc_nonstrict("WMAXACDC", "acdc-nonstrict",
-                              "With -acdc-encode, also give every variable the non-strict "
+                              "With -acdc-encode or -acdc-lazy, also give every variable the non-strict "
                               "constraint of its non-preferred literal (C41, as MaxACDC's C33).",
                               false);
     DoubleOption acdc_nonstrict_budget("WMAXACDC", "acdc-nonstrict-budget",
-                                       "With -acdc-nonstrict, keep the non-strict constraints with "
-                                       "the smallest estimated encodings until they reach <k> times "
-                                       "the formula's clauses, apart from -acdc-budget; 0 keeps all "
-                                       "(C41, as MaxACDC's C33).",
+                                       "With eager -acdc-encode -acdc-nonstrict, keep the non-strict "
+                                       "constraints with the smallest estimated encodings until they "
+                                       "reach <k> times the formula's clauses, apart from -acdc-budget; "
+                                       "0 keeps all (C41, as MaxACDC's C33).",
                                        0, DoubleRange(0, true, 1e9, true));
     BoolOption acdc_delay_maxacdc("WMAXACDC", "acdc-delay-maxacdc",
                                   "With -acdc-max-delay, MaxACDC's delay: floor(bound / gcd of the "
@@ -592,19 +587,15 @@ int main(int argc, char** argv) {
                                   "weights (C41).",
                                   false);
     BoolOption acdc_orient_short("WMAXACDC", "acdc-orient-short",
-                                 "With -acdc-encode, orient each variable by its unit and binary "
-                                 "soft clauses only, the rule until 21 Nov; by default every soft "
-                                 "clause of two or more literals counts (C43, as MaxACDC).",
+                                 "With -acdc-encode or -acdc-lazy, orient each variable by its unit and "
+                                 "binary soft clauses only; by default every soft clause of two or more "
+                                 "literals counts (C43, as MaxACDC).",
                                  false);
     IntOption acdc_max_terms("WMAXACDC", "acdc-max-terms",
-                             "With -acdc-encode, a constraint with unequal weights and more terms "
+                             "With eager -acdc-encode, a constraint with unequal weights and more terms "
                              "keeps its <n> heaviest, with the same bound, and the plain form "
                              "(C41, as tools/acdcw.py).",
                              12, IntRange(1, INT32_MAX));
-    IntOption acdc_max_sets("WMAXACDC", "acdc-max-sets",
-                            "With -acdc-encode, a cut constraint keeps fewer terms while it has "
-                            "more than <n> minimal sets (C41, as tools/acdcw.py).",
-                            100000, IntRange(1, INT32_MAX));
 
     IntOption acdc_budget_measure("WMAXACDC", "acdc-budget-measure",
                                   "With -acdc-budget or -acdc-nonstrict-budget, the size the budget "
@@ -613,31 +604,27 @@ int main(int argc, char** argv) {
                                   "budget times the formula's (C47, as MaxACDC).",
                                   0, IntRange(0, 1));
     BoolOption acdc_dedup("WMAXACDC", "acdc-dedup",
-                          "With -acdc-encode, write each identical clause once (C47, as MaxACDC).", false);
+                          "With eager -acdc-encode, write each identical clause once (C47, as MaxACDC).", false);
     IntOption acdc_esc_ticks("WMAXACDC", "acdc-esc-ticks",
-                             "With -acdc-encode, a safety net for the escape tests: the propagation ticks "
-                             "they may spend, past which no test starts and the escape stays in its "
-                             "constraint (C51, as MaxACDC; WMaxCDCL bounds each of its simplifications by "
-                             "10^9 ticks); 0: none.",
+                             "With eager -acdc-encode, a safety net for the escape tests: the propagation "
+                             "ticks they may spend, past which no test starts and the escape stays in its "
+                             "constraint (C51); 0: none.",
                              1000000000, IntRange(0, INT32_MAX));
-    IntOption acdc_esc_seed("WMAXACDC", "acdc-esc-seed",
-                            "With -acdc-encode, the seed of the escape tests' random order (C51, as MaxACDC).",
-                            1, IntRange(0, INT32_MAX));
-    IntOption acdc_esc_yield("WMAXACDC", "acdc-esc-yield",
-                             "With -acdc-encode, a phase of escape tests stops when its yield is predicted "
-                             "below one result per <n> propagation ticks (C51, as MaxACDC); 0: never.",
-                             10000000, IntRange(0, INT32_MAX));
 
     // -no-pre disables the default pass; callers can still request projection by itself.
     const bool requestedLowDegree = std::find(argv + 1, argv + argc, std::string("-acdc-low-degree")) != argv + argc;
     bool requestedLazySub = false;
+    bool requestedPromoteCap = false;
+    bool requestedEscTicks = false;
     for (int i = 1; i < argc; i++) {
       const char* a = argv[i];
       if (a[0] == '-' && a[1] == '-') a++;
-      if (strncmp(a, "-acdc-lazy-", 11) == 0 || strncmp(a, "-no-acdc-lazy-", 14) == 0) {
+      if (strncmp(a, "-acdc-lazy-", 11) == 0 || strncmp(a, "-no-acdc-lazy-", 14) == 0)
         requestedLazySub = true;
-        break;
-      }
+      if (strncmp(a, "-acdc-lazy-promote-cap=", 23) == 0 || strcmp(a, "-acdc-lazy-promote-cap") == 0)
+        requestedPromoteCap = true;
+      if (strncmp(a, "-acdc-esc-ticks=", 16) == 0 || strcmp(a, "-acdc-esc-ticks") == 0)
+        requestedEscTicks = true;
     }
     parseOptions(argc, argv, true);
 
@@ -679,12 +666,9 @@ int main(int argc, char** argv) {
     kEnc.delayMaxacdc = acdc_delay_maxacdc;
     kEnc.orientShort = acdc_orient_short;
     kEnc.maxTerms = acdc_max_terms;
-    kEnc.maxSets = acdc_max_sets;
     kEnc.measure = acdc_budget_measure;  // C47 step 2
     kEnc.dedup = acdc_dedup;
     kEnc.escTicks = acdc_esc_ticks;  // C51
-    kEnc.escSeed = acdc_esc_seed;
-    kEnc.escYield = acdc_esc_yield;
     {
       const bool active = kEnc.on || kEnc.lazy;
       const char* bad = nullptr;
@@ -692,10 +676,15 @@ int main(int argc, char** argv) {
         bad = "acdc-encode and acdc-lazy cannot be used together";
       else if (requestedLazySub && !kEnc.lazy)
         bad = "acdc-lazy-* switches need -acdc-lazy";
-      else if ((kEnc.dump || kEnc.maxTerms != 12 || kEnc.maxSets != 100000 || kEnc.dedup) && !kEnc.on)
-        bad = "acdc-encode-dump, acdc-max-terms, acdc-max-sets and acdc-dedup need -acdc-encode";
-      else if ((kEnc.budget > 0 || kEnc.maxDelay >= 0 || kEnc.orderDelay ||
-                kEnc.orderDegree != 0 || kEnc.ns || kEnc.delayMaxacdc || kEnc.orientShort) &&
+      else if (requestedPromoteCap && kEnc.lazyPromote == 0)
+        bad = "acdc-lazy-promote-cap needs a positive -acdc-lazy-promote";
+      else if ((kEnc.dump || kEnc.budget > 0 || kEnc.nsBudget > 0 || kEnc.orderDelay ||
+                kEnc.orderDegree != 0 || kEnc.measure != 0 || kEnc.maxTerms != 12 ||
+                kEnc.dedup || requestedEscTicks) && !kEnc.on)
+        bad = "acdc-encode-dump, acdc-budget, acdc-nonstrict-budget, acdc-order-delay, "
+              "acdc-order-degree, acdc-budget-measure, acdc-max-terms, acdc-dedup and "
+              "acdc-esc-ticks need eager -acdc-encode";
+      else if ((kEnc.maxDelay >= 0 || kEnc.ns || kEnc.delayMaxacdc || kEnc.orientShort) &&
                !active)
         bad = "the switches of the encoder need -acdc-encode or -acdc-lazy";
       else if (kEnc.gateHardOnly && kEnc.maxDelay < 0)
