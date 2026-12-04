@@ -1310,7 +1310,11 @@ class Solver {
   int lazyQhead = 0;
   int lazyOccVars = 0;
   int lazyMaxWatchedVar = -1;  // max Var index referenced by any live lazy watch/occurrence
-  bool lazyLkTouched = false;  // set when lookahead/pre-search enqueues a var <= lazyMaxWatchedVar
+  uint32_t lazyLitFlagsSz = 0;  // 0 when no live lazy watches (plain WMaxCDCL takes 1 compare)
+  std::vector<uint8_t> lazyLitFlags;  // exact per-literal bitmask of non-empty live watch buckets
+  std::vector<uint32_t> lazyLitEscCnt, lazyLitDisjCnt;  // active clause refcounts per literal
+  bool lazyHasTermLit = false;
+  bool lazyLkTouched = false;  // set when lookahead/pre-search enqueues a literal with lazyLitFlags[l] != 0
   int lazyElimSynced = -1;
   std::vector<uint8_t> lazyLiveVarUsed;  // 1 iff var is referenced by any live lazy constraint/escape/term
   uint32_t lazyEpoch = 0;
@@ -1327,6 +1331,9 @@ class Solver {
     }
     return false;
   }
+  inline bool lazyNeedScan() {
+    return !lazyCons.empty() && (lazyQhead < trail.size() || lazyNeedsSync());
+  }
   std::vector<uint32_t> lazyHRepHead, lazyHRepPacked;
   std::vector<uint8_t> lazyHHasUndef;
   std::vector<uint32_t> lazySRepHead, lazySRepPacked;
@@ -1342,7 +1349,7 @@ class Solver {
   std::vector<std::vector<LazyTermWatch>> lazyWatchTermLit, lazyWatchDisj, lazyWatchConjLit;
   std::vector<uint64_t> lazyEscActiveBits, lazyDisjActiveBits;
   uint32_t lazyEscNonEmpty = 0, lazyDisjNonEmpty = 0, lazyTermActiveCount = 0;
-  uint64_t lazyWatchPushes = 0, lazyWatchGcLimit = 262144;
+  uint64_t lazyWatchStale = 0, lazyWatchGcLimit = 262144;
 
   // On-demand promotion state (reset cleanly on cancelUntilBeginning).
   std::vector<uint32_t> lazyViolCount;
@@ -1396,6 +1403,11 @@ class Solver {
   bool lazyEscUnblocked(uint32_t hi, Lit rp) const;
   bool lazyTermNonTrue(const LazyFlatTerm& t, Lit rp, Lit& watchLit) const;
   void lazyAttachTermWatch(uint32_t k, uint32_t slot, const LazyFlatTerm& t, Lit watchLit, uint32_t gen);
+  void lazyPushPrefWatch(uint32_t li, LazyWatch w);
+  void lazyActivateEsc(uint32_t hi);
+  void lazyDeactivateEsc(uint32_t hi);
+  void lazyActivateDisj(uint32_t si);
+  void lazyDeactivateDisj(uint32_t si);
   int lazyTryEnterEscOrTerms(uint32_t k, uint32_t excludeEsc, uint32_t keepEsc, bool inLookahead,
                              int propMode, bool multilocks, vec<Lit>* amoTrueLits);
   int lazyWakeTerm(uint32_t k, uint32_t slot, bool inLookahead, int propMode, bool multilocks,

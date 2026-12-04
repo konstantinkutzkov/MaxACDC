@@ -281,8 +281,10 @@ void Solver::moreLookahead() {
       if (!encLazy || !encLazyLk) break;
       if (!lazyLkTouched) {
 #ifndef NDEBUG
-        for (int _li = lazyQhead; _li < trail.size(); _li++)
-          assert(var(trail[_li]) > lazyMaxWatchedVar);
+        for (int _li = lazyQhead; _li < trail.size(); _li++) {
+          const uint32_t _ti = (uint32_t)toInt(trail[_li]);
+          assert(_ti >= lazyLitFlagsSz || lazyLitFlags[_ti] == 0);
+        }
 #endif
         lazyQhead = trail.size();
         lazyLkSkipped++;
@@ -386,7 +388,7 @@ bool Solver::uncheckedEnqueueForLKMultilocks(Lit p, CRef from) {
   vardata[v].level = decisionLevel() + 1;
   vardata[v].index = trail.size();
   trail.push_(p);
-  if (v <= lazyMaxWatchedVar) lazyLkTouched = true;
+  if ((uint32_t)toInt(p) < lazyLitFlagsSz && lazyLitFlags[toInt(p)]) lazyLkTouched = true;
 
   // Handle the unlock logical:
   if (isSoftLits(v)) {
@@ -1051,8 +1053,10 @@ void Solver::lookaheadMultilocks() {
       if (!encLazy || !encLazyLk) break;
       if (!lazyLkTouched) {
 #ifndef NDEBUG
-        for (int _li = lazyQhead; _li < trail.size(); _li++)
-          assert(var(trail[_li]) > lazyMaxWatchedVar);
+        for (int _li = lazyQhead; _li < trail.size(); _li++) {
+          const uint32_t _ti = (uint32_t)toInt(trail[_li]);
+          assert(_ti >= lazyLitFlagsSz || lazyLitFlags[_ti] == 0);
+        }
 #endif
         lazyQhead = trail.size();
         lazyLkSkipped++;

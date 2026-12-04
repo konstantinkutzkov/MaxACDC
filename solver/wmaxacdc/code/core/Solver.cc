@@ -605,7 +605,7 @@ void Solver::simpleUncheckEnqueue(Lit p, CRef from) {
   vardata[v].level = decisionLevel() + 1;
   vardata[var(p)].index = trail.size();
   trail.push_(p);
-  if (v <= lazyMaxWatchedVar) lazyLkTouched = true;
+  if ((uint32_t)toInt(p) < lazyLitFlagsSz && lazyLitFlags[toInt(p)]) lazyLkTouched = true;
 
   if (isSoftLits(v) &&
       value(softLits[v]) == l_False) {  // a soft clause is falsified
@@ -4019,7 +4019,8 @@ lbool Solver::search(int& nof_conflicts) {
     LHconfl = CRef_Undef;
     CRef confl = lPropagate();
     if (confl == CRef_Undef && !softConflictFlag && encLazy &&
-        (encLazyPreLk || encLazyLk) && qhead == trail.size() && lazyCheck(false)) {
+        (encLazyPreLk || encLazyLk) && qhead == trail.size() && lazyNeedScan() &&
+        lazyCheck(false)) {
       confl = CRef_Lazy;
       lazyPreLkConflicts++;
     }
@@ -4054,7 +4055,7 @@ lbool Solver::search(int& nof_conflicts) {
         }
       }
       if (confl == CRef_Undef && !softConflictFlag && encLazy &&
-          qhead == trail.size() && lazyCheck(false)) {
+          qhead == trail.size() && lazyNeedScan() && lazyCheck(false)) {
         confl = CRef_Lazy;
       }
     }
@@ -4415,7 +4416,7 @@ bool Solver::uncheckedEnqueueForLK(Lit p, CRef from) {
   vardata[v].reason = from;
   vardata[v].level = decisionLevel() + 1;
   trail.push_(p);
-  if (v <= lazyMaxWatchedVar) lazyLkTouched = true;
+  if ((uint32_t)toInt(p) < lazyLitFlagsSz && lazyLitFlags[toInt(p)]) lazyLkTouched = true;
   LAM_PRINT(LOOKAHEAD, "  propagate %s reason %d\n", lit2str(p), from);
 
   if (isSoftLits(v)) {

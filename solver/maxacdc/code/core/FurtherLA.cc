@@ -176,8 +176,10 @@ bool Solver::propagateSoftLitForLK(Lit p, Core& core) {
   if (confl == CRef_Undef && falseVar == var_Undef && encLazy && encLazyLk) {
     if (!lazyLkTouched) {
 #ifndef NDEBUG
-      for (int _li = lazyQhead; _li < trail.size(); _li++)
-        assert(var(trail[_li]) > lazyMaxWatchedVar);
+      for (int _li = lazyQhead; _li < trail.size(); _li++) {
+        const uint32_t _ti = (uint32_t)toInt(trail[_li]);
+        assert(_ti >= lazyLitFlagsSz || lazyLitFlags[_ti] == 0);
+      }
 #endif
       lazyQhead = trail.size();
       lazyLkSkipped++;

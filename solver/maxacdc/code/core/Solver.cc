@@ -650,7 +650,7 @@ bool Solver::simpleUncheckEnqueue(Lit p, CRef from) {
   vardata[v].level = decisionLevel() + 1;
   vardata[v].index = trail.size();
   trail.push_(p);
-  if (v <= lazyMaxWatchedVar) lazyLkTouched = true;
+  if ((uint32_t)toInt(p) < lazyLitFlagsSz && lazyLitFlags[toInt(p)]) lazyLkTouched = true;
 
   if (auxiVar(v) &&
       value(softLits[v]) == l_False) {  // a soft clause is falsified
@@ -5910,7 +5910,7 @@ bool Solver::uncheckedEnqueueForLK(Lit p, CRef from) {
   vardata[v].level = decisionLevel() + 1;
   vardata[v].index = trail.size();
   trail.push_(p);
-  if (v <= lazyMaxWatchedVar) lazyLkTouched = true;
+  if ((uint32_t)toInt(p) < lazyLitFlagsSz && lazyLitFlags[toInt(p)]) lazyLkTouched = true;
 
   if (auxiVar(v) &&
       value(softLits[v]) == l_False) {  // a soft clause is falsified
@@ -6876,8 +6876,10 @@ bool Solver::lookahead_() {
     if (confl == CRef_Undef && falseVar == var_Undef && encLazy && encLazyLk) {
       if (!lazyLkTouched) {
 #ifndef NDEBUG
-        for (int _li = lazyQhead; _li < trail.size(); _li++)
-          assert(var(trail[_li]) > lazyMaxWatchedVar);
+        for (int _li = lazyQhead; _li < trail.size(); _li++) {
+          const uint32_t _ti = (uint32_t)toInt(trail[_li]);
+          assert(_ti >= lazyLitFlagsSz || lazyLitFlags[_ti] == 0);
+        }
 #endif
         lazyQhead = trail.size();
         lazyLkSkipped++;
@@ -7887,7 +7889,7 @@ void Solver::simpleuncheckedEnqueueForLK(Lit p, CRef from) {
   vardata[v].level = decisionLevel() + 1;
   vardata[v].index = trail.size();
   trail.push_(p);
-  if (v <= lazyMaxWatchedVar) lazyLkTouched = true;
+  if ((uint32_t)toInt(p) < lazyLitFlagsSz && lazyLitFlags[toInt(p)]) lazyLkTouched = true;
 }
 
 CRef Solver::simplepropagateForLK() {

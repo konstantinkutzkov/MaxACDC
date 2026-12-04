@@ -873,8 +873,12 @@ class Solver {
   bool lazyHasConj = false;
   // Pre-compiled epoch representation & three-tier watched structures (rebuilt when a live lazy var is eliminated or on recover).
   int lazyOccVars = 0;
-  int lazyMaxWatchedVar = -1;  // highest var in any live watchable literal; vars above skip in O(1)
-  bool lazyLkTouched = false;  // 1-bit probe gate set when enqueueing var <= lazyMaxWatchedVar
+  int lazyMaxWatchedVar = -1;  // highest var in any live watchable literal
+  uint32_t lazyLitFlagsSz = 0;  // 0 when no live lazy watches (plain MaxCDCL takes 1 compare)
+  std::vector<uint8_t> lazyLitFlags;  // exact per-literal bitmask of non-empty live watch buckets
+  std::vector<uint32_t> lazyLitEscCnt, lazyLitDisjCnt;  // active clause refcounts per literal
+  bool lazyHasTermLit = false;
+  bool lazyLkTouched = false;  // 1-bit probe gate set when enqueueing a literal with lazyLitFlags[l] != 0
   int lazyElimSynced = -1;
   std::vector<uint8_t> lazyLiveVarUsed;  // 1 iff var is referenced by any live lazy constraint/escape/term
   bool lazyNeedsRebuild = true;
@@ -908,7 +912,7 @@ class Solver {
   std::vector<std::vector<LazyTermWatch>> lazyWatchConjLit;
   std::vector<uint64_t> lazyEscActiveBits, lazyDisjActiveBits;
   uint32_t lazyEscNonEmpty = 0, lazyDisjNonEmpty = 0, lazyTermActiveCount = 0;
-  uint64_t lazyWatchPushes = 0, lazyWatchGcLimit = 262144, lazyWatchGcs = 0;
+  uint64_t lazyWatchStale = 0, lazyWatchGcLimit = 262144, lazyWatchGcs = 0;
   std::vector<std::pair<uint32_t, Lit>> lazyReplSlots;
   std::vector<Lit> lazyEscLits;
   std::vector<LazyTerm> lazyTerms;
@@ -945,8 +949,13 @@ class Solver {
   bool lazyPromClauseSeenOrInsert(const vec<Lit>& ps);
   bool lazyEscUnblocked(uint32_t hi, Lit pref) const;
   bool lazyTermNonTrue(const LazyFlatTerm& t, Lit pref, Lit& conjLit) const;
-  void lazyClearTermsWatch(LazyLiveCon& c);
+  void lazyClearTermsWatch(LazyLiveCon& c, uint32_t excludeSlot = UINT32_MAX);
   void lazyAttachTermWatch(uint32_t k, uint32_t slot, uint32_t gen, Lit conjLit);
+  void lazyPushPrefWatch(uint32_t li, LazyWatch w);
+  void lazyActivateEsc(uint32_t hi);
+  void lazyDeactivateEsc(uint32_t hi);
+  void lazyActivateDisj(uint32_t si);
+  void lazyDeactivateDisj(uint32_t si);
   int lazyEmitPreUnit(Lit imp);
   int lazyForceEscapeSimple(uint32_t k, uint32_t onlyEscIdx);
   int lazyForceTermsSimple(uint32_t k, int32_t slack);

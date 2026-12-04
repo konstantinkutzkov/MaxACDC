@@ -1716,10 +1716,11 @@ bool Solver::encInit() {
       if (!singleFlipPref.empty() && bound < 0) singleFlipPref[toInt(c.pref)] = 1;
       (nonstrict ? ns : cs).push_back(std::move(c));  // C46: moved, not copied
     }
-    if (encLazy && encLazySwap) {
+    const bool hitRoundCap = encLazy && encRounds >= 16 && (encRounds >= 128 || cpuTime() - t0 >= 5.0);
+    if (encLazy && encLazySwap && (fix.empty() || hitRoundCap)) {
       // Corollary 4: pair-swap domination on binary hard mutexes H |= (~a v ~b).
-      // Uses the exact same global ordering (X < A_fn < A_rel) and preferred literals prefLit[v],
-      // evaluated over original (H_orig, S_orig) with virtual F_ij clauses appended to H / S.
+      // Run once single-flip Pass 3 reaches fixed point (or on the final capped round), using the exact
+      // same global ordering (X < A_fn < A_rel) and preferred literals prefLit[v] over (H_orig, S_orig).
       constexpr size_t kMaxSwapPairs = 100000;
       constexpr uint64_t kMaxSwapWork = 4000000;
       constexpr uint64_t kMaxSwapCons = 25000;
@@ -1731,8 +1732,6 @@ bool Solver::encInit() {
         const int64_t tier = isLifted.empty() ? 0 : (int64_t)isLifted[v];
         return tier * (int64_t)n + (int64_t)v;
       };
-      std::vector<uint8_t> swapFixed(2 * (size_t)n, 0);
-      for (Lit u : fix) swapFixed[toInt(u)] = 1;
       std::vector<std::pair<int, int>> pairs;
       for (size_t hi = 0; hi < origHardSz; hi++) {
         if (H[hi].size() != 2) continue;
@@ -1743,6 +1742,9 @@ bool Solver::encInit() {
         if (ordRank(va) > ordRank(vb)) std::swap(a, b);
         pairs.emplace_back(toInt(a), toInt(b));
       }
+      if (!pairs.empty()) {
+      std::vector<uint8_t> swapFixed(2 * (size_t)n, 0);
+      for (Lit u : fix) swapFixed[toInt(u)] = 1;
       std::sort(pairs.begin(), pairs.end());
       pairs.erase(std::unique(pairs.begin(), pairs.end()), pairs.end());
       auto hLen = [&](size_t li) -> size_t { return hocc.head[li + 1] - hocc.head[li]; };
@@ -2027,6 +2029,7 @@ bool Solver::encInit() {
         }
       }
 
+      if (fix.empty() || hitRoundCap) {
       std::vector<SwapCand*> chosen;
       for (int siSrc : touchedSrc) {
         if (swapFixed[siSrc ^ 1]) continue;
@@ -2103,6 +2106,8 @@ bool Solver::encInit() {
         (cand.nonstrict ? ns : cs).push_back(std::move(c));
         encSwapCons++;
       }
+      }
+      }
     }
     lap(3);
     if (encDormant() && !encLazy) {  // dormant warm mode: no literal set at level 0
@@ -2114,7 +2119,7 @@ bool Solver::encInit() {
       encEscDead = deadRound;
       break;
     }
-    if (encLazy && encRounds >= 16 && (encRounds >= 128 || cpuTime() - t0 >= 5.0)) {  // cap cascading unit-only rounds in lazy mode
+    if (hitRoundCap) {  // cap cascading unit-only rounds in lazy mode
       encEscDead = deadRound;
       lazyFix.swap(fix);
       break;
