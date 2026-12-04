@@ -1670,6 +1670,43 @@ bool Solver::encInit() {
           }
           continue;
         }
+        if (encLazy) {  // void_gate (exact dual of void_alo): escape E where (pref v ~r) in H for all r in E \ {~pref}
+          if (++binStamp == 0) {
+            std::fill(binMark.begin(), binMark.end(), 0);
+            binStamp = 1;
+          }
+          bool anyBinPref = false;
+          const size_t pi = (size_t)toInt(c.pref);
+          for (uint32_t q = hocc.head[pi], qe = hocc.head[pi + 1]; q < qe; q++) {
+            const int i = hocc.data[q];
+            if (H[i].size() != 2) continue;
+            const Lit ql = H[i][0] == c.pref ? H[i][1] : H[i][0];
+            binMark[toInt(~ql)] = binStamp;
+            anyBinPref = true;
+          }
+          if (anyBinPref) {
+            bool gateVoid = false;
+            for (int i : c.esc) {
+              bool allForcedFalse = false;
+              for (Lit r : H[i]) {
+                if (r == ~c.pref) continue;
+                if (binMark[toInt(r)] != binStamp) {
+                  allForcedFalse = false;
+                  break;
+                }
+                allForcedFalse = true;
+              }
+              if (allForcedFalse) {
+                gateVoid = true;
+                break;
+              }
+            }
+            if (gateVoid) {
+              (nonstrict ? encNsVoid : encVoidAlo)++;
+              continue;
+            }
+          }
+        }
       }
       if (encDump) {
         snprintf(line, sizeof line, "c acdc-enc %s %d %s pref %d bound %d\n", tag, v + 1, kind, dimacs(c.pref),
@@ -2912,14 +2949,30 @@ void Solver::encSelect(std::vector<EncC>& cs, const std::vector<std::vector<Lit>
       return false;
     };
 
+    std::vector<uint8_t> varHasSoft;
+    if (encDelayBound >= 0) {
+      varHasSoft.assign((size_t)nVars(), 0);
+      for (const auto& sc : S)
+        for (Lit q : sc)
+          if (var(q) < nVars()) varHasSoft[var(q)] = 1;
+    }
+
     std::vector<EncC> kept;
     kept.reserve(cs.size());
     for (size_t i = 0; i < cs.size(); i++) {
       if (encDelayBound >= 0) {
         const int64_t base = encDelayBase(cs[i]);
-        if (base == INT64_MAX || base > encDelayBound || !escHitSetAtMost(cs[i], encDelayBound - base)) {
+        if (base == INT64_MAX || base > encDelayBound) {
           (ns ? encNsGateDropped : encGateDropped)++;
           continue;
+        }
+        const int64_t escCap = encDelayBound - base;
+        if ((int64_t)cs[i].esc.size() > escCap) {
+          const int64_t hsCap = varHasSoft[var(cs[i].pref)] ? escCap : std::min<int64_t>(escCap, 1);
+          if (!escHitSetAtMost(cs[i], hsCap)) {
+            (ns ? encNsGateDropped : encGateDropped)++;
+            continue;
+          }
         }
       }
       kept.push_back(std::move(cs[i]));

@@ -1467,6 +1467,9 @@ void Solver::encInit() {
       });
     }
     lap(2);
+    std::vector<uint32_t> gateMark;
+    uint32_t gateStamp = 0;
+    if (encLazy) gateMark.assign(2 * (size_t)n, 0);
     // pass 3: the constraints finished in the order of the variables
     for (auto& it : items) {
       if (!it.isCons) {
@@ -1540,6 +1543,41 @@ void Solver::encInit() {
             dumpLines += line;
           }
           continue;
+        }
+        if (encLazy) {  // void_gate (exact dual of void_alo): escape E where (pref v ~r) in H for all r in E \ {~pref}
+          if (++gateStamp == 0) {
+            std::fill(gateMark.begin(), gateMark.end(), 0);
+            gateStamp = 1;
+          }
+          bool anyBinPref = false;
+          for (int i : hocc[toInt(c.pref)]) {
+            if (H[i].size() != 2) continue;
+            const Lit q = H[i][0] == c.pref ? H[i][1] : H[i][0];
+            gateMark[toInt(~q)] = gateStamp;
+            anyBinPref = true;
+          }
+          if (anyBinPref) {
+            bool gateVoid = false;
+            for (int i : c.esc) {
+              bool allForcedFalse = false;
+              for (Lit r : H[i]) {
+                if (r == ~c.pref) continue;
+                if (gateMark[toInt(r)] != gateStamp) {
+                  allForcedFalse = false;
+                  break;
+                }
+                allForcedFalse = true;
+              }
+              if (allForcedFalse) {
+                gateVoid = true;
+                break;
+              }
+            }
+            if (gateVoid) {
+              (nonstrict ? encNsVoid : encVoidAlo)++;
+              continue;
+            }
+          }
         }
       }
       if (encDump) {
@@ -2608,14 +2646,30 @@ void Solver::encSelect(std::vector<EncC>& cs, const std::vector<std::vector<Lit>
       return false;
     };
 
+    std::vector<uint8_t> varHasSoft;
+    if (encDelayBound >= 0) {
+      varHasSoft.assign((size_t)nVars(), 0);
+      for (const auto& sc : S)
+        for (Lit q : sc)
+          if (var(q) < nVars()) varHasSoft[var(q)] = 1;
+    }
+
     std::vector<EncC> kept;
     kept.reserve(cs.size());
     for (size_t i = 0; i < cs.size(); i++) {
       if (encDelayBound >= 0) {
         const int64_t base = encDelayBase(cs[i]);
-        if (base == INT64_MAX || base > encDelayBound || !escHitSetAtMost(cs[i], encDelayBound - base)) {
+        if (base == INT64_MAX || base > encDelayBound) {
           (ns ? encNsGateDropped : encGateDropped)++;
           continue;
+        }
+        const int64_t escCap = encDelayBound - base;
+        if ((int64_t)cs[i].esc.size() > escCap) {
+          const int64_t hsCap = varHasSoft[var(cs[i].pref)] ? escCap : std::min<int64_t>(escCap, 1);
+          if (!escHitSetAtMost(cs[i], hsCap)) {
+            (ns ? encNsGateDropped : encGateDropped)++;
+            continue;
+          }
         }
       }
       kept.push_back(std::move(cs[i]));
