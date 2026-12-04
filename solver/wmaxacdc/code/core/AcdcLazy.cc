@@ -2337,6 +2337,8 @@ void Solver::lazyPrint() const {
          ", \"watch_gc\": %" PRIu64 ", \"promote_k\": %d, \"promote_cap\": %d"
          ", \"promoted\": %" PRIu64 ", \"promote_clauses\": %" PRIu64
          ", \"promote_skipped\": %" PRIu64 ", \"promote_dups\": %" PRIu64
+         ", \"lift_tseit\": %" PRIu64 ", \"lift_1h\": %" PRIu64 ", \"lift_kh\": %" PRIu64
+         ", \"swap_cons\": %" PRIu64 ", \"swap_units\": %" PRIu64
          ", \"enc_time\": %.4f, \"init_cpu\": %.4f, \"rebuild_cpu\": %.4f, \"promote_cpu\": %.4f}\n",
          lazyStrictCons, lazyNsCons, lazyUnitCons, encUnits, encRounds, lazyRebuilds, lazyRecovers,
          lazyChecks, lazyConflicts, lazyPrefConflicts, lazyB0Conflicts, lazyBposConflicts,
@@ -2347,7 +2349,8 @@ void Solver::lazyPrint() const {
          lazyPreProps, lazyPreConfl,
          lazyWakesPref, lazyWakesEsc, lazyWakesTerm, lazyWatchGcs, encLazyPromote,
          encLazyPromoteCap, lazyPromotedCount, lazyPromotedClauses, lazyPromoteSkipped,
-         lazyPromoteDups, encTime, lazyInitCpu, lazyRebuildCpu, lazyPromoteCpu);
+         lazyPromoteDups, encLiftTseit, encLift1H, encLiftKH, encSwapCons, encSwapUnits,
+         encTime, lazyInitCpu, lazyRebuildCpu, lazyPromoteCpu);
   fflush(stdout);
 }
 

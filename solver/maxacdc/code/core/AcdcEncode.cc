@@ -1080,6 +1080,8 @@ bool Solver::encInit() {
       filterInPlace(H);
       filterInPlace(S);
     }
+    const size_t origHardSz = H.size();
+    const size_t origSoftSz = S.size();
     hocc.build(2 * (size_t)n, H);
     socc.build(2 * (size_t)n, S);
     d1.assign(2 * (size_t)n, 0);
@@ -1088,6 +1090,239 @@ bool Solver::encInit() {
       if (s.size() == 1) d1[toInt(s[0])]++;
       if (s.size() >= 2)
         for (Lit l : s) d2[toInt(l)]++;
+    }
+    encLiftTseit = encLift1H = encLiftKH = 0;
+    encSwapCons = 0;
+    std::vector<uint8_t> isLifted, hLifted;
+    std::vector<std::vector<int>> liftSocc;
+    if (encLazy && encLazyLift) {
+      // Corollary 3: partition V = X u A_fn u A_rel (ordered X > A_fn > A_rel).
+      // A_fn: objective-only 2-way OR/AND Tseitin gates; A_rel: independent Pure1H / binary PureKH
+      // relaxation variables. Lift their soft weights onto X and drop their defining/relaxing hard
+      // clauses from X's escapes, while keeping standard single-flip constraints on A.
+      constexpr size_t kMaxLiftClause = 64;
+      constexpr size_t kMaxLiftConj = 32;
+      constexpr int kMaxLiftMult = 16;
+      isLifted.assign(n, 0);
+      hLifted.assign(H.size(), 0);
+      std::vector<uint8_t> usedAsInput(n, 0), hasNonUnitSoft(n, 0);
+      for (size_t i = 0; i < origSoftSz; i++)
+        if (S[i].size() >= 2)
+          for (Lit l : S[i]) hasNonUnitSoft[var(l)] = 1;
+      std::vector<uint32_t> litStamp(2 * (size_t)n, 0);
+      std::vector<uint32_t> varStamp(n, 0);
+      uint32_t st = 0, vst = 0;
+      struct LiftSoft {
+        int w;
+        bool isConj;
+        std::vector<Lit> lits;
+      };
+      std::vector<LiftSoft> lifts;
+
+      // Pass A: objective-only 2-way Tseitin gates g <-> (l_1 v ... v l_k).
+      for (Var v = 0; v < n; v++) {
+        if (value(v) != l_Undef || encGone(v) || hasNonUnitSoft[v] || isLifted[v] || usedAsInput[v])
+          continue;
+        const Lit xv = mkLit(v);
+        const int diff = d1[toInt(xv)] - d1[toInt(~xv)];
+        if (diff == 0 || std::abs(diff) > kMaxLiftMult) continue;
+        for (int pol = 0; pol < 2; pol++) {
+          const Lit g = pol == 0 ? xv : ~xv;
+          const size_t gi = (size_t)toInt(g), ngi = (size_t)toInt(~g);
+          const uint32_t fBeg = hocc.head[ngi], fEnd = hocc.head[ngi + 1];
+          if (fEnd - fBeg != 1) continue;
+          const int fwdHi = hocc.data[fBeg];
+          if (hLifted[fwdHi]) continue;
+          const auto& fwd = H[fwdHi];
+          if (fwd.size() < 3 || fwd.size() > kMaxLiftClause + 1) continue;
+          const size_t k = fwd.size() - 1;
+          const uint32_t bBeg = hocc.head[gi], bEnd = hocc.head[gi + 1];
+          if (bEnd - bBeg != k) continue;
+          st++;
+          bool okGate = true;
+          for (Lit q : fwd) {
+            if (q == ~g) continue;
+            const Var qv = var(q);
+            if (qv >= n || value(qv) != l_Undef || encGone(qv) || isLifted[qv]) {
+              okGate = false;
+              break;
+            }
+            litStamp[toInt(~q)] = st;
+          }
+          if (!okGate) continue;
+          size_t matched = 0;
+          for (uint32_t bi = bBeg; bi < bEnd; bi++) {
+            const int bhi = hocc.data[bi];
+            if (hLifted[bhi] || H[bhi].size() != 2) {
+              okGate = false;
+              break;
+            }
+            const Lit partner = H[bhi][0] == g ? H[bhi][1] : H[bhi][0];
+            if (litStamp[toInt(partner)] != st) {
+              okGate = false;
+              break;
+            }
+            litStamp[toInt(partner)] = 0;
+            matched++;
+          }
+          if (!okGate || matched != k) continue;
+          isLifted[v] = 1;
+          hLifted[fwdHi] = 1;
+          for (uint32_t bi = bBeg; bi < bEnd; bi++) hLifted[hocc.data[bi]] = 1;
+          std::vector<Lit> others;
+          others.reserve(k);
+          for (Lit q : fwd) {
+            if (q == ~g) continue;
+            usedAsInput[var(q)] = 1;
+            others.push_back(q);
+          }
+          const int net = d1[gi] - d1[ngi];
+          if (net > 0) {
+            lifts.push_back(LiftSoft{net, false, std::move(others)});
+          } else {
+            for (Lit& q : others) q = ~q;
+            lifts.push_back(LiftSoft{-net, true, std::move(others)});
+          }
+          encLiftTseit++;
+          break;
+        }
+      }
+
+      // Pass B: strict independent pure relaxation variables (Pure1H and binary PureKH).
+      struct RelCand {
+        Var v;
+        Lit pen;
+        int w;
+        bool isKH;
+        std::vector<Lit> lits;
+      };
+      std::vector<RelCand> cands;
+      std::vector<uint8_t> candMask(n, 0);
+      for (Var v = 0; v < n; v++) {
+        if (value(v) != l_Undef || encGone(v) || hasNonUnitSoft[v] || isLifted[v] || usedAsInput[v])
+          continue;
+        const Lit xv = mkLit(v);
+        const int wp = d1[toInt(xv)], wn = d1[toInt(~xv)];
+        if ((wp > 0) == (wn > 0)) continue;
+        const Lit rew = wp > 0 ? xv : ~xv;
+        const Lit pen = ~rew;
+        const int wa = wp > 0 ? wp : wn;
+        if (wa > kMaxLiftMult) continue;
+        const size_t ri = (size_t)toInt(rew), pi = (size_t)toInt(pen);
+        if (hocc.head[ri + 1] != hocc.head[ri]) continue;
+        const uint32_t pBeg = hocc.head[pi], pEnd = hocc.head[pi + 1];
+        const size_t pCnt = pEnd - pBeg;
+        if (pCnt == 0) continue;
+        bool anyUsedH = false;
+        for (uint32_t qi = pBeg; qi < pEnd; qi++)
+          if (hLifted[hocc.data[qi]]) {
+            anyUsedH = true;
+            break;
+          }
+        if (anyUsedH) continue;
+        if (pCnt == 1) {
+          const auto& cl = H[hocc.data[pBeg]];
+          if (cl.size() < 2 || cl.size() > kMaxLiftClause + 1) continue;
+          std::vector<Lit> lits;
+          lits.reserve(cl.size() - 1);
+          bool okRel = true;
+          for (Lit q : cl) {
+            if (q == pen) continue;
+            const Var qv = var(q);
+            if (qv >= n || value(qv) != l_Undef || encGone(qv) || isLifted[qv]) {
+              okRel = false;
+              break;
+            }
+            lits.push_back(q);
+          }
+          if (!okRel || lits.empty()) continue;
+          candMask[v] = 1;
+          cands.push_back(RelCand{v, pen, wa, false, std::move(lits)});
+        } else if (pCnt <= kMaxLiftConj) {
+          std::vector<Lit> lits;
+          lits.reserve(pCnt);
+          st++;
+          vst++;
+          bool okRel = true;
+          for (uint32_t qi = pBeg; qi < pEnd; qi++) {
+            const int hi = hocc.data[qi];
+            if (H[hi].size() != 2) {
+              okRel = false;
+              break;
+            }
+            const Lit u = H[hi][0] == pen ? H[hi][1] : H[hi][0];
+            const Var uv = var(u);
+            if (uv >= n || value(uv) != l_Undef || encGone(uv) || isLifted[uv]) {
+              okRel = false;
+              break;
+            }
+            if (litStamp[toInt(u)] == st) continue;
+            if (varStamp[uv] == vst) {
+              okRel = false;
+              break;
+            }
+            litStamp[toInt(u)] = st;
+            varStamp[uv] = vst;
+            lits.push_back(u);
+          }
+          if (!okRel || lits.empty()) continue;
+          candMask[v] = 1;
+          cands.push_back(RelCand{v, pen, wa, lits.size() >= 2, std::move(lits)});
+        }
+      }
+      for (auto& cand : cands) {
+        bool indep = true;
+        for (Lit q : cand.lits)
+          if (candMask[var(q)]) {
+            indep = false;
+            break;
+          }
+        if (!indep) continue;
+        isLifted[cand.v] = 2;  // tier 2 = A_rel (tier 0 = X, tier 1 = A_fn)
+        const size_t pi = (size_t)toInt(cand.pen);
+        for (uint32_t qi = hocc.head[pi]; qi < hocc.head[pi + 1]; qi++) hLifted[hocc.data[qi]] = 1;
+        for (Lit q : cand.lits) usedAsInput[var(q)] = 1;
+        lifts.push_back(LiftSoft{cand.w, cand.isKH, std::move(cand.lits)});
+        (cand.isKH ? encLiftKH : encLift1H)++;
+      }
+
+      // Pass C: install lifted virtual soft clauses onto X via liftSocc (leaving A untouched).
+      if (!lifts.empty()) {
+        liftSocc.assign(2 * (size_t)n, {});
+        for (auto& lf : lifts) {
+          for (int rep = 0; rep < lf.w; rep++) {
+            if (!lf.isConj) {
+              const size_t sz = lf.lits.size();
+              const int si = (int)S.size();
+              S.push_back(lf.lits);
+              if (sz == 1) {
+                const int li = toInt(S[si][0]);
+                liftSocc[li].push_back(si);
+                d1[li]++;
+              } else {
+                for (Lit q : S[si]) {
+                  const int li = toInt(q);
+                  liftSocc[li].push_back(si);
+                  d2[li]++;
+                }
+              }
+            } else {
+              const size_t k = lf.lits.size();
+              for (size_t r = 0; r < k; r++) {
+                std::vector<Lit> cl;
+                cl.reserve(k);
+                for (size_t j = 0; j < k; j++) cl.push_back(j == r ? lf.lits[j] : ~lf.lits[j]);
+                std::sort(cl.begin(), cl.end());
+                const int si = (int)S.size();
+                S.push_back(std::move(cl));
+                const int li = toInt(lf.lits[r]);
+                liftSocc[li].push_back(si);
+                d2[li]++;
+              }
+            }
+          }
+        }
+      }
     }
     lap(0);
     cs.clear();
@@ -1104,6 +1339,12 @@ bool Solver::encInit() {
     // formula (the units are set after it), so the order decides which tests are made, never what they answer:
     // where no phase stops, the encoding is the one written before.
     std::vector<EncItem> items;
+    std::vector<Lit> prefLit;
+    std::vector<uint8_t> singleFlipPref;
+    if (encLazy && encLazySwap) {
+      prefLit.assign(n, lit_Undef);
+      singleFlipPref.assign(2 * (size_t)n, 0);
+    }
     for (Var v = 0; v < n; v++) {
       if (value(v) != l_Undef) {
         encSkipFixed++;
@@ -1124,10 +1365,16 @@ bool Solver::encInit() {
       // When g == 0 in lazy mode (including all zero-soft variables), pick the polarity with fewer
       // hard escapes so negative pure literals become root units and escape lists stay minimal.
       const size_t xi = (size_t)toInt(x), nxi = (size_t)toInt(~x);
-      const Lit pl = (g > 0 || (g == 0 && (!encLazy || hocc.head[nxi + 1] - hocc.head[nxi] <=
-                                                            hocc.head[xi + 1] - hocc.head[xi])))
-                         ? x
-                         : ~x;
+      const bool dropLiftedH = !isLifted.empty() && !isLifted[v];
+      auto escDeg = [&](size_t li) -> size_t {
+        if (!dropLiftedH) return hocc.head[li + 1] - hocc.head[li];
+        size_t cnt = 0;
+        for (uint32_t q = hocc.head[li], qe = hocc.head[li + 1]; q < qe; q++)
+          if (!hLifted[hocc.data[q]]) cnt++;
+        return cnt;
+      };
+      const Lit pl = (g > 0 || (g == 0 && (!encLazy || escDeg(nxi) <= escDeg(xi)))) ? x : ~x;
+      if (!prefLit.empty()) prefLit[v] = pl;
       // C33 (19 Nov): pass 0 builds Lemma 2.4''s constraint of l_v (strict: the bound d(-l) - d1(l) - 1).
       // With -acdc-nonstrict, pass 1 builds the non-strict constraint of -l_v by the same construction with
       // the bound one higher: on the branch l_v = 1, setting v to -l_v must not satisfy strictly more soft
@@ -1155,6 +1402,17 @@ bool Solver::encInit() {
           else
             c.conj.push_back(i);  // C46: D = S[i] without pref
         }
+        if (!liftSocc.empty()) {
+          for (int i : liftSocc[pi]) {
+            const std::vector<Lit>& s = S[i];
+            if (s.size() == 1)
+              d1pos++;
+            else if (s.size() == 2)
+              addTerm(toInt(~(s[0] == c.pref ? s[1] : s[0])));
+            else
+              c.conj.push_back(i);
+          }
+        }
         for (uint32_t q = socc.head[npi], qe = socc.head[npi + 1]; q < qe; q++) {
           const int i = socc.data[q];
           const std::vector<Lit>& s = S[i];
@@ -1163,6 +1421,16 @@ bool Solver::encInit() {
             addTerm(toInt(s[0] == ~c.pref ? s[1] : s[0]));  // [E = 1] for E = (e) is the literal e
           else if (s.size() > 2)
             c.disj.push_back(i);  // C46: E = S[i] without -pref
+        }
+        if (!liftSocc.empty()) {
+          for (int i : liftSocc[npi]) {
+            const std::vector<Lit>& s = S[i];
+            dneg++;
+            if (s.size() == 2)
+              addTerm(toInt(s[0] == ~c.pref ? s[1] : s[0]));
+            else if (s.size() > 2)
+              c.disj.push_back(i);
+          }
         }
         int bound = dneg - d1pos - (nonstrict ? 0 : 1);  // C33: the non-strict bound is one higher
         if (!termTouched.empty()) {
@@ -1184,7 +1452,15 @@ bool Solver::encInit() {
           }
         }
         c.bound = bound;
-        c.esc.assign(hocc.data.begin() + hocc.head[npi], hocc.data.begin() + hocc.head[npi + 1]);
+        if (dropLiftedH) {
+          c.esc.reserve(hocc.head[npi + 1] - hocc.head[npi]);
+          for (uint32_t q = hocc.head[npi], qe = hocc.head[npi + 1]; q < qe; q++) {
+            const int hi = hocc.data[q];
+            if (!hLifted[hi]) c.esc.push_back(hi);
+          }
+        } else {
+          c.esc.assign(hocc.data.begin() + hocc.head[npi], hocc.data.begin() + hocc.head[npi + 1]);
+        }
         long total = (long)c.conj.size() + (long)c.disj.size();
         for (auto& t : c.lits) total += t.second;
         if (bound >= 0 && total <= bound) {  // it can never cut
@@ -1400,7 +1676,396 @@ bool Solver::encInit() {
                  bound);
         dumpLines += line;
       }
+      if (!singleFlipPref.empty() && bound < 0) singleFlipPref[toInt(c.pref)] = 1;
       (nonstrict ? ns : cs).push_back(std::move(c));  // C46: moved, not copied
+    }
+    if (encLazy && encLazySwap) {
+      // Corollary 4: pair-swap domination on binary hard mutexes H |= (~a v ~b).
+      // Uses the exact same global ordering (X < A_fn < A_rel) and preferred literals prefLit[v],
+      // evaluated over original (H_orig, S_orig) with virtual F_ij clauses appended to H / S.
+      constexpr size_t kMaxSwapPairs = 100000;
+      constexpr uint64_t kMaxSwapWork = 4000000;
+      constexpr uint64_t kMaxSwapCons = 25000;
+      constexpr size_t kMaxSwapsPerSrc = 2;
+      const bool swapGateOn = !(encGateHardOnly && origHardSz == 0);
+      const int64_t baseCap = (swapGateOn && encMaxDelay >= 0) ? (int64_t)encMaxDelay : 15;
+      const int64_t swapDelayCap = std::min<int64_t>(baseCap, 8);
+      auto ordRank = [&](Var v) -> int64_t {
+        const int64_t tier = isLifted.empty() ? 0 : (int64_t)isLifted[v];
+        return tier * (int64_t)n + (int64_t)v;
+      };
+      std::vector<uint8_t> swapFixed(2 * (size_t)n, 0);
+      for (Lit u : fix) swapFixed[toInt(u)] = 1;
+      std::vector<std::pair<int, int>> pairs;
+      for (size_t hi = 0; hi < origHardSz; hi++) {
+        if (H[hi].size() != 2) continue;
+        Lit a = ~H[hi][0], b = ~H[hi][1];
+        const Var va = var(a), vb = var(b);
+        if (va == vb || value(va) != l_Undef || value(vb) != l_Undef || encGone(va) || encGone(vb))
+          continue;
+        if (ordRank(va) > ordRank(vb)) std::swap(a, b);
+        pairs.emplace_back(toInt(a), toInt(b));
+      }
+      std::sort(pairs.begin(), pairs.end());
+      pairs.erase(std::unique(pairs.begin(), pairs.end()), pairs.end());
+      auto hLen = [&](size_t li) -> size_t { return hocc.head[li + 1] - hocc.head[li]; };
+      auto pairDeg = [&](const std::pair<int, int>& p) -> size_t {
+        return hLen((size_t)p.first) + hLen((size_t)(p.first ^ 1)) +
+               hLen((size_t)p.second) + hLen((size_t)(p.second ^ 1));
+      };
+      std::sort(pairs.begin(), pairs.end(), [&](const std::pair<int, int>& x, const std::pair<int, int>& y) {
+        const size_t dx = pairDeg(x), dy = pairDeg(y);
+        return dx != dy ? dx < dy : x < y;
+      });
+      if (pairs.size() > kMaxSwapPairs) pairs.resize(kMaxSwapPairs);
+
+      struct SwapCand {
+        int64_t delay;
+        int bound;
+        bool nonstrict;
+        Lit src, dst;
+        std::vector<std::pair<Lit, int>> lits;
+        std::vector<std::pair<int, bool>> extList;
+        std::vector<std::pair<int, bool>> swapConj, swapDisj;
+      };
+      auto candBetter = [](const SwapCand& x, const SwapCand& y) -> bool {
+        if (x.delay != y.delay) return x.delay < y.delay;
+        const int xc = x.bound >= 0 ? 1 : 0, yc = y.bound >= 0 ? 1 : 0;
+        if (xc != yc) return xc < yc;
+        if (x.bound != y.bound) return x.bound < y.bound;
+        return toInt(x.dst) < toInt(y.dst);
+      };
+      std::vector<std::vector<SwapCand>> perSrc(2 * (size_t)n);
+      std::vector<int> touchedSrc;
+
+      std::vector<uint32_t> hTaut(origHardSz, 0), hSeen(origHardSz, 0);
+      std::vector<uint32_t> sSeen(origSoftSz, 0);
+      std::vector<uint32_t> forcedSt(2 * (size_t)n, 0), binEscSt(2 * (size_t)n, 0);
+      uint32_t hTautId = 0, hSeenId = 0, sSeenId = 0, forcedId = 0, binEscId = 0;
+      std::vector<std::pair<int, bool>> extList;
+      std::vector<std::pair<int, bool>> swapConj, swapDisj;
+      std::vector<Lit> restBuf;
+      uint64_t swapWork = 0;
+
+      for (const auto& pr : pairs) {
+        if (swapWork >= kMaxSwapWork) break;
+        const Lit a = toLit(pr.first), b = toLit(pr.second);
+        const Lit pa = prefLit[var(a)];
+        if (pa == lit_Undef) continue;
+        for (int dir = 0; dir < 2; dir++) {
+          const Lit src = (dir == 0) ? b : a;
+          const Lit dst = (dir == 0) ? a : b;
+          const bool nonstrict = (dir == 0) ? (pa != a) : (pa != ~a);
+          if (nonstrict && !encNs) continue;
+          const size_t siSrc = (size_t)toInt(src), siNotSrc = (size_t)toInt(~src);
+          const size_t siDst = (size_t)toInt(dst), siNotDst = (size_t)toInt(~dst);
+          if (swapFixed[siNotSrc]) continue;
+          const bool dstHasOrigSoft = (socc.head[siDst + 1] > socc.head[siDst]);
+          const size_t dstHLen = hLen(siDst), srcHLen = hLen(siSrc);
+          if (!dstHasOrigSoft && (dstHLen == 0 || srcHLen == 0)) continue;
+
+          hTautId++;
+          swapWork += dstHLen + srcHLen;
+          for (uint32_t q = hocc.head[siDst], qe = hocc.head[siDst + 1]; q < qe; q++)
+            hTaut[hocc.data[q]] = hTautId;
+          bool sharedHard = false;
+          for (uint32_t q = hocc.head[siSrc], qe = hocc.head[siSrc + 1]; q < qe; q++) {
+            if (hTaut[hocc.data[q]] == hTautId) {
+              sharedHard = true;
+              break;
+            }
+          }
+          if (!dstHasOrigSoft && !sharedHard) continue;
+          forcedId++;
+          swapWork += hLen(siNotSrc);
+          for (uint32_t q = hocc.head[siNotSrc], qe = hocc.head[siNotSrc + 1]; q < qe; q++) {
+            const int hi = hocc.data[q];
+            hTaut[hi] = hTautId;
+            if (H[hi].size() == 2) {
+              const Lit r = H[hi][0] == ~src ? H[hi][1] : H[hi][0];
+              forcedSt[toInt(r)] = forcedId;
+            }
+          }
+
+          extList.clear();
+          hSeenId++;
+          bool impossible = false;
+          bool tooManyEsc = false;
+          bool droppedAnyForced = false;
+          auto scanEscRange = [&](size_t li, bool fromNotDst) {
+            swapWork += hLen(li);
+            for (uint32_t q = hocc.head[li], qe = hocc.head[li + 1]; q < qe; q++) {
+              const int hi = hocc.data[q];
+              if (hTaut[hi] == hTautId || hSeen[hi] == hSeenId) continue;
+              hSeen[hi] = hSeenId;
+              const auto& cl = H[hi];
+              bool blockedBySrc = false;
+              bool allForcedFalse = true;
+              bool hasNotDstLit = fromNotDst;
+              for (Lit l : cl) {
+                if (l == src) continue;
+                if (l == ~dst) {
+                  hasNotDstLit = true;
+                  continue;
+                }
+                if (forcedSt[toInt(l)] == forcedId) {
+                  blockedBySrc = true;
+                  break;
+                }
+                if (forcedSt[toInt(~l)] != forcedId) allForcedFalse = false;
+              }
+              if (blockedBySrc) {
+                droppedAnyForced = true;
+                continue;
+              }
+              if (allForcedFalse) {
+                impossible = true;
+                return;
+              }
+              if ((int64_t)extList.size() >= swapDelayCap) {
+                tooManyEsc = true;
+                return;
+              }
+              extList.emplace_back(hi, !hasNotDstLit);
+            }
+          };
+          scanEscRange(siSrc, false);
+          if (!impossible && !tooManyEsc) scanEscRange(siNotDst, true);
+          if (impossible || tooManyEsc) continue;
+
+          auto& bucket = perSrc[siSrc];
+          if (!extList.empty() && bucket.size() >= kMaxSwapsPerSrc &&
+              (int64_t)extList.size() > bucket.back().delay) {
+            continue;
+          }
+
+          int d1pos = 0, dneg = 0;
+          termTouched.clear();
+          auto addSwapTerm = [&](int li) {
+            if (termW[li] == 0) termTouched.push_back(li);
+            termW[li]++;
+          };
+          swapConj.clear();
+          swapDisj.clear();
+          sSeenId++;
+          auto scanSoftRange = [&](size_t li) {
+            swapWork += socc.head[li + 1] - socc.head[li];
+            for (uint32_t q = socc.head[li], qe = socc.head[li + 1]; q < qe; q++) {
+              const int si = socc.data[q];
+              if (sSeen[si] == sSeenId) continue;
+              sSeen[si] = sSeenId;
+              const auto& cl = S[si];
+              bool hasZ = false, hasNZ = false, hasDstLit = false, hasNotDstLit = false;
+              restBuf.clear();
+              for (Lit l : cl) {
+                if (l == dst) {
+                  hasZ = true;
+                  hasDstLit = true;
+                } else if (l == ~src) {
+                  hasZ = true;
+                } else if (l == src) {
+                  hasNZ = true;
+                } else if (l == ~dst) {
+                  hasNZ = true;
+                  hasNotDstLit = true;
+                } else {
+                  restBuf.push_back(l);
+                }
+              }
+              if (hasZ && hasNZ) continue;
+              if (hasZ) {
+                if (restBuf.empty())
+                  d1pos++;
+                else if (restBuf.size() == 1)
+                  addSwapTerm(toInt(~restBuf[0]));
+                else
+                  swapConj.emplace_back(si, hasDstLit);
+              } else {
+                dneg++;
+                if (restBuf.size() == 1)
+                  addSwapTerm(toInt(restBuf[0]));
+                else if (restBuf.size() >= 2)
+                  swapDisj.emplace_back(si, hasNotDstLit);
+              }
+            }
+          };
+          scanSoftRange(siDst);
+          scanSoftRange(siNotSrc);
+          scanSoftRange(siSrc);
+          scanSoftRange(siNotDst);
+
+          int bound = dneg - d1pos - (nonstrict ? 0 : 1);
+          EncC tmpC;
+          tmpC.pref = ~src;
+          tmpC.ns = nonstrict;
+          if (!termTouched.empty()) {
+            std::sort(termTouched.begin(), termTouched.end());
+            for (int li : termTouched) {
+              if ((li & 1) == 0 && termW[li ^ 1] > 0) {
+                const int m = std::min(termW[li], termW[li ^ 1]);
+                termW[li] -= m;
+                termW[li ^ 1] -= m;
+                bound -= m;
+              }
+            }
+            tmpC.lits.reserve(termTouched.size());
+            for (int li : termTouched) {
+              if (termW[li] > 0) {
+                tmpC.lits.emplace_back(toLit(li), termW[li]);
+                termW[li] = 0;
+              }
+            }
+          }
+          tmpC.bound = bound;
+          long total = (long)swapConj.size() + (long)swapDisj.size();
+          for (const auto& t : tmpC.lits) total += t.second;
+          if (bound >= 0 && total <= bound) continue;
+
+          if (bound < 0 && extList.empty()) {
+            swapFixed[siNotSrc] = 1;
+            fix.push_back(tmpC.pref);
+            encSwapUnits++;
+            continue;
+          }
+          if (bound < 0 && !sharedHard && !droppedAnyForced && singleFlipPref[siNotSrc]) continue;
+
+          for (const auto& sc : swapConj) tmpC.conj.push_back(sc.first);
+          for (const auto& sd : swapDisj) tmpC.disj.push_back(sd.first);
+          const int64_t base = encDelayBase(tmpC);
+          if (base == INT64_MAX || base + (int64_t)extList.size() > swapDelayCap) continue;
+          const int64_t delay = base + (int64_t)extList.size();
+
+          SwapCand cand;
+          cand.delay = delay;
+          cand.bound = bound;
+          cand.nonstrict = nonstrict;
+          cand.src = src;
+          cand.dst = dst;
+          if (bucket.size() >= kMaxSwapsPerSrc && !candBetter(cand, bucket.back())) continue;
+
+          if (!extList.empty()) {
+            binEscId++;
+            bool anyBinEsc = false;
+            for (const auto& ex : extList) {
+              Lit onlyR = lit_Undef;
+              int rcnt = 0;
+              for (Lit l : H[ex.first]) {
+                if (l == src || l == ~dst) continue;
+                onlyR = l;
+                if (++rcnt > 1) break;
+              }
+              if (rcnt == 1) {
+                binEscSt[toInt(onlyR)] = binEscId;
+                anyBinEsc = true;
+              }
+            }
+            if (anyBinEsc) {
+              bool alo = false;
+              for (uint32_t q = hocc.head[siNotSrc], qe = hocc.head[siNotSrc + 1]; q < qe; q++) {
+                const int hi = hocc.data[q];
+                if (H[hi].size() < 2) continue;
+                bool all = true;
+                for (Lit l : H[hi])
+                  if (l != ~src && binEscSt[toInt(~l)] != binEscId) {
+                    all = false;
+                    break;
+                  }
+                if (all) {
+                  alo = true;
+                  break;
+                }
+              }
+              if (alo) continue;
+            }
+          }
+
+          cand.lits = std::move(tmpC.lits);
+          cand.extList = extList;
+          cand.swapConj = swapConj;
+          cand.swapDisj = swapDisj;
+          if (bucket.empty()) touchedSrc.push_back((int)siSrc);
+          bucket.push_back(std::move(cand));
+          std::sort(bucket.begin(), bucket.end(), candBetter);
+          if (bucket.size() > kMaxSwapsPerSrc) bucket.pop_back();
+        }
+      }
+
+      std::vector<SwapCand*> chosen;
+      for (int siSrc : touchedSrc) {
+        if (swapFixed[siSrc ^ 1]) continue;
+        for (auto& cand : perSrc[siSrc]) chosen.push_back(&cand);
+      }
+      if (chosen.size() > kMaxSwapCons) {
+        std::nth_element(chosen.begin(), chosen.begin() + (std::ptrdiff_t)kMaxSwapCons, chosen.end(),
+                         [&](const SwapCand* x, const SwapCand* y) {
+                           if (candBetter(*x, *y)) return true;
+                           if (candBetter(*y, *x)) return false;
+                           return toInt(x->src) < toInt(y->src);
+                         });
+        chosen.resize(kMaxSwapCons);
+      }
+
+      for (SwapCand* cp : chosen) {
+        SwapCand& cand = *cp;
+        const Lit src = cand.src, dst = cand.dst;
+        EncC c;
+        c.pref = ~src;
+        c.ns = cand.nonstrict;
+        c.bound = cand.bound;
+        c.lits = std::move(cand.lits);
+        c.esc.reserve(cand.extList.size());
+        for (const auto& ex : cand.extList) {
+          if (ex.second) {
+            c.esc.push_back(ex.first);
+          } else {
+            std::vector<Lit> hv;
+            hv.reserve(H[ex.first].size());
+            hv.push_back(src);
+            for (Lit l : H[ex.first])
+              if (l != src && l != ~dst) hv.push_back(l);
+            std::sort(hv.begin(), hv.end());
+            const int nhi = (int)H.size();
+            H.push_back(std::move(hv));
+            c.esc.push_back(nhi);
+          }
+        }
+        c.conj.reserve(cand.swapConj.size());
+        for (const auto& sc : cand.swapConj) {
+          const int osi = sc.first;
+          if (!sc.second) {
+            c.conj.push_back(osi);
+            continue;
+          }
+          std::vector<Lit> sv;
+          sv.reserve(S[osi].size());
+          sv.push_back(~src);
+          for (Lit l : S[osi])
+            if (l != dst && l != ~src) sv.push_back(l);
+          std::sort(sv.begin(), sv.end());
+          const int nsi = (int)S.size();
+          S.push_back(std::move(sv));
+          c.conj.push_back(nsi);
+        }
+        c.disj.reserve(cand.swapDisj.size());
+        for (const auto& sd : cand.swapDisj) {
+          const int osi = sd.first;
+          if (!sd.second) {
+            c.disj.push_back(osi);
+            continue;
+          }
+          std::vector<Lit> sv;
+          sv.reserve(S[osi].size());
+          sv.push_back(src);
+          for (Lit l : S[osi])
+            if (l != src && l != ~dst) sv.push_back(l);
+          std::sort(sv.begin(), sv.end());
+          const int nsi = (int)S.size();
+          S.push_back(std::move(sv));
+          c.disj.push_back(nsi);
+        }
+        (cand.nonstrict ? ns : cs).push_back(std::move(c));
+        encSwapCons++;
+      }
     }
     lap(3);
     if (encDormant() && !encLazy) {  // dormant warm mode: no literal set at level 0
@@ -1417,6 +2082,8 @@ bool Solver::encInit() {
       lazyFix.swap(fix);
       break;
     }
+    H.resize(origHardSz);  // drop round-local virtual escape/lifted clauses before next round's filterInPlace
+    S.resize(origSoftSz);
     if (!applyUnits(fix)) return ok = false;
     lap(4);
   }

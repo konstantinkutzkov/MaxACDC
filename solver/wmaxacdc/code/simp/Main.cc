@@ -58,7 +58,7 @@ static Solver* kBaseSolver;
 // and given to every solver by initialSolver.
 struct EncSettings {
   bool on = false, lazy = false, lazyPreLk = false, lazyLk = false, lazyLkProp = false;
-  bool lazyPreProp = false, lazyBin = false, lkOrder = false, lkCache = false;
+  bool lazyPreProp = false, lazyBin = false, lazyLift = false, lazySwap = false, lkOrder = false, lkCache = false;
   bool dump = false, orderDelay = false, gateHardOnly = false;
   bool ns = false, delayMaxacdc = false, orientShort = false;
   double budget = 0, nsBudget = 0;
@@ -145,6 +145,8 @@ void initialSolver(SimpSolver& solver, bool pre, int verb, bool drup = false,
   solver.encLazyLkProp = kEnc.lazyLkProp;
   solver.encLazyPreProp = kEnc.lazyPreProp;
   solver.encLazyBin = kEnc.lazyBin;
+  solver.encLazyLift = kEnc.lazyLift;
+  solver.encLazySwap = kEnc.lazySwap;
   solver.acdcLkCache = kEnc.lkCache;
   solver.acdcLkValidHeap = kEnc.lkCache || kEnc.lkOrder;
   solver.encLazyPromote = kEnc.lazyPromote;
@@ -522,6 +524,14 @@ int main(int argc, char** argv) {
                              "With -acdc-lazy, emit exact 0-aux binary implicates before pre-search "
                              "and peel covered terms/constraints from lazy evaluation (default off).",
                              false);
+    BoolOption acdc_lazy_lift("WMAXACDC", "acdc-lazy-lift",
+                              "With -acdc-lazy, lift dependent Tseit2/Pure1H/PureKH objective variables "
+                              "onto primary variables via Corollary 3 (default on).",
+                              true);
+    BoolOption acdc_lazy_swap("WMAXACDC", "acdc-lazy-swap",
+                              "With -acdc-lazy, add pair-swap domination constraints on binary hard mutexes "
+                              "via Corollary 4 (default on).",
+                              true);
     BoolOption acdc_lk_order("WMAXACDC", "acdc-lk-order",
                              "Maintain valid min-heap invariant and deterministic total-order "
                              "tie-breaking (weight, activityLB, var_id) on lookahead heaps "
@@ -643,6 +653,8 @@ int main(int argc, char** argv) {
       kEnc.lazyLkProp = acdc_lazy_lk_prop;
       kEnc.lazyPreProp = acdc_lazy_pre_prop;
       kEnc.lazyBin = acdc_lazy_bin;
+      kEnc.lazyLift = acdc_lazy_lift;
+      kEnc.lazySwap = acdc_lazy_swap;
       kEnc.lazyPromote = acdc_lazy_promote;
       kEnc.lazyPromoteCap = acdc_lazy_promote_cap;
     } else {
@@ -651,6 +663,8 @@ int main(int argc, char** argv) {
       kEnc.lazyLkProp = false;
       kEnc.lazyPreProp = false;
       kEnc.lazyBin = false;
+      kEnc.lazyLift = false;
+      kEnc.lazySwap = false;
       kEnc.lazyPromote = 0;
       kEnc.lazyPromoteCap = 64;
     }

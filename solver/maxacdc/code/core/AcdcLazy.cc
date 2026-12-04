@@ -1926,6 +1926,8 @@ void Solver::lazyPrint() const {
          ", \"watch_gcs\": %" PRIu64
          ", \"promoted_cons\": %" PRIu64 ", \"promoted_clauses\": %" PRIu64
          ", \"promoted_units\": %" PRIu64 ", \"promote_skipped\": %" PRIu64
+         ", \"lift_tseit\": %" PRIu64 ", \"lift_1h\": %" PRIu64 ", \"lift_kh\": %" PRIu64
+         ", \"swap_cons\": %" PRIu64 ", \"swap_units\": %" PRIu64
          ", \"init_cpu\": %.3f, \"rebuild_cpu\": %.3f, \"promote_cpu\": %.3f}\n",
          lazyCons.size(), lazyLive.size(), lazyStrictCons, lazyNsCons, lazyUnitCons, lazyNumH(), lazyNumS(),
          encLazyEvery, encLazyPromote, encLazyPromoteCap,
@@ -1937,6 +1939,7 @@ void Solver::lazyPrint() const {
          lazyNsConflicts, lazyUnitConflicts, lazyLevel0Unsat, lazyLitSum,
          lazyRebuilds, lazyWatchGcs,
          lazyPromotedCons, lazyPromotedClauses, lazyPromotedUnits, lazyPromoteSkipped,
+         encLiftTseit, encLift1H, encLiftKH, encSwapCons, encSwapUnits,
          lazyInitCpu, lazyRebuildCpu, lazyPromoteCpu);
   fflush(stdout);
 }

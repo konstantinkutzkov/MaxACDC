@@ -807,6 +807,10 @@ class Solver {
   bool encLazyPreLk = false;    // -acdc-lazy-pre-lk: check lazy constraints before lookahead
   bool encLazyLk = false;       // -acdc-lazy-lk: probe-gated lazy core/unit extraction inside lookahead
   bool encLazyPreProp = false;  // -acdc-lazy-pre-prop: pre-search lazy unit propagation in simplePropagate
+  bool encLazyLift = false;     // -acdc-lazy-lift: Corollary 3 lifting of Tseit2/Pure1H/PureKH objective vars
+  bool encLazySwap = false;     // -acdc-lazy-swap: Corollary 4 pair-swap domination on binary mutexes H |= (~a v ~b)
+  uint64_t encLiftTseit = 0, encLift1H = 0, encLiftKH = 0;
+  uint64_t encSwapCons = 0, encSwapUnits = 0;
   int encLazyEvery = 1;
   int encLazyPromote = 0;
   int encLazyPromoteCap = 64;

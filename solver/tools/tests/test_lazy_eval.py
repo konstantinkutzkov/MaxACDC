@@ -258,5 +258,77 @@ class LazyEvaluatorTest(unittest.TestCase):
                             self.assertEqual(parse_counters(r_ord.stdout), parse_counters(r_cac.stdout))
 
 
+    def test_corollary3_lifting(self):
+        """Corollary 3 (-acdc-lazy-lift, default on): Tseit2, Pure1H, PureKH, traps, and -no-acdc-lazy-lift."""
+        hard = [
+            [-5, 1, 2], [5, -1], [5, -2],
+            [-6, 2, 3], [6, -2], [6, -3],
+            [7, 1, -4],
+            [8, -1, 4],
+            [9, 3], [9, -4],
+            [10, 11, 2],
+            [-12, 13, 4], [12, -13], [12, -4], [-13, -4],
+        ]
+        soft = [(1, [l]) for l in (5, -6, -7, -8, -9, -10, -11, 12, -13)]
+        inst = wcnf.Instance(13, hard, soft)
+        expected = brute.solve(inst)
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "c3_lift.wcnf"
+            with p.open("w") as f:
+                wcnf.write_wcnf(inst, f)
+            for binary in filter(Path.is_file, BINARIES):
+                with self.subTest(binary=binary.name):
+                    base = ["-no-acdc-low-degree", "-no-pre", "-acdc-encode", "-acdc-lazy", "-acdc-nonstrict"]
+                    r_on = run_solver(binary, p, base)
+                    r_off = run_solver(binary, p, base + ["-no-acdc-lazy-lift"])
+                    self.assertEqual(r_on.returncode, 30, r_on.stdout + r_on.stderr)
+                    self.assertEqual(r_off.returncode, 30, r_off.stdout + r_off.stderr)
+                    self.assertEqual(check.check_output(inst, r_on.stdout, expected), [])
+                    self.assertEqual(check.check_output(inst, r_off.stdout, expected), [])
+                    s_on = parse_json_line(r_on.stdout, "c acdc-lazy ")
+                    s_off = parse_json_line(r_off.stdout, "c acdc-lazy ")
+                    self.assertGreaterEqual(s_on["lift_tseit"], 2)
+                    self.assertEqual(s_on["lift_1h"], 2)
+                    self.assertEqual(s_on["lift_kh"], 1)
+                    self.assertEqual((s_off["lift_tseit"], s_off["lift_1h"], s_off["lift_kh"]), (0, 0, 0))
+
+    def test_corollary4_pair_swap(self):
+        """Corollary 4 (-acdc-lazy-swap, default on): EO root units, lazy swaps, virtual conj/disj, traps, and Cor 3+4."""
+        hard = [
+            [-1, -2], [-1, -3], [-2, -3], [1, 2, 3],
+            [2, 4, 5],
+            [-6, 4, 5], [6, -4], [6, -5],
+            [-4, 7], [-5, 8], [-8, -7],
+            [-9, -10], [9, -10], [-9, -11], [-10, 11],
+        ]
+        soft = [
+            (1, [1]), (1, [1]), (1, [2]),
+            (1, [6]), (1, [-7]), (1, [8]),
+            (1, [1, 7, -8]), (1, [-1, 7, 8]),
+            (1, [9]), (1, [10]), (1, [11]),
+        ]
+        inst = wcnf.Instance(11, hard, soft)
+        expected = brute.solve(inst)
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "c4_swap.wcnf"
+            with p.open("w") as f:
+                wcnf.write_wcnf(inst, f)
+            for binary in filter(Path.is_file, BINARIES):
+                with self.subTest(binary=binary.name):
+                    base = ["-no-acdc-low-degree", "-no-pre", "-acdc-encode", "-acdc-lazy", "-acdc-nonstrict"]
+                    r_on = run_solver(binary, p, base)
+                    r_off = run_solver(binary, p, base + ["-no-acdc-lazy-swap"])
+                    self.assertEqual(r_on.returncode, 30, r_on.stdout + r_on.stderr)
+                    self.assertEqual(r_off.returncode, 30, r_off.stdout + r_off.stderr)
+                    self.assertEqual(check.check_output(inst, r_on.stdout, expected), [])
+                    self.assertEqual(check.check_output(inst, r_off.stdout, expected), [])
+                    s_on = parse_json_line(r_on.stdout, "c acdc-lazy ")
+                    s_off = parse_json_line(r_off.stdout, "c acdc-lazy ")
+                    self.assertGreaterEqual(s_on["swap_units"], 1)
+                    self.assertGreaterEqual(s_on["swap_cons"], 1)
+                    self.assertGreaterEqual(s_on["lift_tseit"], 1)
+                    self.assertEqual((s_off["swap_units"], s_off["swap_cons"]), (0, 0))
+
+
 if __name__ == "__main__":
     unittest.main()

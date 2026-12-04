@@ -1074,6 +1074,8 @@ class Solver {
   uint64_t encCut = 0, encClauses = 0, encLits = 0, encAux = 0, encEscAux = 0, encTermAux = 0;
   uint64_t encEscPair = 0, encEscChain = 0, encUnitClauses = 0;
   uint64_t encRounds = 0, encEscTests = 0, encEscDead = 0, encEscUnits = 0;
+  uint64_t encLiftTseit = 0, encLift1H = 0, encLiftKH = 0;
+  uint64_t encSwapCons = 0, encSwapUnits = 0;
   // C51 (23 Nov): the escape tests' work in propagation ticks (s_ticks), with the safety net encEscTicksMax
   // (-acdc-esc-ticks; 0: none), past which no test starts; the escapes left untested by it (encEscSkipped) and
   // the longer escapes not tested since the gate drops their constraint whatever they give (encEscGated)
@@ -1208,6 +1210,8 @@ class Solver {
   bool encLazyLkProp = false;    // -acdc-lazy-lk-prop: lazy unit propagation inside lookahead
   bool encLazyPreProp = false;   // -acdc-lazy-pre-prop: lazy unit propagation inside pre-search simplePropagate
   bool encLazyBin = false;       // -acdc-lazy-bin: emit exact 0-aux binary implicates before pre-search
+  bool encLazyLift = false;      // -acdc-lazy-lift: Corollary 3 lifting of Tseit2/Pure1H/PureKH objective vars
+  bool encLazySwap = false;      // -acdc-lazy-swap: Corollary 4 pair-swap domination on binary mutexes H |= (~a v ~b)
   bool acdcLkCache = false;      // -acdc-lk-cache: cache sorted lookahead prefix during moreLookahead
   bool acdcLkValidHeap = false;  // -acdc-lk-order (implied by -acdc-lk-cache): valid min-heap + deterministic (weight, activityLB, var_id) order
 

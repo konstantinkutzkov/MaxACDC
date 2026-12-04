@@ -227,5 +227,86 @@ class WeightedLazyEvaluatorTest(unittest.TestCase):
                             self.assertEqual(parse_stat(r_heap.stdout, "decisions"), parse_stat(r_cache.stdout, "decisions"))
 
 
+    def test_corollary3_lifting(self):
+        """Corollary 3 (-acdc-lazy-lift, default on): Tseit2, Pure1H, PureKH, traps, and -no-acdc-lazy-lift."""
+        # Primary vars 1..4; 5: Tseit2 OR-soft; 6: Tseit2 AND-soft; 7,8: mixed-sign Pure1H;
+        # 9: PureKH conjunction; 10,11: shared Set Cover pair (rejected); 12,13: overlapping k=2 gates (only 1 lifted).
+        hard = [
+            [-5, 1, 2], [5, -1], [5, -2],             # 5 <-> (1 v 2), soft (5, +5)
+            [-6, 2, 3], [6, -2], [6, -3],             # 6 <-> (2 v 3), soft (4, -6) => (-2 ^ -3)
+            [7, 1, -4],                                # Pure1H: soft (3, -7) => (1 v -4)
+            [8, -1, 4],                                # Pure1H: soft (2, -8) => (-1 v 4)
+            [9, 3], [9, -4],                           # PureKH: soft (6, -9) => (3 ^ -4)
+            [10, 11, 2],                               # Set Cover pair (10,11 share clause -> not lifted)
+            [-12, 13, 4], [12, -13], [12, -4], [-13, -4],  # mutual k=2 gate trap
+        ]
+        soft = [
+            (5, [5]), (4, [-6]), (3, [-7]), (2, [-8]), (6, [-9]),
+            (3, [-10]), (4, [-11]), (2, [12]), (2, [-13]),
+        ]
+        inst = wcnf.Instance(13, hard, soft)
+        expected = brute.solve(inst)
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "c3_lift.wcnf"
+            with path.open("w") as f:
+                wcnf.write_wcnf(inst, f)
+            for binary in filter(Path.is_file, BINARIES):
+                with self.subTest(binary=binary.name):
+                    base = ["-no-acdc-low-degree", "-no-pre", "-acdc-lazy", "-acdc-nonstrict"]
+                    r_on = run_solver(binary, path, base)
+                    r_off = run_solver(binary, path, base + ["-no-acdc-lazy-lift"])
+                    self.assertEqual(r_on.returncode, 30, r_on.stdout + r_on.stderr)
+                    self.assertEqual(r_off.returncode, 30, r_off.stdout + r_off.stderr)
+                    self.assertEqual(check.check_output(inst, r_on.stdout, expected), [])
+                    self.assertEqual(check.check_output(inst, r_off.stdout, expected), [])
+                    s_on = parse_json_line(r_on.stdout, "c acdc-lazy ")
+                    s_off = parse_json_line(r_off.stdout, "c acdc-lazy ")
+                    self.assertGreaterEqual(s_on["lift_tseit"], 2)
+                    self.assertEqual(s_on["lift_1h"], 2)
+                    self.assertEqual(s_on["lift_kh"], 1)
+                    self.assertEqual((s_off["lift_tseit"], s_off["lift_1h"], s_off["lift_kh"]), (0, 0, 0))
+
+    def test_corollary4_pair_swap(self):
+        """Corollary 4 (-acdc-lazy-swap, default on): EO root units, lazy swaps, virtual conj/disj, traps, and Cor 3+4."""
+        # 1..3: 3-way EO group (3->1 yields root unit ~3; 2->1 yields lazy swap with sibling escape stripped);
+        # 6: Tseit2 gate 6 <-> (4 v 5) (Corollary 3 + Corollary 4 ordRank interaction);
+        # 7: binary implication (-4 v 7) + long softs on dst=1 and ~dst=-1 (virtual conj/disj);
+        # 9..11: impossible-swap traps (empty R_h and allForcedFalse).
+        hard = [
+            [-1, -2], [-1, -3], [-2, -3], [1, 2, 3],
+            [2, 4, 5],
+            [-6, 4, 5], [6, -4], [6, -5],
+            [-4, 7], [-5, 8], [-8, -7],
+            [-9, -10], [9, -10], [-9, -11], [-10, 11],
+        ]
+        soft = [
+            (6, [1]), (3, [2]), (1, [3]),
+            (4, [6]), (2, [-7]), (2, [8]),
+            (3, [1, 7, -8]), (2, [-1, 7, 8]),
+            (3, [9]), (2, [10]), (1, [11]),
+        ]
+        inst = wcnf.Instance(11, hard, soft)
+        expected = brute.solve(inst)
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "c4_swap.wcnf"
+            with path.open("w") as f:
+                wcnf.write_wcnf(inst, f)
+            for binary in filter(Path.is_file, BINARIES):
+                with self.subTest(binary=binary.name):
+                    base = ["-no-acdc-low-degree", "-no-pre", "-acdc-lazy", "-acdc-nonstrict"]
+                    r_on = run_solver(binary, path, base)
+                    r_off = run_solver(binary, path, base + ["-no-acdc-lazy-swap"])
+                    self.assertEqual(r_on.returncode, 30, r_on.stdout + r_on.stderr)
+                    self.assertEqual(r_off.returncode, 30, r_off.stdout + r_off.stderr)
+                    self.assertEqual(check.check_output(inst, r_on.stdout, expected), [])
+                    self.assertEqual(check.check_output(inst, r_off.stdout, expected), [])
+                    s_on = parse_json_line(r_on.stdout, "c acdc-lazy ")
+                    s_off = parse_json_line(r_off.stdout, "c acdc-lazy ")
+                    self.assertGreaterEqual(s_on["swap_units"], 1)
+                    self.assertGreaterEqual(s_on["swap_cons"], 1)
+                    self.assertGreaterEqual(s_on["lift_tseit"], 1)
+                    self.assertEqual((s_off["swap_units"], s_off["swap_cons"]), (0, 0))
+
+
 if __name__ == "__main__":
     unittest.main()

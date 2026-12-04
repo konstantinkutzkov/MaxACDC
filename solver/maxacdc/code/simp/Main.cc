@@ -320,6 +320,14 @@ int main(int argc, char** argv) {
                                   "With -acdc-lazy, zero-clause lazy unit propagation in pre-search "
                                   "incompatibility and failed-literal probing (default on).",
                                   true);
+    BoolOption acdc_lazy_lift("MAXACDC", "acdc-lazy-lift",
+                              "With -acdc-lazy, lift dependent Tseit2/Pure1H/PureKH objective variables "
+                              "onto primary variables via Corollary 3 (default on).",
+                              true);
+    BoolOption acdc_lazy_swap("MAXACDC", "acdc-lazy-swap",
+                              "With -acdc-lazy, add pair-swap domination constraints on binary hard mutexes "
+                              "via Corollary 4 (default on).",
+                              true);
     IntOption acdc_lazy_promote("MAXACDC", "acdc-lazy-promote",
                                 "With -acdc-lazy, promote a compact aux-free constraint into CNF clauses "
                                 "at level 0 after <K> lazy conflicts (0 = off, default 0).",
@@ -391,6 +399,8 @@ int main(int argc, char** argv) {
     S.encLazyPreLk = S.encLazy && (acdc_lazy_pre_lk || acdc_lazy_lk);
     S.encLazyLk = S.encLazy && acdc_lazy_lk;
     S.encLazyPreProp = S.encLazy && acdc_lazy_pre_prop;
+    S.encLazyLift = S.encLazy && acdc_lazy_lift;
+    S.encLazySwap = S.encLazy && acdc_lazy_swap;
     S.acdcLkCache = acdc_lk_cache;
     S.acdcLkOrder = acdc_lk_order || acdc_lk_cache;
     S.prepOnly = c53_prep_only;  // MaxACDC (C53, step 1)
