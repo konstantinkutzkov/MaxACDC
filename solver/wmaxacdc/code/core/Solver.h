@@ -1029,6 +1029,7 @@ class Solver {
 
   /* The total weight of all soft clauses (sum of weightsBckp). */
   int64_t totalWeight;
+  int64_t nbInputSoftClauses = 0;
 
   unsigned int weight;
 

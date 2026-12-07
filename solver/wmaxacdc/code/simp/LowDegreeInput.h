@@ -98,6 +98,7 @@ class LowDegreeInput {
     solver.UB = originalWeight + 1;
     solver.solutionCost = reduction.offset;
     solver.totalWeight = 0;
+    solver.nbInputSoftClauses = 0;
     vec<Lit> lits;
     if (!reduction.feasible) {
       solver.addClause_(lits, INT64_MAX);
@@ -108,7 +109,10 @@ class LowDegreeInput {
     for (const Clause& c : clauses) {
       const bool hard = c.weight == 0 || c.weight >= uint64_t(hardenAt);
       if (!hard && skipSoft) continue;
-      if (!hard) solver.totalWeight += c.weight;
+      if (!hard) {
+        solver.nbInputSoftClauses++;
+        solver.totalWeight += c.weight;
+      }
       lits.clear();
       for (int lit : c.lits) lits.push(mkLit(abs(lit) - 1, lit < 0));
       if (!solver.addClause_(lits, hard ? INT64_MAX : int64_t(c.weight))) break;

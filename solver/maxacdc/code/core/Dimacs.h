@@ -135,6 +135,7 @@ static void parse_DIMACS_old(B& in, Solver& S) {
     S.instanceType = 0;
     S.nbOriVars = vars;
     S.totalWeight = 0;
+    S.nbInputSoftClauses = 0;
   } else if (eagerMatch(in, "wcnf")) {
     vars = parseInt(in);
     clauses = parseInt(in);
@@ -145,6 +146,7 @@ static void parse_DIMACS_old(B& in, Solver& S) {
     S.nbOrignalVars = vars;
     S.UB = S.hardWeight == 0 ? INT64_MAX : S.hardWeight;
     S.totalWeight = 0;
+    S.nbInputSoftClauses = 0;
   } else
     printf("PARSE ERROR! Unexpected char: %c\n", *in), exit(3);
   while (true) {
@@ -159,8 +161,10 @@ static void parse_DIMACS_old(B& in, Solver& S) {
       readClause(in, S, lits, top, weight);
       S.addClause_(lits, weight);
       if (S.hardWeight == 0 ||
-          weight < S.hardWeight)  // if this is a soft clause
+          weight < S.hardWeight) {  // if this is a soft clause
+        S.nbInputSoftClauses++;
         addInputSoftWeight(S.totalWeight, weight);  // if hardWeight==0, all clauses are soft
+      }
     }
   }
   if (S.instanceType == 1 && S.hardWeight == 0) S.UB = S.totalWeight + 1;
@@ -183,6 +187,7 @@ static void parse_DIMACS_new(B& in, Solver& S) {
   // int cnt = 0;
   S.instanceType = 0;
   S.totalWeight = 0;
+  S.nbInputSoftClauses = 0;
   S.hardWeight = INT_MAX;
 
   for (;;) {
@@ -201,6 +206,7 @@ static void parse_DIMACS_new(B& in, Solver& S) {
       } else {
         weight = parseInt(in);
         assert(weight == 1);
+        S.nbInputSoftClauses++;
         addInputSoftWeight(S.totalWeight, weight);
       }
       skipWhitespace(in);

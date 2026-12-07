@@ -344,6 +344,10 @@ int main(int argc, char** argv) {
                              "Cache sorted lookahead soft-variable prefix during lookahead_() to "
                              "eliminate orderHeapAuxi pop/insert churn (implies -acdc-lk-order).",
                              false);
+    DoubleOption acdc_min_soft_pct("MAXACDC", "acdc-min-soft-pct",
+                                   "With -acdc-encode, only enable ACDC when "
+                                   "100 * input_soft_clauses / input_vars >= <p>; 0 disables the gate (default 0).",
+                                   0.0, DoubleRange(0, true, 1e9, true));
     BoolOption low_degree("MAXACDC", "acdc-low-degree",
                           "Exactly project input variables with at most two distinct neighbors "
                           "before simplification and reconstruct their original assignments.", true);
@@ -362,6 +366,7 @@ int main(int argc, char** argv) {
     const bool requestedLowDegree = std::find(argv + 1, argv + argc, std::string("-acdc-low-degree")) != argv + argc;
     bool requestedLazySub = false;
     bool requestedPromoteCap = false;
+    bool requestedMinSoftPct = false;
     for (int i = 1; i < argc; i++) {
       const char* a = argv[i];
       if (a[0] == '-' && a[1] == '-') a++;
@@ -369,6 +374,8 @@ int main(int argc, char** argv) {
         requestedLazySub = true;
       if (strncmp(a, "-acdc-lazy-promote-cap=", 23) == 0 || strcmp(a, "-acdc-lazy-promote-cap") == 0)
         requestedPromoteCap = true;
+      if (strncmp(a, "-acdc-min-soft-pct=", 19) == 0 || strcmp(a, "-acdc-min-soft-pct") == 0)
+        requestedMinSoftPct = true;
     }
     parseOptions(argc, argv, true);
 
@@ -439,6 +446,10 @@ int main(int argc, char** argv) {
     }
     if (S.encLazy && !S.encOn) {
       printf("c acdc-lazy needs -acdc-encode\n");
+      exit(1);
+    }
+    if (requestedMinSoftPct && !S.encOn) {
+      printf("c acdc-min-soft-pct needs -acdc-encode\n");
       exit(1);
     }
     if (requestedLazySub && !S.encLazy) {
@@ -559,6 +570,30 @@ int main(int argc, char** argv) {
       parse_DIMACS(in, S);
       if (S.encWarm) S.warmInputVars = std::max(S.nVars(), S.nbOriVars);
       gzclose(in);
+    }
+
+    if (S.encOn && (double)acdc_min_soft_pct > 0.0 && S.nVars() > 0 &&
+        100.0 * (double)S.nbInputSoftClauses <
+            (double)acdc_min_soft_pct * (double)S.nVars()) {
+      const double softPct =
+          100.0 * (double)S.nbInputSoftClauses / (double)S.nVars();
+      S.encOn = false;
+      S.encWarm = 0;
+      S.encLazy = false;
+      S.encLazyPreLk = false;
+      S.encLazyLk = false;
+      S.encLazyPreProp = false;
+      S.encLazyLift = false;
+      S.encLazySwap = false;
+      S.encLazyPromote = 0;
+      S.acdcLkCache = false;
+      S.acdcLkOrder = false;
+      if (S.verbosity > 0) {
+        printf("c acdc-min-soft-pct: soft/vars = %" PRId64
+               "/%d (%.4f%% < %.4g%%), falling back to plain MaxCDCL\n",
+               S.nbInputSoftClauses, S.nVars(), softPct,
+               (double)acdc_min_soft_pct);
+      }
     }
 
     if (S.verbosity > 0) {

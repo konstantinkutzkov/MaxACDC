@@ -20,7 +20,7 @@ class LowDegreeInput {
 
 public:
     int instanceType = 0, nbOriVars = 0, nbOrignalVars = 0;
-    int64_t totalWeight = 0, hardWeight = 0, UB = INT64_MAX;
+    int64_t totalWeight = 0, nbInputSoftClauses = 0, hardWeight = 0, UB = INT64_MAX;
 
     int nVars() const { return variables; }
     void newVar() { ++variables; }
@@ -52,6 +52,7 @@ public:
         s.instanceType = instanceType;
         s.hardWeight = INT_MAX;
         s.totalWeight = totalWeight;
+        s.nbInputSoftClauses = nbInputSoftClauses;
         s.UB = UB;
         s.nbOriVars = s.nbOrignalVars = variables;
         s.solutionCost += reduction.offset;

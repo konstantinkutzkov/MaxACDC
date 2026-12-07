@@ -94,6 +94,7 @@ class Parser {
     solver_.instanceType = inst_type_;
     if (hardWeight > 0) solver_.UB = hardWeight;
     solver_.totalWeight = 0;
+    solver_.nbInputSoftClauses = 0;
   }
 
   virtual void onFinishedParsing() {
@@ -115,6 +116,7 @@ class Parser {
   }
 
   virtual void onParseSoftClause(vec<Lit>& lits, int64_t weight) {
+    solver_.nbInputSoftClauses++;
     solver_.addClause_(lits, weight);
     solver_.totalWeight += weight;
   }

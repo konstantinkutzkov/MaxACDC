@@ -337,6 +337,52 @@ class LazyEvaluatorTest(unittest.TestCase):
                     self.assertGreaterEqual(s_on["lift_tseit"], 1)
                     self.assertEqual((s_off["swap_units"], s_off["swap_cons"]), (0, 0))
 
+    def test_min_soft_pct_gate(self):
+        """-acdc-min-soft-pct (default 0.0): disabled by default, plain fallback below threshold, boundary, and CLI refusal."""
+        hard_sparse = [[i, i + 1] for i in range(1, 120)] + [[-1, -2], [-2, -3], [1, 3]]
+        soft_sparse = [(1, [1])]
+        inst_sparse = wcnf.Instance(120, hard_sparse, soft_sparse)
+
+        hard_boundary = [[i, i + 1] for i in range(1, 200)] + [[-1, -2]]
+        soft_boundary = [(1, [1]), (1, [2])]
+        inst_boundary = wcnf.Instance(200, hard_boundary, soft_boundary)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            p_sparse = Path(tmp) / "sparse.wcnf"
+            p_boundary = Path(tmp) / "boundary.wcnf"
+            for p, inst in ((p_sparse, inst_sparse), (p_boundary, inst_boundary)):
+                with p.open("w") as f:
+                    wcnf.write_wcnf(inst, f)
+
+            for binary in filter(Path.is_file, BINARIES):
+                with self.subTest(binary=binary.name):
+                    # 1. Default 0.0 keeps lazy active even on 0.8333%
+                    r_plain = run_solver(binary, p_sparse, ["-no-acdc-low-degree"])
+                    r_default = run_solver(binary, p_sparse, ["-no-acdc-low-degree", "-acdc-encode", "-acdc-lazy", "-acdc-lk-cache"])
+                    r_gated = run_solver(binary, p_sparse, ["-no-acdc-low-degree", "-acdc-encode", "-acdc-lazy", "-acdc-lk-cache", "-acdc-min-soft-pct=1"])
+                    self.assertEqual(r_plain.returncode, 30, r_plain.stdout + r_plain.stderr)
+                    self.assertEqual(r_default.returncode, 30, r_default.stdout + r_default.stderr)
+                    self.assertEqual(r_gated.returncode, 30, r_gated.stdout + r_gated.stderr)
+                    self.assertIn("c acdc-lazy ", r_default.stdout)
+                    self.assertNotIn("c acdc-min-soft-pct:", r_default.stdout)
+                    self.assertIn("c acdc-min-soft-pct:", r_gated.stdout)
+                    self.assertNotIn("c acdc-lazy ", r_gated.stdout)
+                    self.assertEqual(parse_counters(r_gated.stdout), parse_counters(r_plain.stdout))
+
+                    # 2. Exact boundary 1.0000%: active at 1%, gated at 1.01%
+                    r_b_on = run_solver(binary, p_boundary, ["-no-acdc-low-degree", "-acdc-encode", "-acdc-lazy", "-acdc-min-soft-pct=1"])
+                    r_b_off = run_solver(binary, p_boundary, ["-no-acdc-low-degree", "-acdc-encode", "-acdc-lazy", "-acdc-min-soft-pct=1.01"])
+                    self.assertEqual(r_b_on.returncode, 30, r_b_on.stdout + r_b_on.stderr)
+                    self.assertEqual(r_b_off.returncode, 30, r_b_off.stdout + r_b_off.stderr)
+                    self.assertIn("c acdc-lazy ", r_b_on.stdout)
+                    self.assertNotIn("c acdc-min-soft-pct:", r_b_on.stdout)
+                    self.assertIn("c acdc-min-soft-pct:", r_b_off.stdout)
+                    self.assertNotIn("c acdc-lazy ", r_b_off.stdout)
+
+                    # 3. CLI refusal without -acdc-encode
+                    r_bad = run_solver(binary, p_sparse, ["-no-acdc-low-degree", "-acdc-min-soft-pct=1"])
+                    self.assertEqual(r_bad.returncode, 1, r_bad.stdout + r_bad.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

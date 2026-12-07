@@ -638,6 +638,7 @@ class Solver {
 
   /* OccLists<Lit, vec<softWatcher>, softWatcherDeleted> softWatches; */
   int64_t hardWeight, solutionCost, totalWeight, UB = INT64_MAX;
+  int64_t nbInputSoftClauses = 0;
   int weight;
   int instanceType, nbOriVars;
   int nbClauseReduce;

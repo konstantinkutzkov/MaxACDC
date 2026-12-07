@@ -318,6 +318,76 @@ class WeightedLazyEvaluatorTest(unittest.TestCase):
                     self.assertGreaterEqual(s_on["lift_tseit"], 1)
                     self.assertEqual((s_off["swap_units"], s_off["swap_cons"]), (0, 0))
 
+    def test_min_soft_pct_gate(self):
+        """-acdc-min-soft-pct (default 1.0): plain fallback below threshold, BMO safety, boundary, and CLI checks."""
+        def parse_stat(output, key):
+            m = re.findall(rf"c {key}\s*:\s*(\d+)", output)
+            return int(m[-1]) if m else None
+
+        # Non-BMO sparse-soft instance: V=120, S=1 (0.8333% < 1.0%)
+        hard_sparse = [[i, i + 1] for i in range(1, 120)] + [[-1, -2], [-2, -3], [1, 3]]
+        soft_sparse = [(5, [1])]
+        inst_sparse = wcnf.Instance(120, hard_sparse, soft_sparse)
+
+        # Exact boundary instance: V=200, S=2 (1.0000%)
+        hard_boundary = [[i, i + 1] for i in range(1, 200)] + [[-1, -2]]
+        soft_boundary = [(5, [1]), (3, [2])]
+        inst_boundary = wcnf.Instance(200, hard_boundary, soft_boundary)
+
+        # BMO instance below 1%: V=250, S=2 (0.8000% < 1.0%), weights 100 > 1
+        hard_bmo = [[i, i + 1] for i in range(1, 250)] + [[-1, -2], [1, 2, 3], [-2, -3]]
+        soft_bmo = [(100, [1]), (1, [2])]
+        inst_bmo = wcnf.Instance(250, hard_bmo, soft_bmo)
+
+        with tempfile.TemporaryDirectory() as td:
+            p_sparse = Path(td) / "sparse.wcnf"
+            p_boundary = Path(td) / "boundary.wcnf"
+            p_bmo = Path(td) / "bmo.wcnf"
+            for p, inst in ((p_sparse, inst_sparse), (p_boundary, inst_boundary), (p_bmo, inst_bmo)):
+                with p.open("w") as f:
+                    wcnf.write_wcnf(inst, f)
+
+            for binary in filter(Path.is_file, BINARIES):
+                with self.subTest(binary=binary.name):
+                    # 1. Default 1.0% gates sparse instance (0.8333%) -> bit-for-bit plain
+                    r_plain = run_solver(binary, p_sparse, ["-no-acdc-low-degree"])
+                    r_gated = run_solver(binary, p_sparse, ["-no-acdc-low-degree", "-acdc-lazy", "-acdc-lk-cache"])
+                    r_override = run_solver(binary, p_sparse, ["-no-acdc-low-degree", "-acdc-lazy", "-acdc-lk-cache", "-acdc-min-soft-pct=0"])
+                    self.assertEqual(r_plain.returncode, 30, r_plain.stdout + r_plain.stderr)
+                    self.assertEqual(r_gated.returncode, 30, r_gated.stdout + r_gated.stderr)
+                    self.assertEqual(r_override.returncode, 30, r_override.stdout + r_override.stderr)
+                    self.assertNotIn("c acdc-min-soft-pct:", r_plain.stdout)
+                    self.assertIn("c acdc-min-soft-pct:", r_gated.stdout)
+                    self.assertNotIn("c acdc-lazy ", r_gated.stdout)
+                    self.assertNotIn("c acdc-min-soft-pct:", r_override.stdout)
+                    self.assertIn("c acdc-lazy ", r_override.stdout)
+                    for stat in ("conflicts", "decisions", "propagations"):
+                        self.assertEqual(parse_stat(r_gated.stdout, stat), parse_stat(r_plain.stdout, stat))
+
+                    # 2. Exact boundary 1.0000%: active at default 1.0%, gated at 1.01%
+                    r_b_on = run_solver(binary, p_boundary, ["-no-acdc-low-degree", "-acdc-lazy"])
+                    r_b_off = run_solver(binary, p_boundary, ["-no-acdc-low-degree", "-acdc-lazy", "-acdc-min-soft-pct=1.01"])
+                    self.assertEqual(r_b_on.returncode, 30, r_b_on.stdout + r_b_on.stderr)
+                    self.assertEqual(r_b_off.returncode, 30, r_b_off.stdout + r_b_off.stderr)
+                    self.assertIn("c acdc-lazy ", r_b_on.stdout)
+                    self.assertNotIn("c acdc-min-soft-pct:", r_b_on.stdout)
+                    self.assertIn("c acdc-min-soft-pct:", r_b_off.stdout)
+                    self.assertNotIn("c acdc-lazy ", r_b_off.stdout)
+
+                    # 3. BMO instance below 1%: kEnc cleared before BMO hardening layers
+                    r_bmo_plain = run_solver(binary, p_bmo, ["-no-acdc-low-degree"])
+                    r_bmo_gated = run_solver(binary, p_bmo, ["-no-acdc-low-degree", "-acdc-lazy", "-acdc-lk-cache"])
+                    self.assertEqual(r_bmo_plain.returncode, 30, r_bmo_plain.stdout + r_bmo_plain.stderr)
+                    self.assertEqual(r_bmo_gated.returncode, 30, r_bmo_gated.stdout + r_bmo_gated.stderr)
+                    self.assertIn("c acdc-min-soft-pct:", r_bmo_gated.stdout)
+                    self.assertNotIn("c acdc-lazy ", r_bmo_gated.stdout)
+                    for stat in ("conflicts", "decisions", "propagations"):
+                        self.assertEqual(parse_stat(r_bmo_gated.stdout, stat), parse_stat(r_bmo_plain.stdout, stat))
+
+                    # 4. CLI refusal without -acdc-encode or -acdc-lazy
+                    r_bad = run_solver(binary, p_sparse, ["-no-acdc-low-degree", "-acdc-min-soft-pct=1"])
+                    self.assertEqual(r_bad.returncode, 1, r_bad.stdout + r_bad.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

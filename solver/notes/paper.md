@@ -245,5 +245,6 @@ from activating them both count toward the one-hour limit. [Trial design](c39_de
   class; at one minute the upper bound is still loose on the `maxcut-140-630` graphs (C39's calibration).
 - Seed noise: one run per instance can turn a time ratio around near the limit (`maxcut-140-630-0.7-6`: MaxCDCL 2,506 s
   with seed 1, 1,682 s with the default seed).
+- Structural failure modes of lazy dominance constraints in MSE 2026 weighted runs—(1) sparse-soft bit-vector BMO instances (`S / V < 1%`, motivating `-acdc-min-soft-pct=1`) and (2) SAT witness pruning and WalkSAT (`Satttime`) obstruction despite 1.91× faster UNSAT lower-bound proofs on `quantum-circuit` `idx=471` (`a6b7141507`)—are documented in [paper_harmful_constraints.md](paper_harmful_constraints.md).
 
 Every batch of runs needs the user's go, with its time.

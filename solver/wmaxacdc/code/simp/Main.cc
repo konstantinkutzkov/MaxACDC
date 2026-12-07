@@ -67,8 +67,36 @@ struct EncSettings {
   int measure = 0;     // C47 step 2: -acdc-budget-measure
   bool dedup = false;  // C47 step 2: -acdc-dedup
   int escTicks = 1000000000;  // C51: -acdc-esc-ticks
+  double minSoftPct = 1.0;    // -acdc-min-soft-pct: minimum 100 * S / V to enable ACDC
 };
 static EncSettings kEnc;
+
+static void disableAcdcSettings(SimpSolver& solver) {
+  kEnc.on = false;
+  kEnc.lazy = false;
+  kEnc.lazyPreLk = false;
+  kEnc.lazyLk = false;
+  kEnc.lazyLkProp = false;
+  kEnc.lazyPreProp = false;
+  kEnc.lazyBin = false;
+  kEnc.lazyLift = false;
+  kEnc.lazySwap = false;
+  kEnc.lkOrder = false;
+  kEnc.lkCache = false;
+  kEnc.lazyPromote = 0;
+  solver.encOn = false;
+  solver.encLazy = false;
+  solver.encLazyPreLk = false;
+  solver.encLazyLk = false;
+  solver.encLazyLkProp = false;
+  solver.encLazyPreProp = false;
+  solver.encLazyBin = false;
+  solver.encLazyLift = false;
+  solver.encLazySwap = false;
+  solver.acdcLkCache = false;
+  solver.acdcLkValidHeap = false;
+  solver.encLazyPromote = 0;
+}
 // Terminate by notifying the solver and back out gracefully. This is mainly to
 // have a test-case for this feature of the Solver as it may take longer than an
 // immediate call to '_exit()'.
@@ -610,12 +638,17 @@ int main(int argc, char** argv) {
                              "ticks they may spend, past which no test starts and the escape stays in its "
                              "constraint (C51); 0: none.",
                              1000000000, IntRange(0, INT32_MAX));
+    DoubleOption acdc_min_soft_pct("WMAXACDC", "acdc-min-soft-pct",
+                                   "With -acdc-encode or -acdc-lazy, only enable ACDC when "
+                                   "100 * input_soft_clauses / input_vars >= <p>; 0 disables the gate (default 1.0).",
+                                   1.0, DoubleRange(0, true, 1e9, true));
 
     // -no-pre disables the default pass; callers can still request projection by itself.
     const bool requestedLowDegree = std::find(argv + 1, argv + argc, std::string("-acdc-low-degree")) != argv + argc;
     bool requestedLazySub = false;
     bool requestedPromoteCap = false;
     bool requestedEscTicks = false;
+    bool requestedMinSoftPct = false;
     for (int i = 1; i < argc; i++) {
       const char* a = argv[i];
       if (a[0] == '-' && a[1] == '-') a++;
@@ -625,6 +658,8 @@ int main(int argc, char** argv) {
         requestedPromoteCap = true;
       if (strncmp(a, "-acdc-esc-ticks=", 16) == 0 || strcmp(a, "-acdc-esc-ticks") == 0)
         requestedEscTicks = true;
+      if (strncmp(a, "-acdc-min-soft-pct=", 19) == 0 || strcmp(a, "-acdc-min-soft-pct") == 0)
+        requestedMinSoftPct = true;
     }
     parseOptions(argc, argv, true);
 
@@ -669,6 +704,7 @@ int main(int argc, char** argv) {
     kEnc.measure = acdc_budget_measure;  // C47 step 2
     kEnc.dedup = acdc_dedup;
     kEnc.escTicks = acdc_esc_ticks;  // C51
+    kEnc.minSoftPct = acdc_min_soft_pct;
     {
       const bool active = kEnc.on || kEnc.lazy;
       const char* bad = nullptr;
@@ -684,8 +720,8 @@ int main(int argc, char** argv) {
         bad = "acdc-encode-dump, acdc-budget, acdc-nonstrict-budget, acdc-order-delay, "
               "acdc-order-degree, acdc-budget-measure, acdc-max-terms, acdc-dedup and "
               "acdc-esc-ticks need eager -acdc-encode";
-      else if ((kEnc.maxDelay >= 0 || kEnc.ns || kEnc.delayMaxacdc || kEnc.orientShort) &&
-               !active)
+      else if ((kEnc.maxDelay >= 0 || kEnc.ns || kEnc.delayMaxacdc || kEnc.orientShort ||
+                requestedMinSoftPct) && !active)
         bad = "the switches of the encoder need -acdc-encode or -acdc-lazy";
       else if (kEnc.gateHardOnly && kEnc.maxDelay < 0)
         bad = "acdc-gate-hard-only needs -acdc-max-delay";
@@ -724,6 +760,19 @@ int main(int argc, char** argv) {
     } else {
       Parser<SimpSolver> parser(*solver, inst_file);
       parseInstance(*solver, &parser);
+    }
+    if ((kEnc.on || kEnc.lazy) && kEnc.minSoftPct > 0.0 && solver->nVars() > 0 &&
+        100.0 * (double)solver->nbInputSoftClauses <
+            kEnc.minSoftPct * (double)solver->nVars()) {
+      const double softPct =
+          100.0 * (double)solver->nbInputSoftClauses / (double)solver->nVars();
+      disableAcdcSettings(*solver);
+      if (solver->verbosity > 0) {
+        printf("c acdc-min-soft-pct: soft/vars = %" PRId64
+               "/%d (%.4f%% < %.4g%%), falling back to plain WMaxCDCL\n",
+               solver->nbInputSoftClauses, solver->nVars(), softPct,
+               kEnc.minSoftPct);
+      }
     }
     const bool cutoffAtInput = projected && solver->initUB < solver->solutionCost;
     if (!cutoffAtInput && (!projected || solver->okay()))
