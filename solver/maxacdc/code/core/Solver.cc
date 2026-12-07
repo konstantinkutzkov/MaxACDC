@@ -5463,13 +5463,15 @@ lbool Solver::search(int& nof_conflicts) {
     // every soft literal is assigned and the lookahead has nothing to bound.
     bool lhConfl = false, lazyConfl = false;
     if (confl == CRef_Undef && !softConflictFlag) {
-      if (encLazy && encLazyPreLk && qhead == trail.size() && lazyCheck(false)) {
+      if (encLazy && encLazyPreLk && qhead == trail.size() &&
+          (encLazyEvery > 1 || lazyNeedScan()) && lazyCheck(false)) {
         lazyConfl = true;
         lazyPreLkConflicts++;
       } else if (!(encOn && encInComp()) && !lookahead()) {
         lhConfl = true;
       } else if (encLazy && qhead == trail.size() &&
-                 (!encLazyPreLk || lazyQhead < trail.size()) && lazyCheck(false)) {
+                 (!encLazyPreLk || lazyQhead < trail.size()) &&
+                 (encLazyEvery > 1 || lazyNeedScan()) && lazyCheck(false)) {
         lazyConfl = true;
       }
     }

@@ -1350,7 +1350,7 @@ class Solver {
   std::vector<std::vector<LazyTermWatch>> lazyWatchTermLit, lazyWatchDisj, lazyWatchConjLit;
   std::vector<uint64_t> lazyEscActiveBits, lazyDisjActiveBits;
   uint32_t lazyEscNonEmpty = 0, lazyDisjNonEmpty = 0, lazyTermActiveCount = 0;
-  uint64_t lazyWatchStale = 0, lazyWatchGcLimit = 262144;
+  uint64_t lazyWatchStale = 0, lazyWatchGcLimit = 8192;
 
   // On-demand promotion state (reset cleanly on cancelUntilBeginning).
   std::vector<uint32_t> lazyViolCount;

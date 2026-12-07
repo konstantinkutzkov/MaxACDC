@@ -897,6 +897,9 @@ class Solver {
     }
     return false;
   }
+  inline bool lazyNeedScan() {
+    return !lazyCons.empty() && (lazyQhead < trail.size() || lazyNeedsSync());
+  }
   std::vector<uint32_t> lazyHRepHead, lazyHRepPacked;
   std::vector<uint32_t> lazySRepHead, lazySRepPacked;
   std::vector<uint8_t> lazySHasUndef;
@@ -913,7 +916,7 @@ class Solver {
   std::vector<std::vector<LazyTermWatch>> lazyWatchConjLit;
   std::vector<uint64_t> lazyEscActiveBits, lazyDisjActiveBits;
   uint32_t lazyEscNonEmpty = 0, lazyDisjNonEmpty = 0, lazyTermActiveCount = 0;
-  uint64_t lazyWatchStale = 0, lazyWatchGcLimit = 262144, lazyWatchGcs = 0;
+  uint64_t lazyWatchStale = 0, lazyWatchGcLimit = 8192, lazyWatchGcs = 0;
   std::vector<std::pair<uint32_t, Lit>> lazyReplSlots;
   std::vector<Lit> lazyEscLits;
   std::vector<LazyTerm> lazyTerms;

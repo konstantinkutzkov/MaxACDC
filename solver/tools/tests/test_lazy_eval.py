@@ -338,7 +338,7 @@ class LazyEvaluatorTest(unittest.TestCase):
                     self.assertEqual((s_off["swap_units"], s_off["swap_cons"]), (0, 0))
 
     def test_min_soft_pct_gate(self):
-        """-acdc-min-soft-pct (default 0.0): disabled by default, plain fallback below threshold, boundary, and CLI refusal."""
+        """-acdc-min-soft-pct (default 1.0): plain fallback below threshold, 0 override, boundary, and CLI refusal."""
         hard_sparse = [[i, i + 1] for i in range(1, 120)] + [[-1, -2], [-2, -3], [1, 3]]
         soft_sparse = [(1, [1])]
         inst_sparse = wcnf.Instance(120, hard_sparse, soft_sparse)
@@ -356,21 +356,22 @@ class LazyEvaluatorTest(unittest.TestCase):
 
             for binary in filter(Path.is_file, BINARIES):
                 with self.subTest(binary=binary.name):
-                    # 1. Default 0.0 keeps lazy active even on 0.8333%
+                    # 1. Default 1.0 gates sparse instance (0.8333%) -> bit-for-bit plain; 0 overrides
                     r_plain = run_solver(binary, p_sparse, ["-no-acdc-low-degree"])
-                    r_default = run_solver(binary, p_sparse, ["-no-acdc-low-degree", "-acdc-encode", "-acdc-lazy", "-acdc-lk-cache"])
-                    r_gated = run_solver(binary, p_sparse, ["-no-acdc-low-degree", "-acdc-encode", "-acdc-lazy", "-acdc-lk-cache", "-acdc-min-soft-pct=1"])
+                    r_gated = run_solver(binary, p_sparse, ["-no-acdc-low-degree", "-acdc-encode", "-acdc-lazy", "-acdc-lk-cache"])
+                    r_override = run_solver(binary, p_sparse, ["-no-acdc-low-degree", "-acdc-encode", "-acdc-lazy", "-acdc-lk-cache", "-acdc-min-soft-pct=0"])
                     self.assertEqual(r_plain.returncode, 30, r_plain.stdout + r_plain.stderr)
-                    self.assertEqual(r_default.returncode, 30, r_default.stdout + r_default.stderr)
                     self.assertEqual(r_gated.returncode, 30, r_gated.stdout + r_gated.stderr)
-                    self.assertIn("c acdc-lazy ", r_default.stdout)
-                    self.assertNotIn("c acdc-min-soft-pct:", r_default.stdout)
+                    self.assertEqual(r_override.returncode, 30, r_override.stdout + r_override.stderr)
+                    self.assertNotIn("c acdc-min-soft-pct:", r_plain.stdout)
                     self.assertIn("c acdc-min-soft-pct:", r_gated.stdout)
                     self.assertNotIn("c acdc-lazy ", r_gated.stdout)
+                    self.assertIn("c acdc-lazy ", r_override.stdout)
+                    self.assertNotIn("c acdc-min-soft-pct:", r_override.stdout)
                     self.assertEqual(parse_counters(r_gated.stdout), parse_counters(r_plain.stdout))
 
-                    # 2. Exact boundary 1.0000%: active at 1%, gated at 1.01%
-                    r_b_on = run_solver(binary, p_boundary, ["-no-acdc-low-degree", "-acdc-encode", "-acdc-lazy", "-acdc-min-soft-pct=1"])
+                    # 2. Exact boundary 1.0000%: active at default 1%, gated at 1.01%
+                    r_b_on = run_solver(binary, p_boundary, ["-no-acdc-low-degree", "-acdc-encode", "-acdc-lazy"])
                     r_b_off = run_solver(binary, p_boundary, ["-no-acdc-low-degree", "-acdc-encode", "-acdc-lazy", "-acdc-min-soft-pct=1.01"])
                     self.assertEqual(r_b_on.returncode, 30, r_b_on.stdout + r_b_on.stderr)
                     self.assertEqual(r_b_off.returncode, 30, r_b_off.stdout + r_b_off.stderr)
@@ -382,6 +383,55 @@ class LazyEvaluatorTest(unittest.TestCase):
                     # 3. CLI refusal without -acdc-encode
                     r_bad = run_solver(binary, p_sparse, ["-no-acdc-low-degree", "-acdc-min-soft-pct=1"])
                     self.assertEqual(r_bad.returncode, 1, r_bad.stdout + r_bad.stderr)
+
+    def test_ungated_lazy_wide_cap(self):
+        """Ungated lazy mode (H=0 with -acdc-gate-hard-only) drops multi-lit delay>16 while keeping binary delay<=32."""
+        soft = []
+        # Case A: v=1 has 18 pos + 18 neg 3-lit soft clauses -> hasMulti=True, base=18 (strict)/19 (ns) > 16 -> dropped.
+        for k in range(18):
+            a = 2 + 2 * k
+            b = 3 + 2 * k
+            soft.append((1, [1, a, b]))
+            soft.append((1, [-1, -a, -b]))
+        # Case B: v=38 has 18 pos + 18 neg binary soft clauses with distinct neighbors (gcd=1) -> hasMulti=False,
+        # base=18 (strict)/19 (ns) <= 32 -> kept.
+        v_bin = 38
+        for k in range(18):
+            a = 39 + 2 * k
+            b = 40 + 2 * k
+            soft.append((1, [v_bin, a]))
+            soft.append((1, [-v_bin, b]))
+            soft.append((1, [-a, -b]))
+        inst = wcnf.Instance(74, [], soft)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "wide_h0.wcnf"
+            with path.open("w") as f:
+                wcnf.write_wcnf(inst, f)
+
+            for binary in filter(Path.is_file, BINARIES):
+                with self.subTest(binary=binary.name):
+                    r_plain = run_solver(binary, path, ["-no-acdc-low-degree"])
+                    r_lazy = run_solver(
+                        binary,
+                        path,
+                        [
+                            "-no-acdc-low-degree",
+                            "-acdc-encode",
+                            "-acdc-lazy",
+                            "-acdc-max-delay=5",
+                            "-acdc-gate-hard-only",
+                            "-acdc-nonstrict",
+                        ],
+                    )
+                    self.assertEqual(r_plain.returncode, 30, r_plain.stdout + r_plain.stderr)
+                    self.assertEqual(r_lazy.returncode, 30, r_lazy.stdout + r_lazy.stderr)
+                    self.assertEqual(check.check_output(inst, r_plain.stdout, {"status": "OPTIMUM", "cost": 0}), [])
+                    self.assertEqual(check.check_output(inst, r_lazy.stdout, {"status": "OPTIMUM", "cost": 0}), [])
+                    enc = parse_json_line(r_lazy.stdout, "c acdc-encode ")
+                    self.assertEqual(enc["delay_bound"], -1)
+                    self.assertEqual(enc["gate_dropped"], 1, enc)
+                    self.assertEqual(enc["ns_gate_dropped"], 1, enc)
 
 
 if __name__ == "__main__":

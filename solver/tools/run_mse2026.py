@@ -93,6 +93,7 @@ TRACK_SPECS = {
                 "-acdc-gate-hard-only",
                 "-acdc-nonstrict",
                 "-acdc-lk-cache",
+                "-acdc-min-soft-pct=1",
             ]),
         ],
     },
@@ -508,7 +509,8 @@ def run_one(binary: Path, flags: list[str], wcnf_path: Path, log_path: Path,
 # ---------------------------------------------------------------------------
 # Summary & survival reporting (solved, PAR-2, common avg at 1m..60m)
 # ---------------------------------------------------------------------------
-def print_summary(manifest: list[dict], csv_path: Path, cfg_names: list[str], limit_s: int) -> None:
+def print_summary(manifest: list[dict], csv_path: Path, cfg_names: list[str], limit_s: int,
+                  min_soft_pct: float = 0.0) -> None:
     if not csv_path.exists():
         print(f"No results file yet at {csv_path}")
         return
@@ -556,56 +558,79 @@ def print_summary(manifest: list[dict], csv_path: Path, cfg_names: list[str], li
     if not active_horizons or active_horizons[-1][1] != limit_s:
         active_horizons.append((f"{limit_s}s", limit_s))
 
-    print(f"\n=== Time-Horizon Comparison (N = {len(complete)} complete paired instances) ===")
-    if len(cfg_names) == 2:
-        c0, c1 = cfg_names
-        hdr = (
-            f"  {'Bin':>4s} | {c0 + ' Sol':>13s} | {c1 + ' Sol':>13s} | {'dSol':>4s}"
-            f" | {c0 + ' PAR2':>11s} | {c1 + ' PAR2':>13s} | {'dPAR2':>7s}"
-            f" | {'Comm':>4s} | {c0 + ' Avg':>10s} | {c1 + ' Avg':>12s} | {'Ratio':>6s}"
-        )
-        print(hdr)
-        print("  " + "-" * (len(hdr) - 2))
-        for lbl, sec in active_horizons:
-            s0 = sum(1 for h in complete if solved_within(by_hc[(h, c0)], sec))
-            s1 = sum(1 for h in complete if solved_within(by_hc[(h, c1)], sec))
-            p0 = sum(float(by_hc[(h, c0)]["cpu_s"]) if solved_within(by_hc[(h, c0)], sec) else 2.0 * sec for h in complete) / len(complete)
-            p1 = sum(float(by_hc[(h, c1)]["cpu_s"]) if solved_within(by_hc[(h, c1)], sec) else 2.0 * sec for h in complete) / len(complete)
-            dpar2 = ((p1 - p0) / p0 * 100.0) if p0 > 0 else 0.0
-            common_h = [h for h in complete if solved_within(by_hc[(h, c0)], sec) and solved_within(by_hc[(h, c1)], sec)]
-            if common_h:
-                a0 = sum(float(by_hc[(h, c0)]["cpu_s"]) for h in common_h) / len(common_h)
-                a1 = sum(float(by_hc[(h, c1)]["cpu_s"]) for h in common_h) / len(common_h)
-                a0_s = f"{a0:9.2f}s"
-                a1_s = f"{a1:11.2f}s"
-                ratio_s = f"{a0 / a1:5.2f}x" if a1 > 0 else (" 1.00x" if a0 == 0 else "   inf")
-            else:
-                a0_s, a1_s, ratio_s = f"{'-':>10s}", f"{'-':>12s}", f"{'-':>6s}"
-            c0_sol = f"{s0:4d} ({100.0 * s0 / len(complete):5.1f}%)"
-            c1_sol = f"{s1:4d} ({100.0 * s1 / len(complete):5.1f}%)"
-            print(
-                f"  {lbl:>4s} | {c0_sol:>13s} | {c1_sol:>13s} | {s1 - s0:+4d}"
-                f" | {p0:10.2f}s | {p1:12.2f}s | {dpar2:+6.2f}%"
-                f" | {len(common_h):4d} | {a0_s} | {a1_s} | {ratio_s}"
+    def print_horizon_table(title: str, subset: list[str]) -> None:
+        print(f"\n=== {title} (N = {len(subset)} complete paired instances) ===")
+        if len(cfg_names) == 2:
+            c0, c1 = cfg_names
+            hdr = (
+                f"  {'Bin':>4s} | {c0 + ' Sol':>13s} | {c1 + ' Sol':>13s} | {'dSol':>4s}"
+                f" | {c0 + ' PAR2':>11s} | {c1 + ' PAR2':>13s} | {'dPAR2':>7s}"
+                f" | {'Comm':>4s} | {c0 + ' Avg':>10s} | {c1 + ' Avg':>12s} | {'Ratio':>6s}"
             )
-    else:
-        hdr = (
-            f"  {'Bin':>4s} | "
-            + " | ".join(f"{c + ' Sol':>13s} {c + ' PAR2':>11s} {c + ' Avg':>10s}" for c in cfg_names)
-            + f" | {'Comm':>4s}"
-        )
-        print(hdr)
-        print("  " + "-" * (len(hdr) - 2))
-        for lbl, sec in active_horizons:
-            common_h = [h for h in complete if all(solved_within(by_hc[(h, c)], sec) for c in cfg_names)]
-            parts = []
-            for c in cfg_names:
-                cnt = sum(1 for h in complete if solved_within(by_hc[(h, c)], sec))
-                par2 = sum(float(by_hc[(h, c)]["cpu_s"]) if solved_within(by_hc[(h, c)], sec) else 2.0 * sec for h in complete) / len(complete)
-                avg_s = f"{sum(float(by_hc[(h, c)]['cpu_s']) for h in common_h) / len(common_h):9.2f}s" if common_h else f"{'-':>10s}"
-                sol_s = f"{cnt:4d} ({100.0 * cnt / len(complete):5.1f}%)"
-                parts.append(f"{sol_s:>13s} {par2:10.2f}s {avg_s}")
-            print(f"  {lbl:>4s} | " + " | ".join(parts) + f" | {len(common_h):4d}")
+            print(hdr)
+            print("  " + "-" * (len(hdr) - 2))
+            for lbl, sec in active_horizons:
+                s0 = sum(1 for h in subset if solved_within(by_hc[(h, c0)], sec))
+                s1 = sum(1 for h in subset if solved_within(by_hc[(h, c1)], sec))
+                p0 = sum(float(by_hc[(h, c0)]["cpu_s"]) if solved_within(by_hc[(h, c0)], sec) else 2.0 * sec for h in subset) / len(subset)
+                p1 = sum(float(by_hc[(h, c1)]["cpu_s"]) if solved_within(by_hc[(h, c1)], sec) else 2.0 * sec for h in subset) / len(subset)
+                dpar2 = ((p1 - p0) / p0 * 100.0) if p0 > 0 else 0.0
+                common_h = [h for h in subset if solved_within(by_hc[(h, c0)], sec) and solved_within(by_hc[(h, c1)], sec)]
+                if common_h:
+                    a0 = sum(float(by_hc[(h, c0)]["cpu_s"]) for h in common_h) / len(common_h)
+                    a1 = sum(float(by_hc[(h, c1)]["cpu_s"]) for h in common_h) / len(common_h)
+                    a0_s = f"{a0:9.2f}s"
+                    a1_s = f"{a1:11.2f}s"
+                    ratio_s = f"{a0 / a1:5.2f}x" if a1 > 0 else (" 1.00x" if a0 == 0 else "   inf")
+                else:
+                    a0_s, a1_s, ratio_s = f"{'-':>10s}", f"{'-':>12s}", f"{'-':>6s}"
+                c0_sol = f"{s0:4d} ({100.0 * s0 / len(subset):5.1f}%)"
+                c1_sol = f"{s1:4d} ({100.0 * s1 / len(subset):5.1f}%)"
+                print(
+                    f"  {lbl:>4s} | {c0_sol:>13s} | {c1_sol:>13s} | {s1 - s0:+4d}"
+                    f" | {p0:10.2f}s | {p1:12.2f}s | {dpar2:+6.2f}%"
+                    f" | {len(common_h):4d} | {a0_s} | {a1_s} | {ratio_s}"
+                )
+        else:
+            hdr = (
+                f"  {'Bin':>4s} | "
+                + " | ".join(f"{c + ' Sol':>13s} {c + ' PAR2':>11s} {c + ' Avg':>10s}" for c in cfg_names)
+                + f" | {'Comm':>4s}"
+            )
+            print(hdr)
+            print("  " + "-" * (len(hdr) - 2))
+            for lbl, sec in active_horizons:
+                common_h = [h for h in subset if all(solved_within(by_hc[(h, c)], sec) for c in cfg_names)]
+                parts = []
+                for c in cfg_names:
+                    cnt = sum(1 for h in subset if solved_within(by_hc[(h, c)], sec))
+                    par2 = sum(float(by_hc[(h, c)]["cpu_s"]) if solved_within(by_hc[(h, c)], sec) else 2.0 * sec for h in subset) / len(subset)
+                    avg_s = f"{sum(float(by_hc[(h, c)]['cpu_s']) for h in common_h) / len(common_h):9.2f}s" if common_h else f"{'-':>10s}"
+                    sol_s = f"{cnt:4d} ({100.0 * cnt / len(subset):5.1f}%)"
+                    parts.append(f"{sol_s:>13s} {par2:10.2f}s {avg_s}")
+                print(f"  {lbl:>4s} | " + " | ".join(parts) + f" | {len(common_h):4d}")
+
+    print_horizon_table("Time-Horizon Comparison", complete)
+
+    if min_soft_pct > 0.0:
+        qualified = [
+            h for h in complete
+            if int(rec_by_h[h]["variables"]) == 0
+            or 100.0 * int(rec_by_h[h]["s_clauses"]) >= min_soft_pct * int(rec_by_h[h]["variables"])
+        ]
+        if qualified and len(qualified) < len(complete):
+            print_horizon_table(f"Time-Horizon Comparison — Qualified Only (S/V >= {min_soft_pct:g}%)", qualified)
+            if len(cfg_names) == 2:
+                c0, c1 = cfg_names
+                q_comm = [h for h in qualified if solved_within(by_hc[(h, c0)], limit_s) and solved_within(by_hc[(h, c1)], limit_s)]
+                q_c0 = sum(float(by_hc[(h, c0)]["cpu_s"]) for h in q_comm)
+                q_c1 = sum(float(by_hc[(h, c1)]["cpu_s"]) for h in q_comm)
+                q_only0 = sum(1 for h in qualified if solved_within(by_hc[(h, c0)], limit_s) and not solved_within(by_hc[(h, c1)], limit_s))
+                q_only1 = sum(1 for h in qualified if solved_within(by_hc[(h, c1)], limit_s) and not solved_within(by_hc[(h, c0)], limit_s))
+                red = (1.0 - q_c1 / q_c0) * 100.0 if q_c0 > 0 else 0.0
+                rat = q_c0 / q_c1 if q_c1 > 0 else 1.0
+                print(f"  Qualified {limit_s}s Common CPU ({len(q_comm)} inst): {c0}={q_c0:.1f}s vs {c1}={q_c1:.1f}s "
+                      f"({-red:+.1f}% CPU, {rat:.2f}x) | Unique: {c1}-only={q_only1}, {c0}-only={q_only0}")
 
     # Aggregate metrics (PAR-2, common solved CPU, instructions, RSS, unique solves)
     all_solved = [h for h in complete if all(by_hc[(h, c)]["status"] in ("OPT", "UNSAT") for c in cfg_names)]
@@ -706,8 +731,20 @@ def main() -> int:
 
     manifest = build_or_load_manifest(args.track, manifest_path)
 
+    def config_min_soft_pct(flags: list[str]) -> float:
+        for f in flags:
+            s = f[1:] if f.startswith("--") else f
+            if s.startswith("-acdc-min-soft-pct="):
+                return float(s.split("=", 1)[1])
+        return 0.0
+
+    track_min_soft_pct = max(
+        (config_min_soft_pct(flags) for cname, flags in configs if cname != "plain"),
+        default=0.0,
+    )
+
     if args.summary:
-        print_summary(manifest, csv_path, cfg_names, args.limit)
+        print_summary(manifest, csv_path, cfg_names, args.limit, track_min_soft_pct)
         return 0
 
     if not binary.exists():
@@ -729,13 +766,6 @@ def main() -> int:
                     opts_seen[r["hash"]][r["config"]] = r["optimum"]
                 elif r["status"] == "UNSAT":
                     opts_seen[r["hash"]][r["config"]] = "UNSAT"
-
-    def config_min_soft_pct(flags: list[str]) -> float:
-        for f in flags:
-            s = f[1:] if f.startswith("--") else f
-            if s.startswith("-acdc-min-soft-pct="):
-                return float(s.split("=", 1)[1])
-        return 0.0
 
     def is_soft_gated(rec: dict, min_pct: float) -> bool:
         v = int(rec["variables"])
@@ -799,7 +829,7 @@ def main() -> int:
 
     if not pending_insts and not immediate_mirrors:
         print("All instances in this selection are already completed!")
-        print_summary(manifest, csv_path, cfg_names, args.limit)
+        print_summary(manifest, csv_path, cfg_names, args.limit, track_min_soft_pct)
         return 0
 
     tmp_dir = Path(tempfile.mkdtemp(prefix=f"mse2026_{args.track}_"))
@@ -996,7 +1026,7 @@ def main() -> int:
 
     csv_fh.close()
     shutil.rmtree(tmp_dir, ignore_errors=True)
-    print_summary(manifest, csv_path, cfg_names, args.limit)
+    print_summary(manifest, csv_path, cfg_names, args.limit, track_min_soft_pct)
     return 0
 
 

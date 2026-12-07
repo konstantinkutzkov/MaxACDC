@@ -558,17 +558,7 @@ void Solver::lazyRebuild() {
 
   lazyTermWatched.assign(lazyTermPool.size(), 0);
 
-  // 4. Build static CSR maps only for actually-used hard escapes and disjunctive soft clauses.
-  auto buildCsr = [&](std::vector<uint32_t>& head, std::vector<uint32_t>& data,
-                      const std::vector<std::pair<uint32_t, uint32_t>>& pairs) {
-    head.assign((size_t)nLits + 1, 0);
-    for (const auto& p : pairs) head[p.first + 1]++;
-    for (int i = 0; i < nLits; i++) head[i + 1] += head[i];
-    data.resize(pairs.size());
-    std::vector<uint32_t> pos(head.begin(), head.begin() + nLits);
-    for (const auto& p : pairs) data[pos[p.first]++] = p.second;
-  };
-
+  // 4. Collect actually-used hard escape and disjunctive occurrence pairs, compute tight watched-var span.
   std::vector<std::pair<uint32_t, uint32_t>> hPairs, disjPairs;
   for (uint32_t hi = 0; hi < nH; hi++) {
     if (!hUsed[hi]) continue;
@@ -580,7 +570,6 @@ void Solver::lazyRebuild() {
       hPairs.emplace_back(li, hi | (packed & kDupBit));
     }
   }
-  buildCsr(lazyHHead, lazyHData, hPairs);
 
   for (uint32_t si = 0; si < nS; si++) {
     if (!sDisjUsed[si]) continue;
@@ -592,7 +581,6 @@ void Solver::lazyRebuild() {
       disjPairs.emplace_back(li, si | (packed & kDupBit));
     }
   }
-  buildCsr(lazyDisjHead, lazyDisjData, disjPairs);
 
   // 5. Reset three-tier watch lists and park every live constraint in Tier 0 (watch ~pref).
   lazyHasTermLit = false;
@@ -609,6 +597,10 @@ void Solver::lazyRebuild() {
   lazyTermActiveCount = 0;
 
   if (lazyLive.empty()) {
+    lazyHHead.clear();
+    lazyHData.clear();
+    lazyDisjHead.clear();
+    lazyDisjData.clear();
     lazyWatchPref.clear();
     lazyWatchEsc.clear();
     lazyWatchTermLit.clear();
@@ -620,7 +612,7 @@ void Solver::lazyRebuild() {
     lazyLitDisjCnt.clear();
     lazyLiveVarUsed.assign(nVarsLive, 0);
     lazyWatchStale = 0;
-    lazyWatchGcLimit = 262144ULL;
+    lazyWatchGcLimit = 8192ULL;
     lazyOccVars = nVarsLive;
     lazyMaxWatchedVar = -1;
     lazyLkTouched = false;
@@ -632,16 +624,8 @@ void Solver::lazyRebuild() {
     return;
   }
 
-  lazyWatchPref.assign(nLits, {});
-  lazyWatchEsc.assign(nH, {});
-  lazyWatchTermLit.assign(lazyHasTermLit ? nLits : 0, {});
-  lazyWatchDisj.assign(nS, {});
-  lazyWatchConjLit.assign(lazyHasConj ? nLits : 0, {});
-  lazyLitFlags.assign(nLits, 0);
-  lazyLitFlagsSz = (uint32_t)nLits;
-  lazyLitEscCnt.assign(nLits, 0);
-  lazyLitDisjCnt.assign(nLits, 0);
-
+  // Size literal-indexed arrays tightly to 2*(maxWVar+1) instead of 2*nVarsLive so auxiliary
+  // soft/cardinality variables added after encInit() take zero watch memory and skip lazyLitFlags in O(1).
   lazyLiveVarUsed.assign(nVarsLive, 0);
   int maxWVar = -1;
   auto bumpW = [&](Var v) {
@@ -650,7 +634,6 @@ void Solver::lazyRebuild() {
   };
   for (uint32_t k = 0; k < (uint32_t)lazyLive.size(); k++) {
     const LazyLiveCon& c = lazyLive[k];
-    lazyPushPrefWatch((uint32_t)toInt(~c.pref), LazyWatch{k, 1});
     bumpW(var(c.pref));
     for (uint32_t s = c.termBeg; s < c.termEnd; s++) {
       const LazyFlatTerm& t = lazyTermPool[s];
@@ -668,9 +651,41 @@ void Solver::lazyRebuild() {
   }
   for (const auto& p : hPairs) bumpW(var(toLit((int)p.first)));
   for (const auto& p : disjPairs) bumpW(var(toLit((int)p.first)));
+  const size_t wLits = (maxWVar >= 0) ? (size_t)(maxWVar + 1) * 2 : 0;
+
+  auto buildCsr = [&](std::vector<uint32_t>& head, std::vector<uint32_t>& data,
+                      const std::vector<std::pair<uint32_t, uint32_t>>& pairs) {
+    head.assign(wLits + 1, 0);
+    for (const auto& p : pairs) head[p.first + 1]++;
+    for (size_t i = 0; i < wLits; i++) head[i + 1] += head[i];
+    data.resize(pairs.size());
+    std::vector<uint32_t> pos(head.begin(), head.begin() + wLits);
+    for (const auto& p : pairs) data[pos[p.first]++] = p.second;
+  };
+  buildCsr(lazyHHead, lazyHData, hPairs);
+  buildCsr(lazyDisjHead, lazyDisjData, disjPairs);
+
+  lazyWatchPref.assign(wLits, {});
+  lazyWatchEsc.assign(nH, {});
+  lazyWatchTermLit.assign(lazyHasTermLit ? wLits : 0, {});
+  lazyWatchDisj.assign(nS, {});
+  lazyWatchConjLit.assign(lazyHasConj ? wLits : 0, {});
+  lazyLitFlags.assign(wLits, 0);
+  lazyLitFlagsSz = (uint32_t)wLits;
+  lazyLitEscCnt.assign(wLits, 0);
+  lazyLitDisjCnt.assign(wLits, 0);
+
+  for (uint32_t k = 0; k < (uint32_t)lazyLive.size(); k++) {
+    lazyPushPrefWatch((uint32_t)toInt(~lazyLive[k].pref), LazyWatch{k, 1});
+  }
 
   lazyWatchStale = 0;
-  lazyWatchGcLimit = std::max<uint64_t>(262144ULL, 4ULL * ((uint64_t)lazyTermPool.size() + lazyLive.size()));
+  const uint64_t bucketSpan =
+      (uint64_t)lazyWatchPref.size() + (uint64_t)lazyWatchEsc.size() +
+      (uint64_t)lazyWatchTermLit.size() + (uint64_t)lazyWatchDisj.size() +
+      (uint64_t)lazyWatchConjLit.size();
+  const uint64_t liveSpan = (uint64_t)lazyTermPool.size() + (uint64_t)lazyLive.size();
+  lazyWatchGcLimit = std::max<uint64_t>(8192ULL, std::max<uint64_t>(bucketSpan, 4ULL * liveSpan));
   lazyOccVars = nVarsLive;
   lazyMaxWatchedVar = maxWVar;
   lazyLkTouched = false;

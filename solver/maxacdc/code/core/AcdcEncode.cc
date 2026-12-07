@@ -1345,6 +1345,10 @@ bool Solver::encInit() {
       prefLit.assign(n, lit_Undef);
       singleFlipPref.assign(2 * (size_t)n, 0);
     }
+    // On huge pure MaxSAT (H.empty()) formulas in lazy mode, non-strict constraints double
+    // encoder/rebuild cost and RSS (~1-3 GB) while rarely firing; keep strict + root units only.
+    constexpr int kLazyPureNsVarCap = 200000;
+    const bool buildNs = encNs && !(encLazy && H.empty() && n > kLazyPureNsVarCap);
     for (Var v = 0; v < n; v++) {
       if (value(v) != l_Undef) {
         encSkipFixed++;
@@ -1379,7 +1383,7 @@ bool Solver::encInit() {
       // With -acdc-nonstrict, pass 1 builds the non-strict constraint of -l_v by the same construction with
       // the bound one higher: on the branch l_v = 1, setting v to -l_v must not satisfy strictly more soft
       // clauses (notes/c33_design.md). A `continue` below ends the pass, not the variable.
-      for (int pass = 0; pass < (encNs ? 2 : 1); pass++) {
+      for (int pass = 0; pass < (buildNs ? 2 : 1); pass++) {
         const bool nonstrict = pass == 1;
         const char* tag = nonstrict ? "ns" : "var";
         EncC c;
@@ -2155,11 +2159,11 @@ bool Solver::encInit() {
   }
   encFormulaHard = H.size();  // C20
   encFormulaSoft = S.size();
-  if (encBudget > 0 || encMaxDelay >= 0)  // C20, steps 3 and 4: the delay gate, then the budget
+  if (encBudget > 0 || encMaxDelay >= 0 || encLazy)  // C20, steps 3 and 4: the delay gate, then the budget
     encSelect(cs, H, S, encBudget, false);
   if (encNs) {  // C33: the non-strict constraints, by the same gate and order, within a budget of their own
     encNsBuilt = ns.size();
-    if (encNsBudget > 0 || encMaxDelay >= 0) encSelect(ns, H, S, encNsBudget, true);
+    if (encNsBudget > 0 || encMaxDelay >= 0 || encLazy) encSelect(ns, H, S, encNsBudget, true);
     encNsKept = ns.size();
     cs.insert(cs.end(), std::make_move_iterator(ns.begin()), std::make_move_iterator(ns.end()));
     std::vector<EncC>().swap(ns);
@@ -2962,11 +2966,17 @@ void Solver::encSelect(std::vector<EncC>& cs, const std::vector<std::vector<Lit>
           if (var(q) < nVars()) varHasSoft[var(q)] = 1;
     }
 
+    // Safety cap for ungated lazy mode (encDelayBound < 0, e.g. H.empty() with -acdc-gate-hard-only):
+    // drop hopelessly wide Tier-2 constraints (especially over multi-literal soft clauses, conj+disj > 0)
+    // whose watches churn without firing (e.g. ramsey-numbers deg=306, circuit-debugging hub deg=49k).
+    constexpr int64_t kLazyUngatedMaxDelay = 32;
+    constexpr int64_t kLazyUngatedMaxMultiDelay = 16;
+
     std::vector<EncC> kept;
     kept.reserve(cs.size());
     for (size_t i = 0; i < cs.size(); i++) {
+      const int64_t base = encDelayBase(cs[i]);
       if (encDelayBound >= 0) {
-        const int64_t base = encDelayBase(cs[i]);
         if (base == INT64_MAX || base > encDelayBound) {
           (ns ? encNsGateDropped : encGateDropped)++;
           continue;
@@ -2978,6 +2988,13 @@ void Solver::encSelect(std::vector<EncC>& cs, const std::vector<std::vector<Lit>
             (ns ? encNsGateDropped : encGateDropped)++;
             continue;
           }
+        }
+      } else {
+        const bool hasMulti = !cs[i].conj.empty() || !cs[i].disj.empty();
+        const int64_t cap = hasMulti ? kLazyUngatedMaxMultiDelay : kLazyUngatedMaxDelay;
+        if (base == INT64_MAX || base + (int64_t)cs[i].esc.size() > cap) {
+          (ns ? encNsGateDropped : encGateDropped)++;
+          continue;
         }
       }
       kept.push_back(std::move(cs[i]));

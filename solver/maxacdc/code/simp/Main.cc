@@ -346,8 +346,8 @@ int main(int argc, char** argv) {
                              false);
     DoubleOption acdc_min_soft_pct("MAXACDC", "acdc-min-soft-pct",
                                    "With -acdc-encode, only enable ACDC when "
-                                   "100 * input_soft_clauses / input_vars >= <p>; 0 disables the gate (default 0).",
-                                   0.0, DoubleRange(0, true, 1e9, true));
+                                   "100 * input_soft_clauses / input_vars >= <p>; 0 disables the gate (default 1.0).",
+                                   1.0, DoubleRange(0, true, 1e9, true));
     BoolOption low_degree("MAXACDC", "acdc-low-degree",
                           "Exactly project input variables with at most two distinct neighbors "
                           "before simplification and reconstruct their original assignments.", true);
