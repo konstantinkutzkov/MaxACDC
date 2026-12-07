@@ -1,6 +1,6 @@
-# When Dominance Constraints Hurt: Case Studies from MSE 2026 Weighted
+# When Dominance Constraints Hurt: Case Studies and Mitigation Ideas (MSE 2026)
 
-Notes for the paper's discussion of limitations and failure modes of single-flip dominance constraints (Lemma 2.4′ / lazy ACDC) in weighted partial MaxSAT (`WMaxACDC` vs. plain `WMaxCDCL`, 3600 s CPU limit, `2026-exact-weighted`).
+Notes for the paper's discussion of limitations, failure modes, and adaptive mitigations for single-flip and pair-swap dominance constraints (Lemma 2.4′ / Corollary 4 / lazy ACDC) in weighted and unweighted partial MaxSAT (`WMaxACDC` vs. `WMaxCDCL` and `MaxACDC` vs. `MaxCDCL`, 3600 s CPU limit, MSE 2026 Exact tracks).
 
 Unlike eager encodings—where large auxiliary clause blowups can degrade propagation speed—lazy ACDC adds negligible raw runtime overhead (`enc_time + init_cpu + rebuild_cpu` typically `< 0.1 s`, and tick throughput matches or exceeds plain `WMaxCDCL`). Yet dominance constraints can still harm search for **structural, algorithmic reasons** even when lazily evaluated. Two distinct mechanisms appeared clearly in our MSE 2026 weighted evaluation.
 
@@ -65,11 +65,45 @@ Even well above the $1\%$ soft-density threshold, dominance constraints can hurt
 
 *(A milder instance of the same pattern appeared on `idx=193` `34127542` in `quantum-circuit`: 139.0 s → 227.8 s, with `eqA = 14` vs. `eqP = 9`. Across all 13 `quantum-circuit` instances completed so far, `WMaxACDC` won on 6, tied 1, and lost on 6—showing that the effect is high-variance and driven by the SAT/incumbent-finding phase rather than uniform overhead.)*
 
-### Takeaway & Future-Work Direction for the Paper
-This case study illustrates a fundamental trade-off of optimality-preserving dominance constraints inside hybrid branch-and-bound + CDCL + local-search MaxSAT solvers:
-- **UNSAT lower-bound proofs** benefit from eliminating symmetric/dominated regions of the search space.
-- **SAT witness-finding and single-flip local search** can suffer when dominance cuts shrink the feasible solution set or are treated as hard clauses by WalkSAT.
+### Unweighted Case Study: `idx=24` `extension-enforcement` (`264b42422c`)
+An even cleaner UNSAT-win / SAT-loss separation appeared in `2026-exact-unweighted` (where `MaxCDCL` does not even use `Satttime` WalkSAT, isolating pure CDCL SAT-witness pruning):
+- **Formula:** $V = 76{,}190$, $H = 148{,}390$, $S = 39{,}900$ ($S / V = 52.4\%$), optimum $= 6$.
+- **Result (`e840b68`):** Plain `MaxCDCL`: **1,333.9 s** (`379,432` conflicts, `285.0` confl/s) vs. `MaxACDC`: **2,765.8 s** (`979,914` conflicts, **`355.0` confl/s**, `2.07×` slower). Zero runtime overhead (`init + rebuild = 0.099 s`, `99.992%` lookahead skip rate, `0` watch GCs).
+- Logs: [0024 plain](../results/raw/mse2026_unweighted_3600s/0024_264b42422c.plain.log), [0024 maxacdc](../results/raw/mse2026_unweighted_3600s/0024_264b42422c.maxacdc.log).
 
-Two clean algorithmic remedies follow directly from this diagnosis for future work:
-1. **Isolate local search from dominance cuts:** Tag learnt clauses derived from ACDC dominance conflicts so `sattime()` only enforces the original hard clauses (and standard hard learnts), keeping WalkSAT's neighborhood unobstructed while remaining 100% sound.
-2. **Phase-aware dominance gating:** Optionally defer or relax pure-hard (`bound = 0`) dominance constraints during satisfiable incumbent-finding phases while keeping them fully active during UNSAT lower-bound proofs.
+| Search Phase | Plain `MaxCDCL` | `MaxACDC` (`e840b68`) | Observation |
+|---|---:|---:|---|
+| **UNSAT LB proof (`UB = 4` fails)** | 449 conflicts | **167 conflicts** | **`MaxACDC` wins 2.69×** |
+| **SAT phase (`UB = 8` → `o 7`)** | 275,967 conflicts | **649,161 conflicts** | **2.35× more conflicts** (suboptimal cost-7 witnesses pruned) |
+| **SAT phase (`UB = 7` → `o 6`)** | 31,988 conflicts | **283,167 conflicts** | **8.85× more conflicts** (non-canonical optimal cost-6 witnesses pruned) |
+| **Final UNSAT proof (`UB = 6` fails)** | 71,477 conflicts | **47,586 conflicts** | **`MaxACDC` wins 1.50×** (~1.88× faster in CPU) |
+| **Total** | **1,333.9 s** (`379k` confl) | **2,765.8 s** (`980k` confl) | **2.07× slower** |
+
+**Mechanism:** `MaxACDC` kept `62,913` lazy constraints (including `25,000` Corollary 4 pair-swap constraints) and `failedLiteralDetection()` performed `1.85M` lazy propagations, permanently substituting **`2,345` dominance-derived equivalent literals** (`fsblEq = 2,413`, including `68` soft literals `nbSoftEq = 68`, vs. `1` `eqLit` / `0` `fsblEq` on plain) alongside `2,172` lazy CDCL and `2,427` lazy lookahead cuts. These cuts eliminated both:
+1. **Suboptimal stepping-stone witnesses (`cost = 7` at `UB = 8`):** most cost-7 solutions admit a 1-flip or pair-swap improvement and are rejected by dominance cuts; and
+2. **Alternative optimal witnesses (`cost = 6` at `UB = 7`):** among many cost-6 optimal models, `plain` succeeds on *any* of them (`32k` confl), while `MaxACDC` is restricted to the small *canonical* subset surviving all dominance constraints and substituted equivalences (`283k` confl).
+
+*(The same pure UNSAT-win / SAT-loss pattern also appeared in the unweighted 300 s pilot on `idx=50` `railway-transport`: `MaxACDC` won `1.57×` on `LB 4` (`12.1k` vs. `19.0k` confl) and `1.37×` on final UNSAT `UB = 5` (`17.2k` vs. `23.6k` confl), while losing `8.1×` on SAT `UB = 8` (`42.1k` vs. `5.2k` confl).)*
+
+---
+
+## 3. Algorithmic Idea: Soundness-Preserving Adaptive SAT-Phase Relaxation
+
+### Exactness Principle (Why Mixing Relaxed SAT and Constrained UNSAT Is 100% Sound)
+Let $H$ be the hard clauses and $D$ be a valid optimality-preserving dominance constraint set (so at least one optimal solution $x^*$ of $(H, S)$ satisfies $H \wedge D$). In any iterative upper/lower-bound MaxSAT solver:
+- **Any SAT query** at bound `UB` may be solved against **any relaxation** $H \subseteq \mathcal{F} \subseteq H \wedge D$ (in particular, plain $H$ with dominance cuts suspended). If a model $x \models \mathcal{F}$ with $\mathrm{cost}(x) < \mathrm{UB}$ is found—even if $x \not\models D$ (a suboptimal stepping-stone or a non-canonical optimal solution)—it is a genuinely feasible model of $H$ and **validly tightens** $\mathrm{UB} \leftarrow \mathrm{cost}(x)$.
+- **Any UNSAT query** at bound `UB` may be solved against **full** $H \wedge D$. Even if the current incumbent $x$ with $\mathrm{cost}(x) = \mathrm{UB}$ violated $D$, refuting $(H \wedge D \wedge [\mathrm{cost} < \mathrm{UB}])$ **validly proves** no solution of $H$ has cost $< \mathrm{UB}$: if any model of $H$ had cost $< \mathrm{UB}$, then a canonical optimal solution $x^* \models H \wedge D$ would also have cost $\le \mathrm{UB} - 1$, contradicting UNSAT.
+
+Crucially, **lazy evaluation uniquely enables this** whereas eager CNF encoding cannot: eager encoding bakes $D$ permanently into $H$, destroying non-canonical SAT witnesses for the entire run, whereas lazy ACDC keeps $D$ outside the permanent clause database.
+
+### Concrete Design Mechanisms (To Evaluate Once Full Unweighted Results Complete)
+1. **1-bit dominance-taint tracking on learnt clauses (`domDerived`):**
+   - Tag every conflict clause synthesized directly from a lazy dominance cut with `domDerived = 1`, and propagate the bit during 1-UIP conflict analysis whenever any clause on the resolution chain has `domDerived = 1` (pure $H$-implied learnts remain `domDerived = 0`).
+   - **Immediate payoff for `Satttime` / local search:** `sattime()` ignores `domDerived` clauses and loads only pure hard clauses/learnts, eliminating WalkSAT neighborhood walls (as on `idx=471`) with 100% soundness.
+   - **Reversible relaxation during SAT phases:** When entering a relaxed SAT phase, the solver can suspend lazy dominance checks *and* temporarily skip/deactivate `domDerived` learnt clauses (while keeping all `domDerived = 0` hard learnts!), restoring the full uncompressed solution density of $H$ without losing standard CDCL learning.
+2. **Phase-coupled or stall-triggered relaxation schedule:**
+   - **Alternating phases (parameter-free):** Toggle lazy dominance checks ON during one search phase (e.g., LRB) and OFF during the alternate phase (e.g., VSIDS) when searching with an open gap, or only after a `UB` query exceeds a stall threshold without improving `UB` or proving UNSAT. This bounds worst-case SAT witness slowdown while preserving full UNSAT dominance pruning.
+   - **Wait-for-incumbent / pure-hard deferral:** Optionally defer pure-hard (`bound = 0`) tie-breaking constraints until an incumbent is found (or throttle them during open SAT searches).
+3. **Keep permanent CNF substitutions (`eqLits` / clique cores) pure-hard or reversible:**
+   - **Hard-only clique reformulation (already implemented in `e840b68`):** `getSoftLitIncompatibilities()` must use `simplePropagate(false)` so `MaxCDCL`'s clique-core + BVE simplification only groups genuine hard mutexes in $H$.
+   - **Guarding `failedLiteralDetection()` dominance `eqLits`:** On `idx=24` (`2,345` `eqLits`) and `idx=471` (`657` `eqLits`), permanently substituting dominance-derived literal equivalences into $H$ makes dominance pruning *irreversible* even if lazy checks are later paused. A clean option is to either (a) allow `encLazyPreProp` in `failedLiteralDetection()` to derive **failed literals (L0 units)** only—or cap/disable dominance-based `eqLits` substitutions—or (b) only enable dominance `eqLits` when proving UNSAT after an incumbent is found, keeping the SAT solution space intact while preserving `idx=11`-style wins.

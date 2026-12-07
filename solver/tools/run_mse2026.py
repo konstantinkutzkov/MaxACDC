@@ -716,6 +716,10 @@ def main() -> int:
                     help="Override raw log directory")
     ap.add_argument("--no-mirror-gated", action="store_true",
                     help="Run gated (S/V < -acdc-min-soft-pct) configs separately instead of mirroring plain")
+    ap.add_argument("--plain-cache", type=str, default="",
+                    help="Shared baseline plain (W)MaxCDCL cache CSV (default: solver/results/mse2026_<track>_<limit>s_plain_cache.csv)")
+    ap.add_argument("--no-plain-cache", action="store_true",
+                    help="Disable reading/writing the shared plain (W)MaxCDCL cache CSV")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--summary", action="store_true")
     args = ap.parse_args()
@@ -728,6 +732,13 @@ def main() -> int:
     manifest_path = RESULTS_DIR / f"mse2026_{args.track}_manifest.csv"
     csv_path = Path(args.out) if args.out else (RESULTS_DIR / f"mse2026_{args.track}_{args.limit}s.csv")
     raw_dir = Path(args.raw_dir) if args.raw_dir else (RESULTS_DIR / "raw" / f"mse2026_{args.track}_{args.limit}s")
+    plain_cache_path: Path | None = None
+    if not args.no_plain_cache and "plain" in cfg_names:
+        plain_cache_path = (
+            Path(args.plain_cache)
+            if args.plain_cache
+            else (RESULTS_DIR / f"mse2026_{args.track}_{args.limit}s_plain_cache.csv")
+        )
 
     manifest = build_or_load_manifest(args.track, manifest_path)
 
@@ -767,6 +778,31 @@ def main() -> int:
                 elif r["status"] == "UNSAT":
                     opts_seen[r["hash"]][r["config"]] = "UNSAT"
 
+    # Load shared plain (W)MaxCDCL baseline cache (reusable across ACDC revisions/CSVs at the same limit)
+    VALID_CACHE_STATUSES = {"OPT", "UNSAT", "TO", "MEMOUT"}
+    plain_cache: dict[str, dict] = {}
+    if plain_cache_path is not None and plain_cache_path.exists():
+        with open(plain_cache_path, newline="") as f:
+            for r in csv.DictReader(f):
+                if (
+                    r.get("config") == "plain"
+                    and str(r.get("limit_s", "")).strip() == str(args.limit)
+                    and r.get("status") in VALID_CACHE_STATUSES
+                ):
+                    plain_cache[r["hash"]] = r
+
+    # Backfill cache in memory from any valid plain rows already in csv_path
+    plain_cache_backfill: list[dict] = []
+    for (h, cname), r in cached_rows.items():
+        if (
+            cname == "plain"
+            and h not in plain_cache
+            and str(r.get("limit_s", "")).strip() == str(args.limit)
+            and r.get("status") in VALID_CACHE_STATUSES
+        ):
+            plain_cache[h] = r
+            plain_cache_backfill.append(r)
+
     def is_soft_gated(rec: dict, min_pct: float) -> bool:
         v = int(rec["variables"])
         s = int(rec["s_clauses"])
@@ -781,17 +817,24 @@ def main() -> int:
                     gated_cfg_pct[cname] = pct
 
     pending_insts = []
+    immediate_plain_imports: list[tuple[dict, dict]] = []
     immediate_mirrors: list[tuple[dict, str]] = []
     mirror_after_plain: dict[str, list[str]] = collections.defaultdict(list)
     for rec in manifest:
         h = rec["hash"]
         rem = []
+        plain_will_exist = (h, "plain") in done
+        if not plain_will_exist and h in plain_cache:
+            immediate_plain_imports.append((rec, plain_cache[h]))
+            plain_will_exist = True
         for cname, flags in configs:
             if (h, cname) in done:
                 continue
+            if cname == "plain" and plain_will_exist:
+                continue
             pct = gated_cfg_pct.get(cname, 0.0)
             if pct > 0.0 and is_soft_gated(rec, pct):
-                if (h, "plain") in done:
+                if plain_will_exist:
                     immediate_mirrors.append((rec, cname))
                 else:
                     mirror_after_plain[h].append(cname)
@@ -804,6 +847,11 @@ def main() -> int:
         pending_insts = pending_insts[: args.max_instances]
         kept_hashes = {rec["hash"] for rec, _ in pending_insts}
         mirror_after_plain = {h: cs for h, cs in mirror_after_plain.items() if h in kept_hashes}
+        immediate_plain_imports = [(rec, r) for rec, r in immediate_plain_imports if rec["hash"] in kept_hashes]
+        immediate_mirrors = [
+            (rec, c) for rec, c in immediate_mirrors
+            if rec["hash"] in kept_hashes or (rec["hash"], "plain") in done
+        ]
 
     index = ArchiveIndex()
     missing = [rec["hash"] for rec, _ in pending_insts if not index.has(rec["hash"])]
@@ -820,14 +868,18 @@ def main() -> int:
         print(f"Binary     : {binary}")
         print(f"Configs    : {cfg_names}")
         print(f"CSV        : {csv_path}")
+        if plain_cache_path is not None:
+            print(f"PlainCache : {plain_cache_path} ({len(plain_cache)} cached, "
+                  f"{len(immediate_plain_imports)} to import, {len(plain_cache_backfill)} to backfill)")
         print(f"Raw logs   : {raw_dir}")
         print(f"Limits     : {args.limit}s CPU, {args.mem_mb} MiB RSS guard, {args.workers} workers")
         print(f"Status     : {len(done)}/{len(manifest) * len(configs)} runs done, "
-              f"{len(pending_insts)} instances pending ({pending_runs} solver runs + {mirrored_runs} gated mirrors)")
+              f"{len(pending_insts)} instances pending ({pending_runs} solver runs + "
+              f"{len(immediate_plain_imports)} plain cache imports + {mirrored_runs} gated mirrors)")
         print(f"First 75 pending cover {len(next_fams)}/{len(fams)} families.")
         return 0
 
-    if not pending_insts and not immediate_mirrors:
+    if not pending_insts and not immediate_mirrors and not immediate_plain_imports:
         print("All instances in this selection are already completed!")
         print_summary(manifest, csv_path, cfg_names, args.limit, track_min_soft_pct)
         return 0
@@ -843,6 +895,39 @@ def main() -> int:
     if write_header:
         writer.writeheader()
         csv_fh.flush()
+
+    plain_cache_fh = None
+    plain_cache_writer = None
+    if plain_cache_path is not None:
+        plain_cache_path.parent.mkdir(parents=True, exist_ok=True)
+        pc_write_header = not plain_cache_path.exists() or plain_cache_path.stat().st_size == 0
+        plain_cache_fh = open(plain_cache_path, "a", newline="")
+        plain_cache_writer = csv.DictWriter(plain_cache_fh, fieldnames=CSV_FIELDS)
+        if pc_write_header:
+            plain_cache_writer.writeheader()
+            plain_cache_fh.flush()
+        for brow in plain_cache_backfill:
+            plain_cache_writer.writerow(brow)
+        if plain_cache_backfill:
+            plain_cache_fh.flush()
+
+    for rec, prow in immediate_plain_imports:
+        h = rec["hash"]
+        irow = dict(prow, idx=rec["idx"], family=rec["family"], submitted_as=rec["submitted_as"])
+        writer.writerow(irow)
+        csv_fh.flush()
+        done.add((h, "plain"))
+        cached_rows[(h, "plain")] = irow
+        if irow["status"] == "OPT" and irow["optimum"] != "":
+            opts_seen[h]["plain"] = irow["optimum"]
+        elif irow["status"] == "UNSAT":
+            opts_seen[h]["plain"] = "UNSAT"
+        print(
+            f"[pcache |      ] idx={int(rec['idx']):3d} "
+            f"{rec['family'][:20]:20s} {h[:8]} {'plain':8s} "
+            f"{irow['status']:6s} cpu={float(irow['cpu_s']):7.2f}s <- plain_cache",
+            flush=True,
+        )
 
     for rec, mc in immediate_mirrors:
         h = rec["hash"]
@@ -960,6 +1045,14 @@ def main() -> int:
                 flush=True,
             )
             if cname == "plain":
+                if (
+                    plain_cache_writer is not None
+                    and row["status"] in VALID_CACHE_STATUSES
+                    and h not in plain_cache
+                ):
+                    plain_cache_writer.writerow(row)
+                    plain_cache_fh.flush()
+                    plain_cache[h] = row
                 for mc in mirror_after_plain.get(h, ()):
                     mrow = dict(row, config=mc)
                     writer.writerow(mrow)
@@ -1025,6 +1118,8 @@ def main() -> int:
             concurrent.futures.wait(in_flight, timeout=1.0, return_when=concurrent.futures.FIRST_COMPLETED)
 
     csv_fh.close()
+    if plain_cache_fh is not None:
+        plain_cache_fh.close()
     shutil.rmtree(tmp_dir, ignore_errors=True)
     print_summary(manifest, csv_path, cfg_names, args.limit, track_min_soft_pct)
     return 0
