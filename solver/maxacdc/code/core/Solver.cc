@@ -7479,7 +7479,10 @@ bool Solver::getSoftLitIncompatibilities() {
     Lit p = allSoftLits[i];
     if (value(p) != l_Undef) continue;
     simpleUncheckEnqueue(p);
-    confl = simplePropagate(encLazyPreProp);
+    // Do not feed lazy dominance propagations into getSoftLitIncompatibilities(): clique-core
+    // reformulation replaces {p_i} with a slack soft literal assuming hard pairwise mutexes exist
+    // in H for BVE and unit propagation; dominance-only edges bloat clauses and block BVE.
+    confl = simplePropagate(false);
     if (confl != CRef_Undef || softConflictFlag) {
       cancelUntilTrailRecord();
       softConflictFlag = false;
