@@ -5,8 +5,11 @@ Examples:
   # One-shot snapshot of the live 3600s unweighted run (default):
   python3 solver/tools/watch_mse2026.py
 
-  # Auto-refresh every 60 seconds:
-  python3 solver/tools/watch_mse2026.py --interval 60
+  # Live view of ONLY the active solver workers (LB, o, opt, phase, confl, paired arm):
+  python3 solver/tools/watch_mse2026.py --live --interval 15
+
+  # Auto-refresh compact dashboard every 60 seconds:
+  python3 solver/tools/watch_mse2026.py --interval 60 --compact
 
   # Inspect another CSV or the weighted track:
   python3 solver/tools/watch_mse2026.py --track weighted --out solver/results/mse2026_weighted_3600s_v3.csv
@@ -41,7 +44,80 @@ def fmt_time(sec: float) -> str:
     return f"{sec / 3600.0:6.2f}h"
 
 
-def get_active_workers(binary_name: str, by_hash: dict[str, dict]) -> tuple[list[int], list[dict]]:
+def parse_live_log(log_path: Path) -> dict:
+    """Parse live solver log for current LB, best o, search phase, conflicts, and log age."""
+    info = {
+        "stage": "starting",
+        "lb": "-",
+        "o": "-",
+        "confl": "-",
+        "age": "-",
+    }
+    if not log_path.exists():
+        return info
+    try:
+        st = log_path.stat()
+        age_s = max(0.0, time.time() - st.st_mtime)
+        info["age"] = f"{age_s:.0f}s" if age_s < 120 else f"{age_s / 60.0:.1f}m"
+        # Read up to last 512 KiB (or whole file if smaller) to stay instant on huge logs
+        with open(log_path, "rb") as f:
+            if st.st_size > 512 * 1024:
+                f.seek(st.st_size - 512 * 1024)
+            text = f.read().decode("utf-8", errors="replace")
+    except Exception:
+        return info
+
+    stage = "prep"
+    lb = "-"
+    best_o = "-"
+    last_confl = -1
+    phase_confl_since_ub = 0
+    for line in text.splitlines():
+        if line.startswith("c prep ") or line.startswith("c starting search"):
+            if stage == "prep":
+                stage = "init"
+        elif line.startswith("o "):
+            tok = line[2:].strip().split()
+            if tok and tok[0].lstrip("-").isdigit():
+                best_o = tok[0]
+        elif line.startswith("c LB "):
+            tok = line[5:].strip().split()
+            if tok and tok[0].lstrip("-").isdigit():
+                lb = tok[0]
+        elif line.startswith("c UB="):
+            m = re.search(r"(?:confls|cnfls)=(\d+)", line)
+            if m:
+                last_confl = int(m.group(1))
+                phase_confl_since_ub = 0
+            if stage in ("prep", "init"):
+                stage = "search"
+        elif line.startswith("c LRB phase ") or line.startswith("c VSIDS phase "):
+            m = re.match(r"c (LRB|VSIDS) phase (\d+): conflicts (\d+)", line)
+            if m:
+                stage = f"{m.group(1)}-{m.group(2)}"
+                phase_confl_since_ub += int(m.group(3))
+        elif line.startswith("c confl "):
+            m = re.match(r"c confl (\d+),", line)
+            if m:
+                last_confl = max(last_confl, int(m.group(1)))
+                phase_confl_since_ub = 0
+        elif line.startswith("s "):
+            stage = line[2:].strip()[:10]
+
+    info["stage"] = stage
+    info["lb"] = lb
+    info["o"] = best_o
+    if last_confl >= 0:
+        est = last_confl + phase_confl_since_ub
+        info["confl"] = f"~{est // 1000}k" if (phase_confl_since_ub > 0 and est >= 1000) else (
+            f"{est // 1000}k" if est >= 10000 else str(est)
+        )
+    elif phase_confl_since_ub > 0:
+        info["confl"] = f"~{phase_confl_since_ub // 1000}k" if phase_confl_since_ub >= 1000 else f"~{phase_confl_since_ub}"
+    return info
+
+
+def get_active_workers(binary_name: str, by_hash: dict[str, dict], acdc_cfg: str) -> tuple[list[int], list[dict]]:
     """Return (runner_pids, worker_dicts) by inspecting live processes via `ps`."""
     runner_pids: list[int] = []
     workers: list[dict] = []
@@ -73,7 +149,13 @@ def get_active_workers(binary_name: str, by_hash: dict[str, dict]) -> tuple[list
             m_hash = re.search(r"([0-9a-f]{32})\.wcnf", cmd)
             h = m_hash.group(1) if m_hash else ""
             rec = by_hash.get(h)
-            cfg = "acdc" if ("-acdc-lazy" in cmd or "-acdc-encode" in cmd) else "plain"
+            cfg = acdc_cfg if ("-acdc-lazy" in cmd or "-acdc-encode" in cmd) else "plain"
+            opt_s = ""
+            if rec:
+                if rec.get("optimal_cost"):
+                    opt_s = rec["optimal_cost"]
+                elif rec.get("best_known_cost"):
+                    opt_s = "~" + rec["best_known_cost"]
             workers.append({
                 "pid": pid,
                 "rss_mb": rss_mb,
@@ -84,6 +166,7 @@ def get_active_workers(binary_name: str, by_hash: dict[str, dict]) -> tuple[list
                 "sv_pct": (100.0 * int(rec["s_clauses"]) / int(rec["variables"]))
                           if rec and int(rec["variables"]) > 0 else 0.0,
                 "hash": h[:10] if h else "?",
+                "opt": opt_s or "-",
             })
     workers.sort(key=lambda w: (w["idx"], w["cfg"]))
     return runner_pids, workers
@@ -118,6 +201,7 @@ def render_snapshot(args: argparse.Namespace) -> None:
     manifest_path = rm.RESULTS_DIR / f"mse2026_{args.track}_manifest.csv"
     csv_override = args.out or args.csv
     csv_path = Path(csv_override) if csv_override else (rm.RESULTS_DIR / f"mse2026_{args.track}_{args.limit}s.csv")
+    raw_dir = Path(args.raw_dir) if args.raw_dir else (rm.RESULTS_DIR / "raw" / f"mse2026_{args.track}_{args.limit}s")
     manifest = rm.build_or_load_manifest(args.track, manifest_path)
     by_idx_man = {int(r["idx"]): r for r in manifest}
     by_hash = {r["hash"]: r for r in manifest}
@@ -130,27 +214,44 @@ def render_snapshot(args: argparse.Namespace) -> None:
             if fl.startswith("-acdc-min-soft-pct="):
                 track_min_soft_pct = max(track_min_soft_pct, float(fl.split("=", 1)[1]))
 
+    all_rows, by_idx, paired_order = load_paired_rows(csv_path, cfg_names)
+
     now = dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    print("=" * 98)
+    print("=" * 116)
     print(f"MSE 2026 Progress Monitor | track={args.track} | limit={args.limit}s | {now}")
     print(f"CSV: {csv_path}")
-    print("=" * 98)
+    print("=" * 116)
 
-    # 1. Live processes
-    runner_pids, workers = get_active_workers(binary.name, by_hash)
+    # 1. Live processes + per-run log progress
+    runner_pids, workers = get_active_workers(binary.name, by_hash, acdc_cfg)
     runner_str = ", ".join(str(p) for p in runner_pids) if runner_pids else "NOT RUNNING"
     print(f"Runner PID(s): {runner_str} | Active {binary.name} workers: {len(workers)}")
     if workers:
+        print(
+            f"  {'Idx':>3s} | {'Family':<22s} | {'Cfg':<8s} | {'CPU':>8s} | {'RSS':>7s} | "
+            f"{'Stage':<8s} | {'LB':>7s} | {'Best o':>7s} | {'Opt':>7s} | {'Confl':>7s} | {'LogAge':>6s} | Pair"
+        )
+        print("  " + "-" * 114)
         for w in workers:
-            gate = " [gated]" if (track_min_soft_pct > 0 and w["sv_pct"] < track_min_soft_pct) else ""
+            log_path = raw_dir / f"{w['idx']:04d}_{w['hash']}.{w['cfg']}.log"
+            li = parse_live_log(log_path)
+            other_cfg = acdc_cfg if w["cfg"] == "plain" else "plain"
+            pair_str = ""
+            if w["idx"] in by_idx and other_cfg in by_idx[w["idx"]]:
+                orow = by_idx[w["idx"]][other_cfg]
+                pair_str = f"{other_cfg}:{orow['status']} {float(orow['cpu_s']):.0f}s"
+            elif track_min_soft_pct > 0 and w["sv_pct"] < track_min_soft_pct:
+                pair_str = f"[gated {w['sv_pct']:.2f}%]"
             print(
-                f"  pid={w['pid']:<6d} idx={w['idx']:3d} {w['family'][:28]:<28s} "
-                f"{w['cfg']:<5s} cpu={w['cputime']:>9s} rss={w['rss_mb']:7.1f}MiB "
-                f"S/V={w['sv_pct']:6.2f}%{gate}"
+                f"  {w['idx']:3d} | {w['family'][:22]:<22s} | {w['cfg']:<8s} | {w['cputime']:>8s} | "
+                f"{w['rss_mb']:6.0f}M | {li['stage']:<8s} | {li['lb']:>7s} | {li['o']:>7s} | "
+                f"{w['opt']:>7s} | {li['confl']:>7s} | {li['age']:>6s} | {pair_str}"
             )
 
-    # 2. Load CSV
-    all_rows, by_idx, paired_order = load_paired_rows(csv_path, cfg_names)
+    if args.live:
+        return
+
+    # 2. Load CSV summary
     if not all_rows:
         print(f"\nNo completed runs yet in {csv_path}.")
         return
@@ -247,10 +348,12 @@ def main() -> int:
     ap.add_argument("--limit", type=int, default=3600)
     ap.add_argument("--out", type=str, default="", help="CSV path (default: solver/results/mse2026_<track>_<limit>s.csv)")
     ap.add_argument("--csv", type=str, default="", help="Alias for --out")
+    ap.add_argument("--raw-dir", type=str, default="", help="Raw log directory (default: solver/results/raw/mse2026_<track>_<limit>s)")
     ap.add_argument("--interval", type=int, default=0, help="Refresh interval in seconds (0 = one-shot)")
     ap.add_argument("--recent", type=int, default=10, help="Number of recent completed pairs to show")
     ap.add_argument("--top", type=int, default=8, help="Number of top qualified wins/losses to show")
     ap.add_argument("--compact", action="store_true", help="Omit the per-family table to fit one screen")
+    ap.add_argument("--live", action="store_true", help="Show only the live active worker progress table")
     args = ap.parse_args()
 
     try:

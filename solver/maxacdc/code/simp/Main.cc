@@ -328,6 +328,14 @@ int main(int argc, char** argv) {
                               "With -acdc-lazy, add pair-swap domination constraints on binary hard mutexes "
                               "via Corollary 4 (default on).",
                               true);
+    BoolOption acdc_lazy_on_conflict("MAXACDC", "acdc-lazy-on-conflict",
+                                     "With -acdc-lazy, defer lazy dominance checks to backtracks from real "
+                                     "conflicts so forward SAT descents run unconstrained (default on).",
+                                     true);
+    BoolOption acdc_lazy_polish("MAXACDC", "acdc-lazy-polish",
+                                "With -acdc-lazy, greedily polish feasible models via strictly improving "
+                                "single-variable Lemma 2.4' dominance flips (default on).",
+                                true);
     IntOption acdc_lazy_promote("MAXACDC", "acdc-lazy-promote",
                                 "With -acdc-lazy, promote a compact aux-free constraint into CNF clauses "
                                 "at level 0 after <K> lazy conflicts (0 = off, default 0).",
@@ -409,6 +417,8 @@ int main(int argc, char** argv) {
     S.encLazyPreProp = S.encLazy && acdc_lazy_pre_prop;
     S.encLazyLift = S.encLazy && acdc_lazy_lift;
     S.encLazySwap = S.encLazy && acdc_lazy_swap;
+    S.encLazyOnConflict = S.encLazy && acdc_lazy_on_conflict;
+    S.encLazyPolish = S.encLazy && acdc_lazy_polish;
     S.acdcLkCache = acdc_lk_cache;
     S.acdcLkOrder = acdc_lk_order || acdc_lk_cache;
     S.prepOnly = c53_prep_only;  // MaxACDC (C53, step 1)

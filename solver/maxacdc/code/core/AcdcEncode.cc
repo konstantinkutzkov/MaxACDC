@@ -1456,15 +1456,19 @@ bool Solver::encInit() {
           }
         }
         c.bound = bound;
+        bool droppedLiftedH = false;
         if (dropLiftedH) {
           c.esc.reserve(hocc.head[npi + 1] - hocc.head[npi]);
           for (uint32_t q = hocc.head[npi], qe = hocc.head[npi + 1]; q < qe; q++) {
             const int hi = hocc.data[q];
             if (!hLifted[hi]) c.esc.push_back(hi);
+            else droppedLiftedH = true;
           }
         } else {
           c.esc.assign(hocc.data.begin() + hocc.head[npi], hocc.data.begin() + hocc.head[npi + 1]);
         }
+        c.pureSingle = !droppedLiftedH &&
+                       (liftSocc.empty() || (liftSocc[pi].empty() && liftSocc[npi].empty()));
         long total = (long)c.conj.size() + (long)c.disj.size();
         for (auto& t : c.lits) total += t.second;
         if (bound >= 0 && total <= bound) {  // it can never cut
@@ -2170,6 +2174,11 @@ bool Solver::encInit() {
   }
   if (encLazy) {
     lazyInit(cs, lazyFix, H, S);
+    if (lazyCons.empty() && encUnits == 0) {
+      // Zero-ACDC fallback: avoid perturbing lookahead tie-breaking when ACDC found nothing.
+      acdcLkCache = false;
+      acdcLkOrder = false;
+    }
     encTime += cpuTime() - t0;
     return true;
   }

@@ -23,3 +23,6 @@
 -no-acdc-low-degree -acdc-lk-order   # Phase 5: plain + deterministic (activityLB, var_id) order on orderHeapAuxi
 -no-acdc-low-degree -acdc-lk-cache   # Phase 5: plain + lookahead prefix cache on orderHeapAuxi
 -acdc-encode -acdc-nonstrict -acdc-lk-cache   # Phase 5: eager + lookahead prefix cache
+-no-acdc-low-degree -acdc-encode -acdc-lazy -acdc-nonstrict -acdc-lk-cache -no-acdc-lazy-on-conflict -no-acdc-lazy-polish   # eager lazy (both dual-role toggles off)
+-no-acdc-low-degree -acdc-encode -acdc-lazy -acdc-nonstrict -acdc-lk-cache -no-acdc-lazy-on-conflict   # eager lazy + model polishing
+-no-acdc-low-degree -acdc-encode -acdc-lazy -acdc-nonstrict -acdc-lk-cache -no-acdc-lazy-polish   # conflict-gated lazy without polishing

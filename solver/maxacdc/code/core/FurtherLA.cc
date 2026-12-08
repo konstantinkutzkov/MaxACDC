@@ -173,7 +173,8 @@ bool Solver::propagateSoftLitForLK(Lit p, Core& core) {
   uncheckedEnqueueForLK(p);
   CRef confl = propagateForLK(true);
   bool fromLazy = false;
-  if (confl == CRef_Undef && falseVar == var_Undef && encLazy && encLazyLk) {
+  if (confl == CRef_Undef && falseVar == var_Undef && lazyActive && encLazyLk &&
+      !encLazyOnConflict) {
     if (!lazyLkTouched) {
 #ifndef NDEBUG
       for (int _li = lazyQhead; _li < trail.size(); _li++) {

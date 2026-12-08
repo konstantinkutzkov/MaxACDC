@@ -173,7 +173,7 @@ void Solver::lazyInit(std::vector<EncC>& cs, std::vector<Lit>& fix,
     lc.escBeg = (uint32_t)lazyMasterEsc.size();
     for (int hi : c.esc) lazyMasterEsc.push_back((uint32_t)hMap[hi]);
     lc.escEnd = (uint32_t)lazyMasterEsc.size();
-    lc.flags = c.ns ? 1 : 0;
+    lc.flags = (c.ns ? 1 : 0) | (c.pureSingle ? 4 : 0);
     if (c.ns) lazyNsCons++;
     else lazyStrictCons++;
     lazyCons.push_back(lc);
@@ -198,7 +198,8 @@ void Solver::lazyInit(std::vector<EncC>& cs, std::vector<Lit>& fix,
   }
   std::vector<Lit>().swap(fix);
 
-  lazyNeedsRebuild = true;
+  lazyActive = !lazyCons.empty();
+  lazyNeedsRebuild = lazyActive;
   lazyQhead = 0;
   lazyOccVars = 0;
   lazyMaxWatchedVar = -1;
@@ -207,7 +208,7 @@ void Solver::lazyInit(std::vector<EncC>& cs, std::vector<Lit>& fix,
   lazyLitEscCnt.clear();
   lazyLitDisjCnt.clear();
   lazyLkTouched = false;
-  lazyElimSynced = -1;
+  lazyElimSynced = lazyActive ? -1 : eliminatedVars.size();
   lazyLiveVarUsed.clear();
   lazyEpoch = 0;
   lazyViolCount.assign(lazyCons.size(), 0);
@@ -218,7 +219,8 @@ void Solver::lazyInit(std::vector<EncC>& cs, std::vector<Lit>& fix,
 }
 
 void Solver::lazyResetForRecover() {
-  lazyNeedsRebuild = true;
+  lazyActive = !lazyCons.empty();
+  lazyNeedsRebuild = lazyActive;
   lazyQhead = 0;
   lazyLitFlags.clear();
   lazyLitFlagsSz = 0;
@@ -234,6 +236,7 @@ void Solver::lazyResetForRecover() {
   lazyPromLen.clear();
   lazyPromHash.clear();
   lazyPromSlots.clear();
+  lazyElimSynced = lazyActive ? -1 : eliminatedVars.size();
   lazyRecovers++;
 }
 
@@ -2084,16 +2087,92 @@ bool Solver::lazyPromoteAtRoot() {
   return consistent;
 }
 
+uint64_t Solver::lazyPolishModel() {
+  if (!encLazy || lazyCons.empty() || UB == 0) return 0;
+  auto mval = [&](Lit l) -> bool {
+    const bool vt = (model[var(l)] == l_True);
+    return sign(l) ? !vt : vt;
+  };
+  uint64_t totalSaved = 0;
+  for (int pass = 0; pass < 8 && UB > 0; pass++) {
+    uint64_t passFlips = 0;
+    for (const LazyMasterCon& c : lazyCons) {
+      if (!(c.flags & 4)) continue;  // pure single-variable Lemma 2.4' constraints only
+      if (mval(c.pref)) continue;
+      bool blocked = true;
+      for (uint32_t e = c.escBeg; e < c.escEnd; e++) {
+        const uint32_t hi = lazyMasterEsc[e];
+        bool satOther = false;
+        for (uint32_t p = lazyMHHead[hi], pe = lazyMHHead[hi + 1]; p < pe; p++) {
+          const Lit q = lazyMHLits[p];
+          if (q != ~c.pref && mval(q)) {
+            satOther = true;
+            break;
+          }
+        }
+        if (!satOther) {
+          blocked = false;
+          break;
+        }
+      }
+      if (!blocked) continue;
+      int64_t total = 0;
+      for (uint32_t i = c.litsBeg; i < c.litsEnd; i++) {
+        if (mval(lazyMasterLits[i].first)) total += lazyMasterLits[i].second;
+      }
+      for (uint32_t i = c.conjBeg; i < c.conjEnd; i++) {
+        const uint32_t si = lazyMasterConj[i];
+        bool allOtherFalse = true;
+        for (uint32_t p = lazyMSHead[si], pe = lazyMSHead[si + 1]; p < pe; p++) {
+          const Lit q = lazyMSLits[p];
+          if (q != c.pref && mval(q)) {
+            allOtherFalse = false;
+            break;
+          }
+        }
+        if (allOtherFalse) total += 1;
+      }
+      for (uint32_t i = c.disjBeg; i < c.disjEnd; i++) {
+        const uint32_t si = lazyMasterDisj[i];
+        bool anyOtherTrue = false;
+        for (uint32_t p = lazyMSHead[si], pe = lazyMSHead[si + 1]; p < pe; p++) {
+          const Lit q = lazyMSLits[p];
+          if (q != ~c.pref && mval(q)) {
+            anyOtherTrue = true;
+            break;
+          }
+        }
+        if (anyOtherTrue) total += 1;
+      }
+      const int64_t strictBound = (c.flags & 1) ? (int64_t)c.bound : (int64_t)c.bound + 1;
+      const int64_t delta = total - strictBound;
+      if (delta > 0) {
+        assert((uint64_t)delta <= UB);
+        model[var(c.pref)] = sign(c.pref) ? l_False : l_True;
+        UB -= (uint64_t)delta;
+        totalSaved += (uint64_t)delta;
+        lazyPolishFlips++;
+        passFlips++;
+        if (UB == 0) break;
+      }
+    }
+    if (passFlips == 0) break;
+  }
+  lazyPolishSaved += totalSaved;
+  return totalSaved;
+}
+
 void Solver::lazyPrint() const {
   printf("c acdc-lazy {\"cons\": %zu, \"live_cons\": %zu, \"strict\": %" PRIu64 ", \"nonstrict\": %" PRIu64
          ", \"units\": %" PRIu64 ", \"h_clauses\": %" PRIu32 ", \"s_clauses\": %" PRIu32
          ", \"every\": %d, \"promote\": %d, \"promote_cap\": %d"
-         ", \"pre_lk\": %d, \"lk\": %d, \"pre_prop\": %d"
+         ", \"pre_lk\": %d, \"lk\": %d, \"pre_prop\": %d, \"on_conflict\": %d, \"polish\": %d"
          ", \"open_nodes\": %" PRIu64 ", \"checks\": %" PRIu64 ", \"evals\": %" PRIu64
          ", \"conflicts\": %" PRIu64 ", \"pre_lk_confl\": %" PRIu64
          ", \"lk_checks\": %" PRIu64 ", \"lk_skipped\": %" PRIu64 ", \"lk_confl\": %" PRIu64
          ", \"lk_cores\": %" PRIu64 ", \"lk_units\": %" PRIu64
          ", \"pre_props\": %" PRIu64 ", \"pre_confl\": %" PRIu64 ", \"recovers\": %" PRIu64
+         ", \"polish_flips\": %" PRIu64 ", \"polish_saved\": %" PRIu64
          ", \"ns_conflicts\": %" PRIu64 ", \"unit_conflicts\": %" PRIu64
          ", \"level0_unsat\": %" PRIu64 ", \"lit_sum\": %" PRIu64 ", \"rebuilds\": %" PRIu64
          ", \"watch_gcs\": %" PRIu64
@@ -2105,10 +2184,12 @@ void Solver::lazyPrint() const {
          lazyCons.size(), lazyLive.size(), lazyStrictCons, lazyNsCons, lazyUnitCons, lazyNumH(), lazyNumS(),
          encLazyEvery, encLazyPromote, encLazyPromoteCap,
          encLazyPreLk ? 1 : 0, encLazyLk ? 1 : 0, encLazyPreProp ? 1 : 0,
+         encLazyOnConflict ? 1 : 0, encLazyPolish ? 1 : 0,
          lazyOpenNodes, lazyChecks, lazyEvals,
          lazyConflicts, lazyPreLkConflicts,
          lazyLkChecks, lazyLkSkipped, lazyLkConflicts, lazyLkCores, lazyLkUnits,
          lazyPreProps, lazyPreConfl, lazyRecovers,
+         lazyPolishFlips, lazyPolishSaved,
          lazyNsConflicts, lazyUnitConflicts, lazyLevel0Unsat, lazyLitSum,
          lazyRebuilds, lazyWatchGcs,
          lazyPromotedCons, lazyPromotedClauses, lazyPromotedUnits, lazyPromoteSkipped,

@@ -592,7 +592,7 @@ CRef Solver::simplePropagate(bool useLazy) {
     // 	  break;
     }
     if (confl != CRef_Undef || softConflictFlag || falseLits.size() + costByLA >= UB ||
-        !useLazy || !encLazy || lazyCons.empty())
+        !useLazy || !lazyActive)
       break;
     if (!lazyNeedsSync() && lazyQhead >= trailRecord && !lazyLkTouched) {
       lazyQhead = trail.size();
@@ -1281,12 +1281,14 @@ bool Solver::simplifyLearnt_tier2() {
 
 #define maxNbTestedVars 500
 
-void Solver::cancelUntilTrailRecord1() {
-  counter++;
+void Solver::cancelUntilTrailRecord1(int hardEnd) {
+  if (hardEnd < 0) hardEnd = trail.size();
+  counter += 2;
+  const uint64_t hardMark = counter - 1;
   for (int c = trail.size() - 1; c >= trailRecord; c--) {
     Var x = var(trail[c]);
     assigns[x] = l_Undef;
-    seen2[toInt(trail[c])] = counter;
+    seen2[toInt(trail[c])] = (c < hardEnd) ? hardMark : counter;
   }
   qhead = trailRecord;
   trail.shrink(trail.size() - trailRecord);
@@ -1303,17 +1305,21 @@ Lit Solver::getRpr(Lit p) {
   return p;
 }
 
-void Solver::cancelUntilTrailRecord2(Lit p, int& nbeq, int& myNbSoftEq) {
+void Solver::cancelUntilTrailRecord2(Lit p, int& nbeq, int& myNbSoftEq,
+                                     int hardEnd) {
+  if (hardEnd < 0) hardEnd = trail.size();
+  const uint64_t hardMark = counter - 1;
   impliedLits.clear();
   p = getRpr(p);
   for (int c = trail.size() - 1; c >= trailRecord; c--) {
     Lit l = trail[c];
     assigns[var(l)] = l_Undef;
-    if (seen2[toInt(l)] == counter)
+    if (seen2[toInt(l)] >= hardMark)
       impliedLits.push(l);
-    else if (seen2[toInt(~l)] == counter && !dynVar(var(l)) &&
+    else if (c < hardEnd && seen2[toInt(~l)] == hardMark && !dynVar(var(l)) &&
              !dynVar(var(p))) {
-      // p implies ~l and ~p implies l
+      // p implies ~l and ~p implies l strictly under H (never embed
+      // dominance-only equivalences into equivLits)
       Lit q = getRpr(~l);
       if (p != q) {
         assert(rpr[toInt(p)] == lit_Undef && rpr[toInt(q)] == lit_Undef);
@@ -1469,7 +1475,12 @@ bool Solver::failedLiteralDetection() {
     nbTested++;
 #endif
     simpleUncheckEnqueue(p);
-    confl = simplePropagate(encLazyPreProp);
+    confl = simplePropagate(false);
+    int hardPosEnd = trail.size();
+    if (confl == CRef_Undef && !softConflictFlag && lazyActive &&
+        encLazyPreProp &&
+        (lazyLkTouched || lazyNeedsSync() || lazyQhead < trailRecord))
+      confl = simplePropagate(true);
     if (confl != CRef_Undef || softConflictFlag) {
       vec<Lit> uips;
       // if (confl != CRef_Undef)
@@ -1494,9 +1505,14 @@ bool Solver::failedLiteralDetection() {
       nbFailedLits++;
 #endif
     } else {
-      cancelUntilTrailRecord1();
+      cancelUntilTrailRecord1(hardPosEnd);
       simpleUncheckEnqueue(~p);
-      confl = simplePropagate(encLazyPreProp);
+      confl = simplePropagate(false);
+      int hardNegEnd = trail.size();
+      if (confl == CRef_Undef && !softConflictFlag && lazyActive &&
+          encLazyPreProp &&
+          (lazyLkTouched || lazyNeedsSync() || lazyQhead < trailRecord))
+        confl = simplePropagate(true);
       if (confl != CRef_Undef || softConflictFlag) {
         vec<Lit> uips;
         // if (confl != CRef_Undef)
@@ -1521,7 +1537,7 @@ bool Solver::failedLiteralDetection() {
         nbFailedLits++;
 #endif
       } else {
-        cancelUntilTrailRecord2(p, nbeq, myNbSoftEq);
+        cancelUntilTrailRecord2(p, nbeq, myNbSoftEq, hardNegEnd);
         if (impliedLits.size() > 0) {
 #ifdef printFailLiteralDetectionData
           nbI += impliedLits.size();
@@ -5448,6 +5464,7 @@ lbool Solver::search(int& nof_conflicts) {
   double debuteSearchLoopTime = cpuTime();
 #endif
 
+  bool checkDomAfterBacktrack = false;
   for (;;) {
     if (stopRequested && onStop) onStop();  // MaxACDC (C21): a timeout or an interrupt ends the run here
     /* //for(int j=0; j<nVars(); j++) {
@@ -5463,16 +5480,29 @@ lbool Solver::search(int& nof_conflicts) {
     // every soft literal is assigned and the lookahead has nothing to bound.
     bool lhConfl = false, lazyConfl = false;
     if (confl == CRef_Undef && !softConflictFlag) {
-      if (encLazy && encLazyPreLk && qhead == trail.size() &&
-          (encLazyEvery > 1 || lazyNeedScan()) && lazyCheck(false)) {
-        lazyConfl = true;
-        lazyPreLkConflicts++;
-      } else if (!(encOn && encInComp()) && !lookahead()) {
-        lhConfl = true;
-      } else if (encLazy && qhead == trail.size() &&
-                 (!encLazyPreLk || lazyQhead < trail.size()) &&
-                 (encLazyEvery > 1 || lazyNeedScan()) && lazyCheck(false)) {
-        lazyConfl = true;
+      if (encLazyOnConflict) {
+        if (checkDomAfterBacktrack) {
+          checkDomAfterBacktrack = false;
+          if (lazyActive && qhead == trail.size() && lazyNeedScan() &&
+              lazyCheck(false, true)) {
+            lazyConfl = true;
+          }
+        }
+        if (!lazyConfl && !(encOn && !encLazy && encInComp()) && !lookahead()) {
+          lhConfl = true;
+        }
+      } else {
+        if (lazyActive && encLazyPreLk && qhead == trail.size() &&
+            (encLazyEvery > 1 || lazyNeedScan()) && lazyCheck(false)) {
+          lazyConfl = true;
+          lazyPreLkConflicts++;
+        } else if (!(encOn && !encLazy && encInComp()) && !lookahead()) {
+          lhConfl = true;
+        } else if (lazyActive && qhead == trail.size() &&
+                   (!encLazyPreLk || lazyQhead < trail.size()) &&
+                   (encLazyEvery > 1 || lazyNeedScan()) && lazyCheck(false)) {
+          lazyConfl = true;
+        }
       }
     }
     if (confl != CRef_Undef || softConflictFlag || lhConfl || lazyConfl) {
@@ -5538,6 +5568,7 @@ lbool Solver::search(int& nof_conflicts) {
                                               : binConflCRef));
           } else
             uncheckedEnqueue(ca[confl][0], level(var(ca[confl][1])), confl);
+          checkDomAfterBacktrack = true;
           continue;
         }
         analyze(confl, learnt_clause, backtrack_level, lbd);
@@ -5611,6 +5642,7 @@ lbool Solver::search(int& nof_conflicts) {
       }
       if (VSIDS) varDecayActivity();
       claDecayActivity();
+      checkDomAfterBacktrack = true;
     } else {
       if (qhead < trail.size()) continue;
       // NO CONFLICT
@@ -5749,22 +5781,25 @@ lbool Solver::search(int& nof_conflicts) {
         extendModel();
         extendEquivLitValue(0, true);
         UB = falseLits.size();
+        checkSolution();
+        WithNewUB = true;
+        model.growTo(nVars());
+        for (int i = 0; i < nVars(); i++) model[i] = value(i);
+        bool polished = false;
+        if (encLazy && encLazyPolish && UB > 0 && lazyPolishModel() > 0)
+          polished = true;
         //  printf("\no %"
         //  PRIu64"\n",UB+solutionCost+fixedCostBySearch+derivedCost +
         //  relaxedCost+nbCompSoftLitPairs);
         printf("\no %" PRIu64 "\n", UB + solutionCost + fixedCostBySearch +
                                       derivedCost + nbCompSoftLitPairs);
         fflush(stdout);  // MaxACDC: the o line must survive a SIGTERM at the timeout
-        checkSolution();
-        WithNewUB = true;
-        model.growTo(nVars());
-        for (int i = 0; i < nVars(); i++) model[i] = value(i);
         if (UB == 0) {
 #ifdef analyzeRunRimes
           searchTime += cpuTime() - debutSearchTime;
           searchLoopTime += cpuTime() - debuteSearchLoopTime;
 #endif
-          return l_True;
+          return polished ? l_False : l_True;
         } else if (infeasibleUB >= UB) {
 #ifdef analyzeRunRimes
           searchTime += cpuTime() - debutSearchTime;
@@ -5773,6 +5808,13 @@ lbool Solver::search(int& nof_conflicts) {
           return l_False;
         }
         cancelUntil(0);
+        if (falseLits.size() + costByLA >= UB) {
+#ifdef analyzeRunRimes
+          searchTime += cpuTime() - debutSearchTime;
+          searchLoopTime += cpuTime() - debuteSearchLoopTime;
+#endif
+          return l_False;
+        }
         // MaxACDC (C33, 19 Nov): MaxCDCL's own defect. It hardens the soft literals at UB == 1 only at the
         // top of the loop in solve_() ("if (UB == 1) hardenFromQuasiSoftConflict()"), and lPropagate
         // hardens only while UB > 1. When the complementary soft literals that eliminateEqLits_ removes
@@ -6692,8 +6734,8 @@ bool Solver::lookahead() {
   bool redo;
   // int savedLevel = decisionLevel();
   do {
-    if (encLazy && encLazyLk && qhead == trail.size() &&
-        (lazyNeedsSync() || lazyQhead < trail.size())) {
+    if (lazyActive && encLazyLk && !encLazyOnConflict &&
+        qhead == trail.size() && (lazyNeedsSync() || lazyQhead < trail.size())) {
       if (lazyCheck(false, true)) {
         LHconfl = CRef_Core;
         lazyPreLkConflicts++;
@@ -6875,7 +6917,8 @@ bool Solver::lookahead_() {
     uncheckedEnqueueForLK(softLits[v]);
     CRef confl = propagateForLK();
     bool fromLazy = false;
-    if (confl == CRef_Undef && falseVar == var_Undef && encLazy && encLazyLk) {
+    if (confl == CRef_Undef && falseVar == var_Undef && lazyActive &&
+        encLazyLk && !encLazyOnConflict) {
       if (!lazyLkTouched) {
 #ifndef NDEBUG
         for (int _li = lazyQhead; _li < trail.size(); _li++) {
@@ -7250,7 +7293,8 @@ void Solver::cancelUntilBeginning(int begnning) {
     }
     assigns[x] = l_Undef;
     hardened[x] = false;
-    if (phase_saving > 1 || (phase_saving == 1) && c > trail_lim.last())
+    if (phase_saving > 1 ||
+        (phase_saving == 1 && trail_lim.size() > 0 && c > trail_lim.last()))
       polarity[x] = sign(trail[c]);
     //  insertAuxiVarOrder(x);
     insertVarOrder(x);
@@ -7475,19 +7519,102 @@ bool Solver::getSoftLitIncompatibilities() {
   for (i = 0; i < allSoftLits.size(); i++) {
     conflictLits[allSoftLits[i]].clear();
   }
+  // Pre-search lazy dominance recovery: drain L0 lazy units and probe non-preferred
+  // ~p for failed soft literals (fixing p = True at L0). Clique-core edges below stay
+  // strictly hard-only so BVE and clique reformulation are never polluted.
+  auto lazyDrainRootUnits = [&]() -> bool {
+    if (!lazyActive || !encLazyPreProp) return true;
+    while (true) {
+      setBeginRecords();
+      CRef lc = simplePropagate(true);
+      if (lc != CRef_Undef || softConflictFlag) {
+        cancelUntilTrailRecord();
+        softConflictFlag = false;
+        return false;
+      }
+      if (trail.size() == trailRecord) break;
+      vec<Lit> rootUnits;
+      for (int k = trailRecord; k < trail.size(); k++) rootUnits.push(trail[k]);
+      cancelUntilTrailRecord();
+      for (int k = 0; k < rootUnits.size(); k++) {
+        Lit u = rootUnits[k];
+        if (value(u) == l_False) return false;
+        if (value(u) == l_Undef) {
+          uncheckedEnqueue(u);
+          if (propagate() != CRef_Undef || softConflictFlag) return false;
+        }
+      }
+    }
+    setBeginRecords();
+    return true;
+  };
+  int preNegFixed = 0, preDomNegFixed = 0, preDomPosFixed = 0;
+  const uint64_t preTickBudget = 100000000ULL;
+  const uint64_t preYieldLimit = 128ULL;
+  if (lazyActive && encLazyPreProp) {
+    if (!lazyDrainRootUnits()) return false;
+    if (!lazyLive.empty() && allSoftLits.size() <= 200000) {
+      const uint64_t savedPreTicks = s_ticks;
+      const uint64_t negStartPP = lazyPreProps;
+      const int maxDomNegFix = 2000;
+      for (i = 0; i < allSoftLits.size(); i++) {
+        if (s_ticks - savedPreTicks >= preTickBudget) break;
+        if (preNegFixed == 0 && lazyPreProps - negStartPP >= preYieldLimit) break;
+        Lit p = allSoftLits[i];
+        if (value(p) != l_Undef) continue;
+        const uint32_t nli = (uint32_t)toInt(~p);
+        if (nli >= lazyLitFlagsSz || !(lazyLitFlags[nli] & 1u /* kFlagPrefActive */)) continue;
+        simpleUncheckEnqueue(~p);
+        confl = simplePropagate(false);
+        const bool isHardConfl = (confl != CRef_Undef || softConflictFlag);
+        if (!isHardConfl && preDomNegFixed < maxDomNegFix && lazyLkTouched)
+          confl = simplePropagate(true);
+        if (confl != CRef_Undef || softConflictFlag) {
+          preNegFixed++;
+          if (!isHardConfl) preDomNegFixed++;
+          cancelUntilTrailRecord();
+          softConflictFlag = false;
+          uncheckedEnqueue(p);
+          if (propagate() != CRef_Undef || softConflictFlag == true ||
+              !lazyDrainRootUnits()) {
+            return false;
+          }
+#ifdef printIncompatibilities
+          nbFailedLits++;
+#endif
+        } else {
+          cancelUntilTrailRecord();
+        }
+      }
+      if (preNegFixed == 0) s_ticks = savedPreTicks;
+    }
+  }
+  uint64_t domPosTicks = 0;
+  const uint64_t posStartPP = lazyPreProps;
   for (i = 0; i < allSoftLits.size(); i++) {
     Lit p = allSoftLits[i];
     if (value(p) != l_Undef) continue;
     simpleUncheckEnqueue(p);
-    // Do not feed lazy dominance propagations into getSoftLitIncompatibilities(): clique-core
-    // reformulation replaces {p_i} with a slack soft literal assuming hard pairwise mutexes exist
-    // in H for BVE and unit propagation; dominance-only edges bloat clauses and block BVE.
+    // Keep conflictLits strictly hard-only so clique-core reformulation and BVE
+    // are never polluted by dominance-only edges; still allow lazy dominance to
+    // detect failed p (fixing ~p at L0).
     confl = simplePropagate(false);
+    const bool isHardConfl = (confl != CRef_Undef || softConflictFlag);
+    int hardFalseSz = falseLits.size();
+    if (!isHardConfl && lazyActive && encLazyPreProp && lazyLkTouched &&
+        domPosTicks < preTickBudget &&
+        (preDomPosFixed > 0 || lazyPreProps - posStartPP < preYieldLimit)) {
+      const uint64_t t0 = s_ticks;
+      confl = simplePropagate(true);
+      domPosTicks += s_ticks - t0;
+    }
     if (confl != CRef_Undef || softConflictFlag) {
+      if (!isHardConfl) preDomPosFixed++;
       cancelUntilTrailRecord();
       softConflictFlag = false;
       uncheckedEnqueue(~p);
-      if (propagate() != CRef_Undef || softConflictFlag == true) {
+      if (propagate() != CRef_Undef || softConflictFlag == true ||
+          !lazyDrainRootUnits()) {
         return false;
       }
       setBeginRecords();
@@ -7496,11 +7623,11 @@ bool Solver::getSoftLitIncompatibilities() {
       nbFailedLits++;
 #endif
     } else {
-      if (falseLits.size() > 0) {
+      if (hardFalseSz > falseLitsRecord) {
 #ifdef printIncompatibilities
-        nbConflLits += falseLits.size() - falseLitsRecord;
+        nbConflLits += hardFalseSz - falseLitsRecord;
 #endif
-        for (j = 0; j < falseLits.size(); j++) addConflictLit(p, falseLits[j]);
+        for (j = falseLitsRecord; j < hardFalseSz; j++) addConflictLit(p, falseLits[j]);
       }
       /*
       int savedTrailRecord=trailRecord, savedFalseLitsRecord=falseLitsRecord;
@@ -7521,6 +7648,12 @@ bool Solver::getSoftLitIncompatibilities() {
       */
       cancelUntilTrailRecord();
     }
+  }
+  if (lazyActive && encLazyPreProp) {
+    if (preDomPosFixed == 0) s_ticks -= domPosTicks;
+    // Restore clean Tier-0 watches after pre-search ~p/p probing so search starts
+    // without Tier-1/2 watch pollution in lazyLitFlags.
+    lazyNeedsRebuild = true;
   }
   softLitsWithNonNeighbors.clear();
   softLitsWithoutNonNeighbors.clear();

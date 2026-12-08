@@ -716,6 +716,7 @@ class Solver {
     std::vector<int> conj, disj;            // indices into encInit's soft clauses S
     std::vector<int> esc;                   // indices into encInit's hard clauses H
     bool ns = false;                        // C33: non-strict constraint of the non-preferred literal
+    bool pureSingle = false;                // single-var Lemma 2.4' constraint with full H/S (safe for model polishing)
     mutable int gcd = 0;                    // cached gcd of term weights (0: not yet computed)
     int form = -1;                          // cached encChooseForm result (-1: not yet computed)
   };
@@ -809,7 +810,9 @@ class Solver {
   bool encLazyLk = false;       // -acdc-lazy-lk: probe-gated lazy core/unit extraction inside lookahead
   bool encLazyPreProp = false;  // -acdc-lazy-pre-prop: pre-search lazy unit propagation in simplePropagate
   bool encLazyLift = false;     // -acdc-lazy-lift: Corollary 3 lifting of Tseit2/Pure1H/PureKH objective vars
-  bool encLazySwap = false;     // -acdc-lazy-swap: Corollary 4 pair-swap domination on binary mutexes H |= (~a v ~b)
+  bool encLazySwap = false;       // -acdc-lazy-swap: Corollary 4 pair-swap domination on binary mutexes H |= (~a v ~b)
+  bool encLazyOnConflict = false; // -acdc-lazy-on-conflict: check lazy dominance only on backtrack from real conflicts
+  bool encLazyPolish = false;     // -acdc-lazy-polish: greedily flip strictly improving single-var dominance on models
   uint64_t encLiftTseit = 0, encLift1H = 0, encLiftKH = 0;
   uint64_t encSwapCons = 0, encSwapUnits = 0;
   int encLazyEvery = 1;
@@ -882,9 +885,14 @@ class Solver {
   bool lazyLkTouched = false;  // 1-bit probe gate set when enqueueing a literal with lazyLitFlags[l] != 0
   int lazyElimSynced = -1;
   std::vector<uint8_t> lazyLiveVarUsed;  // 1 iff var is referenced by any live lazy constraint/escape/term
-  bool lazyNeedsRebuild = true;
+  bool lazyActive = false;       // true iff encLazy && !lazyCons.empty()
+  uint64_t lazyPolishFlips = 0;
+  uint64_t lazyPolishSaved = 0;
+  uint64_t lazyPolishModel();
+  bool lazyNeedsRebuild = false;
   int lazyQhead = 0;
   inline bool lazyNeedsSync() {
+    if (!lazyActive) return false;
     if (lazyNeedsRebuild || lazyOccVars < lazyLiveVars() ||
         lazyElimSynced < 0 || eliminatedVars.size() < lazyElimSynced)
       return true;
@@ -898,7 +906,7 @@ class Solver {
     return false;
   }
   inline bool lazyNeedScan() {
-    return !lazyCons.empty() && (lazyQhead < trail.size() || lazyNeedsSync());
+    return lazyActive && (lazyQhead < trail.size() || lazyNeedsSync());
   }
   std::vector<uint32_t> lazyHRepHead, lazyHRepPacked;
   std::vector<uint32_t> lazySRepHead, lazySRepPacked;
@@ -1238,10 +1246,11 @@ class Solver {
   vec<Lit> involvedLits;
   vec<char> involved;
 
-  void cancelUntilTrailRecord1();
+  void cancelUntilTrailRecord1(int hardEnd = -1);
   /* void cancelUntilTrailRecord2(); */
 
-  void cancelUntilTrailRecord2(Lit p, int& nbeq, int& nbSoftEq);
+  void cancelUntilTrailRecord2(Lit p, int& nbeq, int& nbSoftEq,
+                               int hardEnd = -1);
   vec<Lit> rpr;
   Lit getRpr(Lit p);
   int feasibleNbEq, nbEqUse, nbSoftEq;

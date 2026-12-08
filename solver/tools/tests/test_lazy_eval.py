@@ -86,6 +86,10 @@ class LazyEvaluatorTest(unittest.TestCase):
             ["-acdc-encode", "-no-acdc-lazy-lift"],
             ["-acdc-encode", "-acdc-lazy-swap"],
             ["-acdc-encode", "-no-acdc-lazy-swap"],
+            ["-acdc-encode", "-acdc-lazy-on-conflict"],
+            ["-acdc-encode", "-no-acdc-lazy-on-conflict"],
+            ["-acdc-encode", "-acdc-lazy-polish"],
+            ["-acdc-encode", "-no-acdc-lazy-polish"],
         ]
         for flags in bad_flag_sets:
             with self.subTest(flags=flags):
@@ -205,11 +209,30 @@ class LazyEvaluatorTest(unittest.TestCase):
                     rec = parse_json_line(res.stdout, "c acdc-lazy ")
                     self.assertEqual(rec["strict"], n)
                     self.assertEqual(rec["nonstrict"], n)
-                    self.assertGreater(rec["conflicts"] + rec["lk_confl"], 0)
-                    self.assertGreater(rec["lk_checks"], 0)
+                    self.assertEqual(rec["on_conflict"], 1)
+                    self.assertEqual(rec["polish"], 1)
+                    self.assertGreater(rec["conflicts"] + rec["polish_flips"], 0)
 
-    def test_default_lazy_is_h3a_pre(self):
-        """Phase 5: default -acdc-lazy enables H2 (pre_lk), H1a (lk), H3a (pre_prop) with promote=0."""
+                    res_eager = run_solver(
+                        binary,
+                        p,
+                        [
+                            "-no-acdc-low-degree",
+                            "-acdc-encode",
+                            "-acdc-lazy",
+                            "-acdc-nonstrict",
+                            "-no-acdc-lazy-on-conflict",
+                            "-no-acdc-lazy-polish",
+                        ],
+                    )
+                    self.assertEqual(res_eager.returncode, 30)
+                    self.assertEqual(check.check_output(inst, res_eager.stdout, opt), [])
+                    rec_eager = parse_json_line(res_eager.stdout, "c acdc-lazy ")
+                    self.assertGreater(rec_eager["conflicts"] + rec_eager["lk_confl"], 0)
+                    self.assertGreater(rec_eager["lk_checks"], 0)
+
+    def test_default_lazy_is_dual_role(self):
+        """Default -acdc-lazy enables Dual-Role Dominance (on_conflict + polish) alongside pre_lk/lk/pre_prop."""
         binary = next(b for b in BINARIES if b.is_file())
         fixture = FIXTURES / "c53_all_soft_violated.wcnf"
         res = run_solver(binary, fixture, ["-no-acdc-low-degree", "-acdc-encode", "-acdc-lazy"])
@@ -219,6 +242,8 @@ class LazyEvaluatorTest(unittest.TestCase):
         self.assertEqual(rec["pre_lk"], 1)
         self.assertEqual(rec["lk"], 1)
         self.assertEqual(rec["pre_prop"], 1)
+        self.assertEqual(rec["on_conflict"], 1)
+        self.assertEqual(rec["polish"], 1)
         self.assertEqual(rec["promote"], 0)
 
         res_off = run_solver(
@@ -231,6 +256,8 @@ class LazyEvaluatorTest(unittest.TestCase):
                 "-no-acdc-lazy-pre-lk",
                 "-no-acdc-lazy-lk",
                 "-no-acdc-lazy-pre-prop",
+                "-no-acdc-lazy-on-conflict",
+                "-no-acdc-lazy-polish",
             ],
         )
         self.assertEqual(res_off.returncode, 30, res_off.stdout + res_off.stderr)
@@ -239,6 +266,8 @@ class LazyEvaluatorTest(unittest.TestCase):
         self.assertEqual(rec_off["pre_lk"], 0)
         self.assertEqual(rec_off["lk"], 0)
         self.assertEqual(rec_off["pre_prop"], 0)
+        self.assertEqual(rec_off["on_conflict"], 0)
+        self.assertEqual(rec_off["polish"], 0)
 
     def test_lk_cache_and_order_identity(self):
         """Phase 5: -acdc-lk-cache matches -acdc-lk-order bit-for-bit on conflicts & decisions."""
@@ -432,6 +461,76 @@ class LazyEvaluatorTest(unittest.TestCase):
                     self.assertEqual(enc["delay_bound"], -1)
                     self.assertEqual(enc["gate_dropped"], 1, enc)
                     self.assertEqual(enc["ns_gate_dropped"], 1, enc)
+
+    def test_zero_acdc_fallback_and_dual_role_flags(self):
+        """Zero-ACDC fallback matches plain bit-for-bit even with -acdc-lk-cache; dual-role modes are exact."""
+        # Construct an instance with H != empty and -acdc-max-delay=0 so all variables have delay > 0 -> cons=0, units=0.
+        hard = [(1, 2), (-1, 3), (2, -3), (3, 4), (-2, -4), (4, 5), (-4, -5), (1, -5)]
+        soft = [(1, [v]) for v in range(1, 6)] + [(1, [-v]) for v in range(1, 6)]
+        zero_inst = wcnf.Instance(5, hard, soft)
+        zero_opt = brute.solve(zero_inst)
+
+        # Mixed instances to verify exactness across default dual-role, eager, and individual toggles.
+        mixed = [random_mixed_instance(seed) for seed in range(101, 111)]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            p_zero = Path(tmp) / "zero_acdc.wcnf"
+            with p_zero.open("w") as f:
+                wcnf.write_wcnf(zero_inst, f)
+
+            for binary in filter(Path.is_file, BINARIES):
+                with self.subTest(binary=binary.name, case="zero_fallback"):
+                    r_plain = run_solver(binary, p_zero, ["-no-acdc-low-degree"])
+                    r_lazy = run_solver(
+                        binary,
+                        p_zero,
+                        [
+                            "-no-acdc-low-degree",
+                            "-acdc-encode",
+                            "-acdc-lazy",
+                            "-acdc-max-delay=0",
+                            "-acdc-gate-hard-only",
+                            "-acdc-lk-cache",
+                            "-acdc-min-soft-pct=0",
+                        ],
+                    )
+                    self.assertEqual(r_plain.returncode, 30, r_plain.stdout + r_plain.stderr)
+                    self.assertEqual(r_lazy.returncode, 30, r_lazy.stdout + r_lazy.stderr)
+                    self.assertEqual(check.check_output(zero_inst, r_lazy.stdout, zero_opt), [])
+                    laz = parse_json_line(r_lazy.stdout, "c acdc-lazy ")
+                    enc = parse_json_line(r_lazy.stdout, "c acdc-encode ")
+                    self.assertEqual(laz["cons"], 0, laz)
+                    self.assertEqual(enc["units"], 0, enc)
+                    self.assertIn("polish_flips", laz)
+                    self.assertIn("polish_saved", laz)
+                    self.assertEqual(parse_counters(r_lazy.stdout), parse_counters(r_plain.stdout))
+
+                for idx, inst in enumerate(mixed):
+                    opt = brute.solve(inst)
+                    p = Path(tmp) / f"dual_{idx}.wcnf"
+                    with p.open("w") as f:
+                        wcnf.write_wcnf(inst, f)
+                    for extra in (
+                        [],
+                        ["-no-acdc-lazy-polish"],
+                        ["-no-acdc-lazy-on-conflict"],
+                        ["-no-acdc-lazy-on-conflict", "-no-acdc-lazy-polish"],
+                    ):
+                        with self.subTest(binary=binary.name, idx=idx, extra=extra):
+                            res = run_solver(
+                                binary,
+                                p,
+                                [
+                                    "-no-acdc-low-degree",
+                                    "-acdc-encode",
+                                    "-acdc-lazy",
+                                    "-acdc-nonstrict",
+                                    "-acdc-lk-cache",
+                                    *extra,
+                                ],
+                            )
+                            self.assertEqual(res.returncode, 30, res.stdout + res.stderr)
+                            self.assertEqual(check.check_output(inst, res.stdout, opt), [])
 
 
 if __name__ == "__main__":
