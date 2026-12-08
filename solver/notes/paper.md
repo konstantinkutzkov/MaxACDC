@@ -246,5 +246,6 @@ from activating them both count toward the one-hour limit. [Trial design](c39_de
 - Seed noise: one run per instance can turn a time ratio around near the limit (`maxcut-140-630-0.7-6`: MaxCDCL 2,506 s
   with seed 1, 1,682 s with the default seed).
 - Structural failure modes of lazy dominance constraints in MSE 2026 weighted runs—(1) sparse-soft bit-vector BMO instances (`S / V < 1%`, motivating `-acdc-min-soft-pct=1`) and (2) SAT witness pruning and WalkSAT (`Satttime`) obstruction despite 1.91× faster UNSAT lower-bound proofs on `quantum-circuit` `idx=471` (`a6b7141507`)—are documented in [paper_harmful_constraints.md](paper_harmful_constraints.md).
+- **Dual-Role Lazy Dominance** (`df4fe02`, combining constructive primal model polishing `-acdc-lazy-polish` with conflict-gated dual learning `-acdc-lazy-on-conflict`) and the `>1,000×` primal–dual breakthrough on `planning-hplus` (`visitall`, e.g., `idx=69` `3,600 s` TO / `806 s` eager → `3.34 s` OPT) are documented with an 8-way ablation in [paper_dual_role_dominance.md](paper_dual_role_dominance.md).
 
 Every batch of runs needs the user's go, with its time.
