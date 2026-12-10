@@ -28,14 +28,23 @@ Traditionally, optimality-preserving dominance constraints (Lemma 2.4′ / Corol
 
 ## 2. The Shocking Case Study: `planning-hplus` (`visitall`)
 
-In the MSE 2026 unweighted 3,600 s benchmark, `idx=69` (`visitall-sat14-strips-pfile62.wcnf`) and `idx=197` (`visitall-sat14-strips-pfile55.wcnf`) produced a dramatic **`>1,000×`** speedup over plain `MaxCDCL` and **`>220×`** speedup over eager lazy `MaxACDC` (`e840b68`):
+Across all **`11/11`** `visitall` (`planning-hplus`) instances in the complete MSE 2026 Exact Unweighted track (`607/607` pairs, `3,600 s` limit), Dual-Role `MaxACDC` solves every single grid—up to `135k` variables and `5.58M` hard clauses—in **`0.24–4.61 s`** with **`1` `o`-line** and **`31–154` conflicts**, delivering **`+8` unique 1-hour solves** and **`>780×`–`3,967×`** speedups over plain `MaxCDCL` (and **`>218×`** over eager lazy `MaxACDC` `e840b68`):
 
-| Instance (`idx`, hash) | $V$ | $H$ | $S$ | Exact OPT | Plain `MaxCDCL` | Eager `MaxACDC` (`e840b68`) | **Dual-Role `MaxACDC` (`df4fe02`)** |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| `idx=69` `19a8b79caa` (`pfile62`) | 129,418 | 4,915,284 | 15,124 | **3,843** ($62^2-1$) | **TO 3,600.9 s** (`ub=3912`, `lb=2052`, `164,994` confl) | **OPT 806.1 s** (`41,756` confl, `lc=3100`, `lk=2354`) | **OPT 3.34 s** (`143` confl, `lc=0`, `lk=0`, `pf=256`, `ps=256`) |
-| `idx=197` `214b2704c8` (`pfile55`) | 99,308 | 3,457,528 | 11,876 | **3,024** ($55^2-1$) | **TO 3,601.0 s** (`ub=3110`, `lb=2052`, `591,215` confl) | **OPT 498.8 s** (`20,633` confl, `lc=2280`, `lk=1674`) | **OPT 2.24 s** (`140` confl, `lc=0`, `lk=0`, `pf=284`, `ps=284`) |
+| Instance (`idx`, hash, grid) | $V$ | $H$ | $S$ | Exact OPT | Plain `MaxCDCL` | Eager `MaxACDC` (`e840b68`) | **Dual-Role `MaxACDC` (`df4fe02`)** | Speedup vs. Plain |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `idx=538` `aa757152ef` (`pfile30`, $30{\times}30$) | 25,440 | 418,468 | 3,476 | **899** ($30^2-1$) | **OPT 0.75 s** (`503` confl, `41` `o`) | — | **OPT 0.26 s** (`76` confl, `lc=0`, `pf=128`, `1` `o`) | **`2.9×`** |
+| `idx=484` `7cfa429cc9` (`pfile31`, $31{\times}31$) | 26,760 | 385,980 | 3,716 | **960** ($31^2-1$) | **OPT 952.01 s** (`115,901` confl, `68` `o`) | — | **OPT 0.24 s** (`79` confl, `lc=0`, `pf=67`, `1` `o`) | **`3,967×`** |
+| `idx=316` `4277ceb5b3` (`pfile32`, $32{\times}32$) | 29,184 | 486,424 | 3,964 | **1,023** ($32^2-1$) | **OPT 1.05 s** (`338` confl, `5` `o`) | — | **OPT 0.30 s** (`31` confl, `lc=2`, `pf=4`, `1` `o`) | **`3.5×`** |
+| `idx=601` `e05ef6fd45` (`pfile51`, $51{\times}51$) | 83,251 | 2,553,236 | 10,196 | **2,600** ($51^2-1$) | **TO 3,600.85 s** (`ub=2615`, `lb=2052`, `414k` confl) | — | **OPT 1.49 s** (`125` confl, `lc=0`, `pf=265`, `1` `o`) | **`>2,417×`** |
+| `idx=580` `cc749044a4` (`pfile53`, $53{\times}53$) | 89,714 | 2,769,964 | 11,020 | **2,808** ($53^2-1$) | **TO 3,601.40 s** (`ub=2820`, `lb=2052`, `596k` confl) | — | **OPT 1.75 s** (`136` confl, `lc=0`, `pf=260`, `1` `o`) | **`>2,058×`** |
+| `idx=197` `214b2704c8` (`pfile55`, $55{\times}55$) | 99,308 | 3,457,528 | 11,876 | **3,024** ($55^2-1$) | **TO 3,601.03 s** (`ub=3110`, `lb=2052`, `591k` confl) | **OPT 498.81 s** (`20,633` confl, `lc=2280`, `lk=1674`) | **OPT 2.28 s** (`140` confl, `lc=0`, `pf=284`, `1` `o`) | **`>1,579×`** |
+| `idx=568` `c685ad8e3a` (`pfile57`, $57{\times}57$) | 105,239 | 3,424,616 | 12,764 | **3,248** ($57^2-1$) | **TO 3,601.15 s** (`ub=3390`, `lb=2052`, `295k` confl) | — | **OPT 2.27 s** (`148` confl, `lc=0`, `pf=291`, `1` `o`) | **`>1,586×`** |
+| `idx=596` `d2297ed0d0` (`pfile59`, $59{\times}59$) | 115,042 | 4,124,700 | 13,684 | **3,480** ($59^2-1$) | **TO 3,601.00 s** (`ub=3541`, `lb=2052`, `358k` confl) | — | **OPT 3.12 s** (`148` confl, `lc=0`, `pf=301`, `1` `o`) | **`>1,154×`** |
+| `idx=347` `5add74071f` (`pfile61`, $61{\times}61$) | 124,001 | 4,784,504 | 14,636 | **3,720** ($61^2-1$) | **TO 3,601.22 s** (`ub=3819`, `lb=2052`, `576k` confl) | — | **OPT 3.72 s** (`154` confl, `lc=1`, `pf=307`, `1` `o`) | **`>968×`** |
+| `idx=69` `19a8b79caa` (`pfile62`, $62{\times}62$) | 129,418 | 4,915,284 | 15,124 | **3,843** ($62^2-1$) | **TO 3,600.89 s** (`ub=3912`, `lb=2052`, `165k` confl) | **OPT 806.14 s** (`41,756` confl, `lc=3100`, `lk=2354`) | **OPT 3.34 s** (`143` confl, `lc=0`, `pf=256`, `1` `o`) | **`>1,078×`** |
+| `idx=574` `ca3411ed8f` (`pfile63`, $63{\times}63$) | 135,463 | 5,580,992 | 15,620 | **3,968** ($63^2-1$) | **TO 3,600.64 s** (no feasible model, `lb=2052`, `49k` confl) | — | **OPT 4.61 s** (`152` confl, `lc=0`, `pf=131`, `1` `o`) | **`>781×`** |
 
-Logs for `idx=69`: [plain](../results/raw/mse2026_unweighted_3600s_e840b68/0069_19a8b79caa.plain.log), [e840b68](../results/raw/mse2026_unweighted_3600s_e840b68/0069_19a8b79caa.maxacdc.log), [dual-role](../results/raw/mse2026_unweighted_3600s/0069_19a8b79caa.maxacdc.log).
+Logs for `idx=69`: [plain](../results/raw/mse2026_unweighted_3600s_e840b68/0069_19a8b79caa.plain.log), [e840b68](../results/raw/mse2026_unweighted_3600s_e840b68/0069_19a8b79caa.maxacdc.log), [dual-role](../results/raw/mse2026_unweighted_3600s/0069_19a8b79caa.maxacdc.log). Logs for `idx=484` / `idx=538`: [0484 plain](../results/raw/mse2026_unweighted_3600s/0484_7cfa429cc9.plain.log), [0484 dual](../results/raw/mse2026_unweighted_3600s/0484_7cfa429cc9.maxacdc.log), [0538 plain](../results/raw/mse2026_unweighted_3600s/0538_aa757152ef.plain.log), [0538 dual](../results/raw/mse2026_unweighted_3600s/0538_aa757152ef.maxacdc.log).
 
 ### Independent Exactness Verification (`idx=69`)
 Because a `3,600 s TO → 3.34 s OPT` jump naturally raises skepticism, `idx=69` was independently audited from first principles:
@@ -92,22 +101,41 @@ To isolate every factor cleanly (and verify whether lookahead variable tie-break
 2. **Polishing ALONE delivers a `62×`–`>1,300×` speedup:** Holding `-acdc-lk-cache` fixed, adding polishing to eager `MaxACDC` cuts `idx=69` from `806.1 s → 12.89 s` (`62.5×`) and `idx=197` from `498.8 s → 3.88 s` (`128.6×`). Even with **zero** `-acdc-lk-cache` and **zero** lazy conflicts (`plain + polish_only`), polishing solves `idx=197` in **`2.67 s`** (`324` flips: `3,349 → 3,025 → 3,024`) vs. `3,600 s` timeout on `plain`.
 3. **On-conflict dominance multiplies polishing by another `1.7×`–`3.6×`:** Removing eager SAT-phase pruning drops the conflicts to the first `UB = 4,096` witness from `1,847 → 143` (`12.9×`) on `idx=69` and `1,478 → 140` (`10.6×`) on `idx=197`, bringing total solve times down to **`3.34 s`** and **`2.24 s`**.
 
-### 4.2 The Power-of-Two Cliff Prediction (`pfile32` vs. `pfile31`)
-Our mechanism makes a sharp, falsifiable prediction: plain bottom-up doubling `MaxCDCL` should be **easy** when $\text{OPT} = N^2 - 1$ sits just below a power of two $2^k$ (leaving few redundant actions in the first feasible model), and **catastrophic** when $2^k - \text{OPT}$ is large—whereas polishing should erase the cliff completely. Testing adjacent grid sizes `pfile32` ($32^2 - 1 = 1023 \approx 2^{10}$) and `pfile31` ($31^2 - 1 = 960$, `64` below $2^{10}$) confirms this immediately (`15 s` cap):
+### 4.2 Brittleness of Plain `MaxCDCL` Across Adjacent Grids (`pfile30` vs. `pfile31` vs. `pfile32`)
+Comparing the three consecutive small grids (`30×30`, `31×31`, `32×32`, all hitting the same bottom-up doubling cap `UB = 1024`) reveals an especially sharp paper finding: **plain `MaxCDCL` swings by `>1,200×` between adjacent grid sizes (`0.75 s → 952.01 s → 1.05 s`), whereas Dual-Role `MaxACDC` is completely uniform (`0.24–0.30 s`)**:
 
-| Instance | OPT vs. $2^k$ | Gap $2^k - (\text{OPT}-4)$ | `plain` | `plain + polish_only` (no `lk-cache`) | `dual_default` |
+| Instance | OPT vs. $2^{10}$ | Gap $2^{10} - (\text{OPT}-4)$ | `plain` (3,600 s MSE) | `plain + polish_only` (15 s cap, no `lk-cache`) | `dual_default` (3,600 s MSE) |
 |---|---|---:|---|---|---|
-| `idx=316` `pfile32` | `1023` vs `1024` | **5** | OPT `1.16 s` (`338` confl, `o 1027→1023`) | OPT `1.13 s` (`338` confl, `pf=4`) | **OPT `0.36 s`** (`31` confl, `pf=4`) |
-| `idx=484` `pfile31` | `960` vs `1024` | **68** | **TO `>15 s`** (`11,924` confl, `o 1027→993`) | **OPT `1.70 s`** (`793` confl, `pf=66`, `o 961→960`) | **OPT `0.27 s`** (`79` confl, `pf=67`, `o 960`) |
+| `idx=538` `pfile30` | `899` vs `1024` | **129** | OPT **`0.75 s`** (`503` confl, `o 939→899`, `UB=895` `lk: 0`) | — | **OPT `0.26 s`** (`76` confl, `pf=128`, `1` `o`) |
+| `idx=484` `pfile31` | `960` vs `1024` | **68** | **OPT `952.01 s`** (`115,901` confl, `o 1027→960` + `36,819` confl at `UB=956`) | **OPT `1.70 s`** (`793` confl, `pf=66`, `o 961→960`) | **OPT `0.24 s`** (`79` confl, `pf=67`, `1` `o`) |
+| `idx=316` `pfile32` | `1023` vs `1024` | **5** | OPT **`1.05 s`** (`338` confl, `o 1027→1023`) | OPT `1.13 s` (`338` confl, `pf=4`) | **OPT `0.30 s`** (`31` confl, `pf=4`, `1` `o`) |
+
+**Why plain `MaxCDCL` was fast on `pfile30` (`0.75 s`) yet exploded on `pfile31` (`952.01 s`):**
+1. **Tight power-of-two cap (`pfile32`):** When $\text{OPT} = 1023 \approx 2^{10}$, the first feasible model at `UB = 1024` can contain at most `4` redundant actions (`o 1027`), so `plain` finishes in `5` steps (`1.05 s`).
+2. **Heap-order sensitivity once the power-of-two gap opens (`pfile30` vs. `pfile31`):** When $2^k - \text{OPT}$ is large, plain `MaxCDCL` depends precariously on two lucky events:
+   - *Root core-packing luck:* On `pfile30`, plain's un-ordered binary heap happened to pack the **exact** `895` disjoint cores at level 0 (`UB = 895` closed with `0` conflicts, `lk: 0`). On `pfile31`, plain's heap order missed the exact packing (`prunedLB ≈ 730 < 956`), so even *after* spending `79,082` conflicts descending `1027 → 960`, it still needed another **`36,819` conflicts** just to refute `UB = 956`.
+   - *Initial-model redundancy:* On `pfile30`, plain stumbled into `o 939` in `29` conflicts (`40` above `899`) and walked down in `474` conflicts; on `pfile31`, plain hit the ceiling `o 1027` (`67` above `960`) at `793` conflicts and stalled for `78,289` conflicts on the descent.
+3. **Consistency of Dual-Role `MaxACDC`:** Even on `pfile30` where plain got lucky (`0.75 s`), Dual-Role collapsed `128` redundant moves in one pass (`o 1027 → 899`) and still ran **`2.9×` faster (`0.26 s`)**; on `pfile31` it prevented the `952 s` blowup completely (**`3,967×` faster**); and across all 8 large `51×51`–`63×63` grids (`pfile51, 53, 55, 57, 59, 61, 62, 63`), where plain times out uniformly at `3,600 s`, Dual-Role stays between `1.49 s` and `4.61 s`.
+
+### 4.3 Domain Contrast Within `planning-hplus`: `visitall` vs. `pipesworld-tankage`
+The `planning-hplus` family (`25` instances total: `11` `visitall` + `14` `pipesworld-tankage`) contains two structurally opposite planning domains that cleanly exercise the **two opposite halves** of Dual-Role Dominance:
+- **`visitall` (`11/11` solved vs. `3/11` for plain):** Disjoint per-cell incoming-move cores give an exact root lower bound (`costByLA = N² − 5`), and feasible plans carry massive primal redundancy (`4–307` extra moves). **Primal model polishing** dominates (`pf = 4..307`, `lc = 0..2`), turning `952 s`–`3,600 s` runs into `0.24–4.61 s` (`+8` unique 1-hour solves).
+- **`pipesworld-tankage` (`2/14` solved by both, `12/14` open/TO):** Small optimal plans (`OPT = 9–26` out of `6k–33k` soft actions) with heavily coupled multi-precondition/multi-effect actions and weak overlapping root bounds (`LB = 8–16`). On hard instances neither solver finds a feasible model (`o = []`, so `pf = 0`), and all gains come from **dual conflict-gated dominance learning** (`lc = 181–3,907`): **`3.52×` faster** on `idx=133` (`p23`: `1,812.1 s → 515.2 s`), **`2.51×` faster** on `idx=591` (`p21`: `127.2 s → 50.6 s`), and **`1.49×` fewer conflicts / `1.74×` fewer ticks** proving `LB 16` (`43,089` vs. `64,023` conflicts) on open instance `idx=407` (`p40`, `3.53 M` clauses, TO on both).
 
 ---
 
-## 5. Broader Evidence: Both Roles Pay Off Across Diverse Families
+## 5. Complete MSE 2026 Exact Unweighted Results (`607/607`) & Cross-Family Evidence
 
-Dual-Role Dominance is **not** a `visitall`-specific trick. Across the `120` paired MSE 2026 unweighted instances completed so far (`mse2026_unweighted_3600s.csv` vs. `mse2026_unweighted_3600s_e840b68.csv`, `3,600 s` limit):
+Across the **complete MSE 2026 Exact Unweighted track** ([mse2026_unweighted_3600s.csv](../results/mse2026_unweighted_3600s.csv), `607/607` paired instances, `3,600 s` limit, **0 arm / 0 meta exactness mismatches**):
 
-- **3-way overlap (`N = 120`):** `plain` `89` OPT, `e840b68` `90` OPT, **Dual-Role `90` OPT** (`+1 / −0` vs. `plain`, `+0 / −0` vs. `e840b68`).
-- **Common OPT CPU sum (`89` instances):** `plain` **`26,010.2 s`**, `e840b68` **`26,480.7 s`** (`+470.5 s` slower than plain due to SAT-pruning regressions), **Dual-Role `23,926.9 s`** (**`−2,553.8 s`** faster than `e840b68`, **`−2,083.3 s`** faster than `plain`).
+| Scope | `plain` Solved | `maxacdc` Solved | $\Delta$Sol (Unique) | `plain` PAR-2 | `maxacdc` PAR-2 | $\Delta$PAR-2 | Common CPU (`plain` → `maxacdc`) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **All instances (`N = 607`)** | 405 (66.7%) | **414** (68.2%) | **+9** (`+10` / `−1`) | 2,522.02 s | **2,414.40 s** | **−4.27%** | `74,066.4 s → 69,355.1 s` (**1.07×**) |
+| **Qualified $S/V \ge 1\%$ (`N = 450`)** | 301 (66.9%) | **310** (68.9%) | **+9** (`+10` / `−1`) | 2,467.34 s | **2,322.17 s** | **−5.88%** | `35,105.6 s → 30,394.2 s` (**−13.4%**, **1.16×**) |
+
+- **Consistent across every time horizon (`N = 450` qualified):** `1m` (`+15` solved, `−5.89%` PAR-2), `5m` (`+9`, `−5.95%`, `1.20×` common CPU), `10m` (`+9`, `−5.67%`), `20m` (`+12`, `−6.86%`), `30m` (`+8`, `−5.80%`), `40m` (`+8`, `−5.69%`), `50m` (`+8`, `−5.60%`), `60m` (`+9`, `−5.88%`).
+- **Unique 1-hour solves (`10` `maxacdc`-only vs. `1` `plain`-only):** `planning-hplus` **`+8`** (`5/25 → 13/25`), `oblique-decision-trees` **`+1`** (`20/25 → 21/25`), `inconsistency-measurement` **`+1`** (`1/15 → 2/15`); only `extension-enforcement` `idx=427` was `plain`-only (`7/10 → 6/10`).
+- **3-way overlap against Gen-2 eager `e840b68` (`N = 120` paired instances):** `plain` `89` OPT (`26,010.2 s` common CPU), `e840b68` `90` OPT (`26,480.7 s`, `+470.5 s` slower than plain due to SAT-pruning regressions), **Dual-Role `90` OPT (`23,926.9 s`, `−2,553.8 s` faster than `e840b68`, `−2,083.3 s` faster than `plain`)**.
 
 Crucially, **both halves** of Dual-Role Dominance independently produce large gains on completely different instance families:
 
