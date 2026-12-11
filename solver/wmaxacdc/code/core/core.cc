@@ -13,7 +13,8 @@ void Solver::collectCoreLitsTobeAssigned(int coreid) {
   }
 }
 
-void Solver::analyzeInAssignCoreLits(vec<Lit>& out_learnt, int coreid) {
+void Solver::analyzeInAssignCoreLits(vec<Lit>& out_learnt, int coreid,
+                                     bool* out_dom) {
   int pathC = 0;
   out_learnt.clear();
   int index = trail.size() - 1;
@@ -23,6 +24,7 @@ void Solver::analyzeInAssignCoreLits(vec<Lit>& out_learnt, int coreid) {
   vec<Lit> ori_learnt;
   ori_learnt.clear();
   LocalCore& core = localCores[coreid];
+  bool dom = core.domDerived;
   for (int i = 0; i < core.coreLits.size(); i++) {
     Lit q = core.coreLits[i].lit;
     Var v = var(q);
@@ -41,7 +43,10 @@ void Solver::analyzeInAssignCoreLits(vec<Lit>& out_learnt, int coreid) {
   }
   assert(ori_learnt.size() > 0);
 
-  if (maxConflLevel == 0) return;
+  if (maxConflLevel == 0) {
+    if (out_dom) *out_dom = dom;
+    return;
+  }
 
   out_learnt.push();
   out_learnt.push();
@@ -74,6 +79,8 @@ void Solver::analyzeInAssignCoreLits(vec<Lit>& out_learnt, int coreid) {
     bool hardenedLit = isSoftLits(p) && hardened[var(p)];
     bool fromHarden = false;
     if (hardenedLit) {
+      const bool hDom = clauseIsDom(confl);
+      if (hDom) dom = true;
       Clause& c = ca[confl];
       c[0] = p;
       int lbd = computeLBD(c);
@@ -83,6 +90,7 @@ void Solver::analyzeInAssignCoreLits(vec<Lit>& out_learnt, int coreid) {
         // Important to make a copy, since alloc may reallocate 'c'
         getClauseLits(c, c2);
         confl = ca.alloc(c2, true);
+        if (hDom) ca[confl].setDomDerived(true);
         attachClause(confl);
       } else {
         for (int j = 1; j < c.size(); j++) {
@@ -102,6 +110,7 @@ void Solver::analyzeInAssignCoreLits(vec<Lit>& out_learnt, int coreid) {
     }
     if (!hardenedLit || fromHarden) {
       assert(confl != CRef_Undef);  // (otherwise should be UIP)
+      if (clauseIsDom(confl)) dom = true;
       Clause& c = ca[confl];
       fixBinClauseOrder(c);
 
@@ -123,6 +132,7 @@ void Solver::analyzeInAssignCoreLits(vec<Lit>& out_learnt, int coreid) {
   }
   out_learnt[1] = ~p;
   for (int i = 1; i < out_learnt.size(); i++) seen[var(out_learnt[i])] = 0;
+  if (out_dom) *out_dom = dom;
 }
 
 void Solver::conflictInAssignCoreLits(int i, CRef& confl) {
@@ -140,7 +150,8 @@ void Solver::conflictInAssignCoreLits(int i, CRef& confl) {
     else
       break;
 
-  analyzeInAssignCoreLits(learnt_clause, coreid);
+  bool coreDom = false;
+  analyzeInAssignCoreLits(learnt_clause, coreid, &coreDom);
 
   if (learnt_clause.size() == 0) {
     cancelUntil(0);
@@ -150,6 +161,7 @@ void Solver::conflictInAssignCoreLits(int i, CRef& confl) {
   learnt_clause[0] = litsTobeAssigned[i];
 
   confl = ca.alloc(learnt_clause, true);
+  if (coreDom) ca[confl].setDomDerived(true);
   hardens.push(confl);
   attachClause(confl);
 
@@ -183,7 +195,8 @@ bool Solver::assignmentsInAssignCoreLits() {
     if (!unassigned) continue;
 
     assert(prevI < nextI);
-    analyzeInAssignCoreLits(learnt_clause, prevCoreid);
+    bool coreDom = false;
+    analyzeInAssignCoreLits(learnt_clause, prevCoreid, &coreDom);
     CRef cr = CRef_Undef;
     if (learnt_clause.size() > 0) {
       for (i = prevI; i < nextI; i++) {
@@ -191,6 +204,7 @@ bool Solver::assignmentsInAssignCoreLits() {
         if (value(p) == l_True) continue;
         learnt_clause[0] = p;
         cr = ca.alloc(learnt_clause, true);
+        if (coreDom) ca[cr].setDomDerived(true);
         uncheckedEnqueue(p, cr);
         hardens.push(cr);
         if (countedWeight + lookaheadConflictCost >= UB) break;

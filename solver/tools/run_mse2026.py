@@ -707,6 +707,8 @@ def main() -> int:
                     help="Per-process live RSS guard in MiB (default: 5120; 0 disables)")
     ap.add_argument("--max-instances", type=int, default=0,
                     help="Maximum number of new/incomplete instances to process in this session (0 = unlimited)")
+    ap.add_argument("--indices", type=str, default="",
+                    help="Comma-separated 1-based manifest indices to select (e.g. 592,599,560,585,312,342)")
     ap.add_argument("--stop-dispatch-hours", type=float, default=0.0,
                     help="Stop starting new instances after this many wall-clock hours; "
                          "in-flight jobs finish cleanly (e.g. 7.5 for an 8.5h overnight window)")
@@ -741,6 +743,26 @@ def main() -> int:
         )
 
     manifest = build_or_load_manifest(args.track, manifest_path)
+    if args.indices.strip():
+        by_idx = {int(rec["idx"]): rec for rec in manifest}
+        selected: list[dict] = []
+        seen_idx: set[int] = set()
+        for tok in args.indices.split(","):
+            tok = tok.strip()
+            if not tok:
+                continue
+            try:
+                idx_val = int(tok)
+            except ValueError:
+                sys.exit(f"Invalid --indices token (expected integer): {tok!r}")
+            if idx_val not in by_idx:
+                sys.exit(f"Index {idx_val} not found in manifest (valid: 1..{len(manifest)})")
+            if idx_val not in seen_idx:
+                seen_idx.add(idx_val)
+                selected.append(by_idx[idx_val])
+        if not selected:
+            sys.exit("--indices specified but produced an empty selection")
+        manifest = selected
 
     def config_min_soft_pct(flags: list[str]) -> float:
         for f in flags:
@@ -864,6 +886,7 @@ def main() -> int:
     if args.dry_run:
         fams = collections.Counter(rec["family"] for rec in manifest)
         next_fams = collections.Counter(rec["family"] for rec, _ in pending_insts[:75])
+        done_in_sel = sum(1 for rec in manifest for cname, _ in configs if (rec["hash"], cname) in done)
         print(f"Track      : {spec['track_name']} ({len(manifest)} instances, {len(fams)} families)")
         print(f"Binary     : {binary}")
         print(f"Configs    : {cfg_names}")
@@ -873,10 +896,14 @@ def main() -> int:
                   f"{len(immediate_plain_imports)} to import, {len(plain_cache_backfill)} to backfill)")
         print(f"Raw logs   : {raw_dir}")
         print(f"Limits     : {args.limit}s CPU, {args.mem_mb} MiB RSS guard, {args.workers} workers")
-        print(f"Status     : {len(done)}/{len(manifest) * len(configs)} runs done, "
+        print(f"Status     : {done_in_sel}/{len(manifest) * len(configs)} runs done, "
               f"{len(pending_insts)} instances pending ({pending_runs} solver runs + "
               f"{len(immediate_plain_imports)} plain cache imports + {mirrored_runs} gated mirrors)")
-        print(f"First 75 pending cover {len(next_fams)}/{len(fams)} families.")
+        if len(manifest) <= 20:
+            for rec in manifest:
+                print(f"  idx={int(rec['idx']):3d} | {rec['family']:28s} | {rec['hash'][:10]} | {rec['submitted_as']}")
+        else:
+            print(f"First 75 pending cover {len(next_fams)}/{len(fams)} families.")
         return 0
 
     if not pending_insts and not immediate_mirrors and not immediate_plain_imports:

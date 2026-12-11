@@ -278,7 +278,7 @@ void Solver::moreLookahead() {
     while (true) {
       confl = propagateForLK();
       if (confl != CRef_Undef || falseVar != var_Undef) break;
-      if (!encLazy || !encLazyLk) break;
+      if (!lazyLkActive()) break;
       if (!lazyLkTouched) {
 #ifndef NDEBUG
         for (int _li = lazyQhead; _li < trail.size(); _li++) {
@@ -318,9 +318,10 @@ void Solver::moreLookahead() {
 
       int coreIdx = pickCoreIdx();
       int64_t coreCost;
+      bool lkDom = false;
       lookbackResetTrail(confl, falseVar, out_learnt, coreIdx, coreCost,
                          maxResDone,
-                         UB - countedWeight - lookaheadConflictCost);
+                         UB - countedWeight - lookaheadConflictCost, &lkDom);
       assert(coreCost > 0);
       falseVar = var_Undef;
       recheckNext = true;
@@ -335,9 +336,9 @@ void Solver::moreLookahead() {
         freeCores.push(coreIdx);
         resetConflicts_();
         int prevLevel = decisionLevel();
-        fixByLookahead(out_learnt);
+        fixByLookahead(out_learnt, lkDom);
         CRef confl = lPropagate();
-        if (confl == CRef_Undef && !softConflictFlag && encLazy && encLazyLk &&
+        if (confl == CRef_Undef && !softConflictFlag && lazyLkActive() &&
             qhead == trail.size() && lazyCheck(false)) {
           confl = CRef_Lazy;
         }
@@ -365,6 +366,7 @@ void Solver::moreLookahead() {
         }
       } else {
         if (fromLazy) lazyLkCores++;
+        core.domDerived = lkDom;
         setCore(coreIdx, coreCost);
       }
     }
@@ -495,6 +497,7 @@ CRef Solver::propagateForLKMultilocks() {
       if (value(imp) == l_False) {
         binConfl[0] = ~p;
         binConfl[1] = imp;
+        binConflDom = clauseIsDom(wbin[k].cref);
         lk_ticks_unlock += myTicks;
         return CRef_Bin;
       }
@@ -634,7 +637,7 @@ bool Solver::enqueueAssumptionsMultilocks(vec<Lit>& allAssumed) {
   return true;
 }
 
-int Solver::seeUnlockLits(Var x, int falseVar) {
+int Solver::seeUnlockLits(Var x, int falseVar, bool* out_dom) {
   int nbfalse = 0;
   // Var 'x' is unlocked by 'subcoreid'.
   int subcoreid = unlockCoreOfVar[x];
@@ -648,6 +651,7 @@ int Solver::seeUnlockLits(Var x, int falseVar) {
   }
 
   subcore.seen = true;
+  if (out_dom && subcore.domDerived) *out_dom = true;
   LAM_PRINT(LOOKAHEAD, "    in seeUnlockLits, add core %d as subcore: \n",
             subcoreid);
   // Some soft literals in subcore are falsfied, which is the reason to unlock
@@ -679,8 +683,10 @@ int Solver::analyzeWithClauseBin() {
   return 2;
 }
 
-int Solver::analyzeWithClause(CRef confl, vec<Lit>& out_learnt, int start) {
+int Solver::analyzeWithClause(CRef confl, vec<Lit>& out_learnt, int start,
+                              bool* out_dom) {
   int res = 0;
+  if (out_dom && clauseIsDom(confl)) *out_dom = true;
   Clause& c = ca[confl];
   for (int i = start; i < c.size(); i++) {
     Lit q = c[i];
@@ -749,16 +755,20 @@ int Solver::analyzeWithClauseLazyProp(CRef confl, vec<Lit>& out_learnt, int star
   return res;
 }
 
-void Solver::analyzeWithConfl(CRef confl, int& pathC, vec<Lit>& out_learnt) {
-  if (confl == CRef_Bin)
+void Solver::analyzeWithConfl(CRef confl, int& pathC, vec<Lit>& out_learnt,
+                              bool* out_dom) {
+  if (confl == CRef_Bin) {
+    if (out_dom && binConflDom) *out_dom = true;
     pathC += analyzeWithClauseBin();
-  else if (confl == CRef_Lazy)
+  } else if (confl == CRef_Lazy) {
+    if (out_dom) *out_dom = true;
     pathC += analyzeWithClauseLazy(out_learnt);
-  else
-    pathC += analyzeWithClause(confl, out_learnt, 0);
+  } else
+    pathC += analyzeWithClause(confl, out_learnt, 0, out_dom);
 }
 
-void Solver::analyzeWithFalsevar(int& pathC, vec<Lit>& out_learnt) {
+void Solver::analyzeWithFalsevar(int& pathC, vec<Lit>& out_learnt,
+                                 bool* out_dom) {
   // core1 = {s1, s2, s3}, P(s4) -> F(s1); P(s2) -> F(s5);
   // keyassignment = {s4, s2, s5}, newcoreLits = keyassignment + {s1, s3}
   newcoreLits.push(coreLit(softLits[falseVar], weights[falseVar]));
@@ -768,19 +778,23 @@ void Solver::analyzeWithFalsevar(int& pathC, vec<Lit>& out_learnt) {
     Clause& c = ca[confl];
     fixBinClauseOrder(c);
   }
-  if (weights[falseVar] == 0) pathC += seeUnlockLits(falseVar, falseVar);
+  if (weights[falseVar] == 0)
+    pathC += seeUnlockLits(falseVar, falseVar, out_dom);
   assert(level(falseVar) > decisionLevel());
   out_learnt.push(softLits[falseVar]);
-  if (isLazyPropCRef(confl))
+  if (isLazyPropCRef(confl)) {
+    if (out_dom) *out_dom = true;
     pathC += analyzeWithClauseLazyProp(confl, out_learnt, 1);
-  else
-    pathC += analyzeWithClause(confl, out_learnt, 1);
+  } else
+    pathC += analyzeWithClause(confl, out_learnt, 1, out_dom);
 }
 
-void Solver::analyzeWithFalsecore(int& pathC, vec<Lit>& out_learnt) {
+void Solver::analyzeWithFalsecore(int& pathC, vec<Lit>& out_learnt,
+                                  bool* out_dom) {
   LocalCore& core = localCores[falseCore];
   assert(!core.seen && core.falsifiedWeight > core.weight);
   core.seen = true;
+  if (out_dom && core.domDerived) *out_dom = true;
   int64_t basic_weight = 0;
 
   for (int i = 0; i < core.coreLits.size(); i++) {
@@ -822,11 +836,12 @@ void Solver::analyzeWithFalsecore(int& pathC, vec<Lit>& out_learnt) {
            basic_weight == core.weight)) {
         confl = reason(v);
         if (isLazyPropCRef(confl)) {
+          if (out_dom) *out_dom = true;
           pathC += analyzeWithClauseLazyProp(confl, out_learnt, 1);
         } else {
           Clause& c = ca[confl];
           fixBinClauseOrder(c);
-          pathC += analyzeWithClause(confl, out_learnt, 1);
+          pathC += analyzeWithClause(confl, out_learnt, 1, out_dom);
         }
       } else {
         int64_t conf_weight =
@@ -834,11 +849,12 @@ void Solver::analyzeWithFalsecore(int& pathC, vec<Lit>& out_learnt) {
         if (conf_weight == falseCoreInitWeight) {
           confl = reason(v);
           if (isLazyPropCRef(confl)) {
+            if (out_dom) *out_dom = true;
             pathC += analyzeWithClauseLazyProp(confl, out_learnt, 1);
           } else {
             Clause& c = ca[confl];
             fixBinClauseOrder(c);
-            pathC += analyzeWithClause(confl, out_learnt, 1);
+            pathC += analyzeWithClause(confl, out_learnt, 1, out_dom);
           }
           break;
         }
@@ -848,9 +864,11 @@ void Solver::analyzeWithFalsecore(int& pathC, vec<Lit>& out_learnt) {
 }
 
 void Solver::lookbackResetTrailMultilocks(CRef confl, vec<Lit>& out_learnt,
-                                          bool resDone, int64_t remainingCost) {
+                                          bool resDone, int64_t remainingCost,
+                                          bool* out_dom) {
   lastAssumed.clear();
   int pathC = 0;
+  bool dom = false;
   out_learnt.clear();
   out_learnt.push();
   resDone = true;
@@ -861,13 +879,13 @@ void Solver::lookbackResetTrailMultilocks(CRef confl, vec<Lit>& out_learnt,
 
   if (confl != CRef_Undef) {
     numCoresHardConflict++;
-    analyzeWithConfl(confl, pathC, out_learnt);
+    analyzeWithConfl(confl, pathC, out_learnt, &dom);
   } else if (falseVar != var_Undef) {
     numCoresFalseVar++;
-    analyzeWithFalsevar(pathC, out_learnt);
+    analyzeWithFalsevar(pathC, out_learnt, &dom);
   } else {
     numCoresFalseCore++;
-    analyzeWithFalsecore(pathC, out_learnt);
+    analyzeWithFalsecore(pathC, out_learnt, &dom);
   }
 
   int index = trail.size() - 1;
@@ -920,11 +938,12 @@ void Solver::lookbackResetTrailMultilocks(CRef confl, vec<Lit>& out_learnt,
         if (weights[v] == 0) {
           // v is a locked variable, but can be a decision because it was
           // unlocked by a core.
-          pathC += seeUnlockLits(v, falseVar);
+          pathC += seeUnlockLits(v, falseVar, &dom);
         } else {
           lastAssumed.push(p);
         }
       } else if (isLazyPropCRef(confl)) {
+        dom = true;
         const uint32_t ridx = lazyPropIdx(confl);
         const uint32_t beg = lazyLkReasonHead[ridx], end = lazyLkReasonHead[ridx + 1];
         assert(beg < end && lazyLkReasonLits[beg] == p);
@@ -946,6 +965,7 @@ void Solver::lookbackResetTrailMultilocks(CRef confl, vec<Lit>& out_learnt,
       } else {
         // Undo the minimum for a softLit p s.t. reason(p)!=CRef_Undef, and
         // therefore is not put in isets
+        if (clauseIsDom(confl)) dom = true;
         Clause& rc = ca[confl];
         if (!isSoftLits(v) || !hardened[v]) fixBinClauseOrder(rc);
         int nbSeen = 0;
@@ -970,7 +990,7 @@ void Solver::lookbackResetTrailMultilocks(CRef confl, vec<Lit>& out_learnt,
         }
         if (!resDone && nbSeen >= resolventSize) {
           assert(falseVar == var_Undef);
-          reduceClause(confl, pathC);
+          reduceClause(confl, pathC, dom);
         }
       }
     } else if (nonLockedVar(v) || unlockedVar(v))
@@ -978,6 +998,7 @@ void Solver::lookbackResetTrailMultilocks(CRef confl, vec<Lit>& out_learnt,
   }
   for (int i = 0; i < newcoreReason.size(); i++)
     seen[var(newcoreReason[i])] = 0;
+  if (out_dom) *out_dom = dom;
 }
 
 // Decide whether to do lookahead with unlocking or not.
@@ -1050,7 +1071,7 @@ void Solver::lookaheadMultilocks() {
     while (true) {
       confl = propagateForLKMultilocks();
       if (confl != CRef_Undef || falseVar != var_Undef || allFalseCores.size() > 0) break;
-      if (!encLazy || !encLazyLk) break;
+      if (!lazyLkActive()) break;
       if (!lazyLkTouched) {
 #ifndef NDEBUG
         for (int _li = lazyQhead; _li < trail.size(); _li++) {
@@ -1112,11 +1133,13 @@ void Solver::lookaheadMultilocks() {
       if (confl != CRef_Undef || falseVar != var_Undef ||
           falseCore != core_Undef) {
         int coreid = pickCoreIdx();
+        bool lkDom = false;
         lookbackResetTrailMultilocks(
             confl, out_learnt, maxResDone,
-            UB - countedWeight - lookaheadConflictCost);
+            UB - countedWeight - lookaheadConflictCost, &lkDom);
         if (newcoreLits.size() > 0) {
           if (fromLazy) lazyLkCores++;
+          localCores[coreid].domDerived = lkDom;
           setCoreMultilock(coreid);
           counter++;
           for (int i = 0; i < lastAssumed.size(); i++) {
@@ -1145,9 +1168,9 @@ void Solver::lookaheadMultilocks() {
           allAssumed.clear();
           lastAssumed.clear();
           int prevLevel = decisionLevel();
-          fixByLookahead(out_learnt);
+          fixByLookahead(out_learnt, lkDom);
           CRef confl = lPropagate();
-          if (confl == CRef_Undef && !softConflictFlag && encLazy && encLazyLk &&
+          if (confl == CRef_Undef && !softConflictFlag && lazyLkActive() &&
               qhead == trail.size() && lazyCheck(false)) {
             confl = CRef_Lazy;
           }

@@ -16,7 +16,9 @@ inline Lit Solver::subsume(const Clause& c, const Clause& d) {
         ret = c[i];
       else {
         sbsmTtlg++;
-        if (d.size() == 2) {
+        if (d.size() == 2 &&
+            !(encLazy && encLazySattimePure &&
+              (c.domDerived() || d.domDerived() || c.acdc() || d.acdc()))) {
           assert(c.size() == 2);
           Lit p = getRpr(d[0]);
           Lit q = getRpr(d[1]);
@@ -69,11 +71,15 @@ bool Solver::subsumeClauses(CRef cr, int& subsumed, int& deleted_literals) {
   // Search all candidates:
   vec<CRef>& _cs = occurIn.lookup(best);
   CRef* cs = (CRef*)_cs;
+  const bool cDom = c.domDerived() || c.acdc();
   for (int j = 0; j < _cs.size(); j++) {
     assert(!removed(cr));
     CRef dr = cs[j];
     if (dr != cr && !removed(dr) && !acdcSkipSbsm(dr)) {  // WMaxACDC (C41, step 3; as MaxACDC, C18 step 7)
       Clause& d = ca[dr];
+      // Pure-H firewall: do not let a dominance-derived learnt clause overwrite or strengthen
+      // an original hard clause in clauses (keeps Satttime strictly faithful to H).
+      if (encLazy && encLazySattimePure && cDom && !d.learnt()) continue;
       Lit l = subsume(c, d);
       if (l == lit_Undef) {
         if (c.learnt() && !d.learnt()) {
@@ -111,6 +117,7 @@ bool Solver::subsumeClauses(CRef cr, int& subsumed, int& deleted_literals) {
         }
       } else if (l != lit_Error) {
         if (!d.learnt()) nbOriClsLits--;
+        if (cDom && d.learnt()) d.setDomDerived(true);
         deleted_literals++;
         if (!simpleStrengthenClause(dr, ~l)) return false;
         // Did current candidate get deleted from cs? Then check candidate at

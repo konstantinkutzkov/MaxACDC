@@ -96,6 +96,15 @@ class WeightedLazyEvaluatorTest(unittest.TestCase):
             ["-no-acdc-lazy-swap"],
             ["-acdc-encode", "-acdc-lazy-lift"],
             ["-acdc-encode", "-acdc-lazy-swap"],
+            ["-acdc-lazy-on-conflict"],
+            ["-no-acdc-lazy-on-conflict"],
+            ["-acdc-lazy-polish"],
+            ["-no-acdc-lazy-polish"],
+            ["-acdc-lazy-sattime-pure"],
+            ["-no-acdc-lazy-sattime-pure"],
+            ["-acdc-encode", "-acdc-lazy-on-conflict"],
+            ["-acdc-encode", "-acdc-lazy-polish"],
+            ["-acdc-encode", "-acdc-lazy-sattime-pure"],
         ]
         for flags in bad_flag_sets:
             with self.subTest(flags=flags):
@@ -115,6 +124,9 @@ class WeightedLazyEvaluatorTest(unittest.TestCase):
         self.assertEqual(stats["lk_prop"], 0)
         self.assertEqual(stats["bin"], 0)
         self.assertEqual(stats["promote_k"], 0)
+        self.assertEqual(stats["on_conflict"], 1)
+        self.assertEqual(stats["polish"], 1)
+        self.assertEqual(stats["sattime_pure"], 1)
 
         res_off = run_solver(
             binary,
@@ -125,6 +137,9 @@ class WeightedLazyEvaluatorTest(unittest.TestCase):
                 "-no-acdc-lazy-pre-lk",
                 "-no-acdc-lazy-lk",
                 "-no-acdc-lazy-pre-prop",
+                "-no-acdc-lazy-on-conflict",
+                "-no-acdc-lazy-polish",
+                "-no-acdc-lazy-sattime-pure",
             ],
         )
         self.assertEqual(res_off.returncode, 30, res_off.stdout + res_off.stderr)
@@ -134,6 +149,9 @@ class WeightedLazyEvaluatorTest(unittest.TestCase):
         self.assertEqual(stats_off["lk"], 0)
         self.assertEqual(stats_off["pre_prop"], 0)
         self.assertEqual(stats_off["promote_k"], 0)
+        self.assertEqual(stats_off["on_conflict"], 0)
+        self.assertEqual(stats_off["polish"], 0)
+        self.assertEqual(stats_off["sattime_pure"], 0)
 
     def test_fixtures_exactness(self):
         unsat_path = FIXTURES / "c53_encoder_hard_unsat.wcnf"
@@ -387,6 +405,129 @@ class WeightedLazyEvaluatorTest(unittest.TestCase):
                     # 4. CLI refusal without -acdc-encode or -acdc-lazy
                     r_bad = run_solver(binary, p_sparse, ["-no-acdc-low-degree", "-acdc-min-soft-pct=1"])
                     self.assertEqual(r_bad.returncode, 1, r_bad.stdout + r_bad.stderr)
+
+    def test_dual_role_and_legacy_eager_exactness(self):
+        """Unified dual-role default vs legacy eager (-no-acdc-lazy-on-conflict) exactness across normal, huge64, and BMO."""
+        with tempfile.TemporaryDirectory() as td:
+            cases = [
+                (301, False, False),
+                (302, False, False),
+                (303, True, False),   # 64-bit weights up to 10^15
+                (304, True, False),
+                (305, False, True),   # multi-layer BMO
+                (306, False, True),
+            ]
+            dual_lk_checks = 0
+            eager_lk_checks = 0
+            for seed, huge, bmo in cases:
+                inst = random_weighted_instance(seed, n_vars=14, n_hard=8, n_soft=50, huge=huge, bmo=bmo)
+                expected = brute.solve(inst)
+                want_rc = 20 if expected["status"] == "UNSATISFIABLE" else 30
+                path = Path(td) / f"dr_{seed}.wcnf"
+                with path.open("w") as f:
+                    wcnf.write_wcnf(inst, f)
+                for binary in filter(Path.is_file, BINARIES):
+                    configs = [
+                        ("dual_default", ["-no-acdc-low-degree", "-acdc-lazy", "-acdc-nonstrict"]),
+                        ("dual_cache", ["-no-acdc-low-degree", "-acdc-lazy", "-acdc-lk-cache", "-acdc-nonstrict"]),
+                        ("dual_bin_promo", ["-no-acdc-low-degree", "-acdc-lazy", "-acdc-lazy-bin", "-acdc-lazy-promote=1", "-acdc-lazy-promote-cap=16", "-acdc-nonstrict"]),
+                        ("legacy_eager_pure", ["-no-acdc-low-degree", "-acdc-lazy", "-no-acdc-lazy-on-conflict", "-acdc-nonstrict"]),
+                        ("legacy_eager_lkprop_cache", ["-no-acdc-low-degree", "-acdc-lazy", "-no-acdc-lazy-on-conflict", "-acdc-lazy-lk-prop", "-acdc-lk-cache", "-acdc-nonstrict"]),
+                    ]
+                    for label, flags in configs:
+                        with self.subTest(binary=binary.name, seed=seed, huge=huge, bmo=bmo, config=label):
+                            res = run_solver(binary, path, flags)
+                            self.assertEqual(res.returncode, want_rc, res.stdout + res.stderr)
+                            self.assertEqual(check.check_output(inst, res.stdout, expected), [])
+                            stats = parse_json_line(res.stdout, "c acdc-lazy ")
+                            self.assertIsNotNone(stats, res.stdout)
+                            if label == "dual_default":
+                                dual_lk_checks += stats["lk_checks"]
+                            elif label == "legacy_eager_pure":
+                                eager_lk_checks += stats["lk_checks"]
+            self.assertEqual(dual_lk_checks, 0)
+            self.assertGreater(eager_lk_checks, 0)
+
+    def test_weighted_polish_128bit_sattime_skip_and_pure_equiv(self):
+        """Verify __int128 weighted model polishing, domDerived Satttime skipping, and pure-H equivLits guard."""
+        # 1. Dominance-only equivalence trap: H has (1 v 2) and (3 v 4), NOT (-1 v -2).
+        # Under D, 1 -> -2 and 2 -> -1 (via heavy soft (-1 v -2) and (-2)), so H^D implies 1 <-> -2,
+        # while (1=T, 2=T) remains feasible under H. Also includes 0-gain tie pairs and huge 64-bit weights.
+        W_BIG = 10**13
+        hard_eq = [
+            [1, 2],
+            [3, 4],
+            [-1, 5, 6],
+            [-2, -5, 6],
+            [-3, -4, 7],
+            [-6, -7, 8],
+        ]
+        soft_eq = [
+            (W_BIG * 5, [-1, -2]),
+            (W_BIG * 3, [-2]),
+            (W_BIG * 1, [2]),
+            (W_BIG * 2, [1]),
+            (W_BIG * 4, [3]),
+            (W_BIG * 4, [-3]),  # exact tie
+            (W_BIG * 2, [4, 5, 6]),
+            (W_BIG * 3, [-5, -6, 7]),
+            (W_BIG * 2, [8]),
+            (W_BIG * 1, [-8, 7]),
+        ]
+        inst_eq = wcnf.Instance(8, hard_eq, soft_eq)
+        exp_eq = brute.solve(inst_eq)
+
+        # 2. Larger huge-weight weighted Max-SAT batch (n=26, sparse H, dense softs) that triggers
+        # CDCL search, lazy conflicts (domDerived learnts skipped by Satttime), and __int128 model polishing.
+        def parse_opt(output):
+            vals = re.findall(r"^o\s+(\d+)", output, flags=re.M)
+            return int(vals[-1]) if vals else None
+
+        with tempfile.TemporaryDirectory() as td:
+            p_eq = Path(td) / "pure_equiv_trap.wcnf"
+            with p_eq.open("w") as f:
+                wcnf.write_wcnf(inst_eq, f)
+            for binary in filter(Path.is_file, BINARIES):
+                for flags in (
+                    ["-no-acdc-low-degree", "-no-pre", "-acdc-lazy", "-acdc-nonstrict"],
+                    ["-no-acdc-low-degree", "-no-pre", "-acdc-lazy", "-no-acdc-lazy-on-conflict", "-acdc-nonstrict"],
+                    ["-no-acdc-low-degree", "-no-pre", "-acdc-lazy", "-no-acdc-lazy-polish", "-acdc-nonstrict"],
+                ):
+                    with self.subTest(binary=binary.name, trap="equiv", flags=flags):
+                        res = run_solver(binary, p_eq, flags)
+                        self.assertEqual(res.returncode, 30, res.stdout + res.stderr)
+                        self.assertEqual(check.check_output(inst_eq, res.stdout, exp_eq), [])
+
+            total_polish_flips = 0
+            total_polish_saved = 0
+            total_sattime_skipped = 0
+            binaries = [b for b in BINARIES if b.is_file()]
+            for seed in range(401, 413):
+                inst = random_weighted_instance(seed, n_vars=24, n_hard=12, n_soft=95, huge=True, bmo=False)
+                path = Path(td) / f"huge24_{seed}.wcnf"
+                with path.open("w") as f:
+                    wcnf.write_wcnf(inst, f)
+                r_plain = run_solver(binaries[0], path, ["-no-acdc-low-degree"])
+                self.assertEqual(r_plain.returncode, 30, r_plain.stdout + r_plain.stderr)
+                opt_plain = parse_opt(r_plain.stdout)
+                self.assertIsNotNone(opt_plain)
+                for binary in binaries:
+                    for flags in (
+                        ["-no-acdc-low-degree", "-acdc-lazy", "-acdc-nonstrict"],
+                        ["-no-acdc-low-degree", "-acdc-lazy", "-no-acdc-lazy-on-conflict", "-acdc-nonstrict"],
+                    ):
+                        with self.subTest(binary=binary.name, seed=seed, flags=flags):
+                            res = run_solver(binary, path, flags)
+                            self.assertEqual(res.returncode, 30, res.stdout + res.stderr)
+                            self.assertEqual(parse_opt(res.stdout), opt_plain)
+                            stats = parse_json_line(res.stdout, "c acdc-lazy ")
+                            self.assertIsNotNone(stats, res.stdout)
+                            total_polish_flips += stats["polish_flips"]
+                            total_polish_saved += stats["polish_saved"]
+                            total_sattime_skipped += stats["sattime_skipped"]
+            self.assertGreater(total_polish_flips, 0, "expected __int128 model polishing to fire")
+            self.assertGreater(total_polish_saved, 10**11, "expected 64-bit weight savings from polishing")
+            self.assertGreater(total_sattime_skipped, 0, "expected domDerived clauses to be skipped in Satttime")
 
 
 if __name__ == "__main__":

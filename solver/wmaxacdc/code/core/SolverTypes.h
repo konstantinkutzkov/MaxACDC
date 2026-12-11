@@ -160,8 +160,9 @@ class Clause {
   struct {
     unsigned size : 32;
     unsigned lastPoint : 32;
-    unsigned lbd : 22;   // WMaxACDC (C41, step 3; as MaxACDC, C18 step 7): 23 bits before, one given to acdc
-    unsigned acdc : 1;   // WMaxACDC (C41, step 3): a clause written by encInit (-acdc-encode)
+    unsigned lbd : 21;         // WMaxACDC: 21 bits (1 bit for acdc, 1 bit for domDerived)
+    unsigned acdc : 1;         // WMaxACDC (C41, step 3): a clause written by encInit (-acdc-encode)
+    unsigned domDerived : 1;   // WMaxACDC: learnt clause derived using lazy/ACDC dominance (excluded from Satttime)
     unsigned mark : 2;
     unsigned simplified : 2;
     unsigned learnt : 1;
@@ -202,7 +203,8 @@ class Clause {
     //
     header.simplified = 0;
     header.seen = 0;
-    header.acdc = 0;  // WMaxACDC (C41, step 3)
+    header.acdc = 0;        // WMaxACDC (C41, step 3)
+    header.domDerived = 0;  // WMaxACDC: pure-H/D taint for Satttime
 
     uint32_t abstraction = 0;
 
@@ -267,6 +269,8 @@ class Clause {
   // subsumption skips when long.
   bool acdc() const { return header.acdc; }
   void setAcdc(bool b) { header.acdc = b; }
+  bool domDerived() const { return header.domDerived; }
+  void setDomDerived(bool b) { header.domDerived = b ? 1 : 0; }
   bool removable() const { return header.removable; }
   void removable(bool b) { header.removable = b; }
 
@@ -407,7 +411,8 @@ class ClauseAllocator : public RegionAllocator<uint32_t> {
     //	to[cr].setUsed(c.used());
     to[cr].set_lbd(c.lbd());
     to[cr].setLastPoint(c.lastPoint());
-    to[cr].setAcdc(c.acdc());  // WMaxACDC (C41, step 3)
+    to[cr].setAcdc(c.acdc());            // WMaxACDC (C41, step 3)
+    to[cr].setDomDerived(c.domDerived());  // WMaxACDC: preserve pure-H/D taint across GC
     //	to[cr].setInvolved(c.involved());
     if (to[cr].learnt()) {
       to[cr].touched() = c.touched();

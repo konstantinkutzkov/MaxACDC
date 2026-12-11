@@ -37,3 +37,6 @@
 -no-acdc-low-degree -acdc-lazy -acdc-nonstrict -acdc-lk-cache                                                 # Phase 4: weighted lazy (no low-degree) + lookahead prefix cache
 -no-acdc-low-degree -acdc-lazy -acdc-nonstrict -acdc-lk-order                                                 # Phase 4: valid min-heap + deterministic var-id total order (no cache)
 -acdc-encode -acdc-nonstrict -acdc-lk-cache                                                                   # Phase 4: eager + lookahead prefix cache
+-no-acdc-low-degree -acdc-lazy -no-acdc-lazy-on-conflict -acdc-nonstrict                                      # Legacy eager lazy + polish + pure Satttime
+-no-acdc-low-degree -acdc-lazy -no-acdc-lazy-on-conflict -acdc-lazy-lk-prop -acdc-lk-cache -acdc-nonstrict    # Legacy eager + lk-prop + prefix cache
+-no-acdc-low-degree -acdc-lazy -no-acdc-lazy-polish -no-acdc-lazy-sattime-pure -acdc-nonstrict                # Dual-Role on-conflict without polish / Satttime filter

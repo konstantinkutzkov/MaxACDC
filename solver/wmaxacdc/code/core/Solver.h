@@ -568,6 +568,9 @@ class Solver {
     /* Mark if the core is processed in conflict analysis. */
     bool seen;
 
+    /* Mark if this core used any dominance constraint/clause (pure-H/D taint). */
+    bool domDerived;
+
     /* Mark the index of the current trail when the core is unlocked. Will be
      * used when compute the weight of new created core. */
     int unlockedIndex;
@@ -579,6 +582,7 @@ class Solver {
           falsifiedWeight(0),
           level(0),
           seen(false),
+          domDerived(false),
           unlockedIndex(-1) {};
 
     /* Clear all the data in this core for recycle purpose. */
@@ -589,6 +593,7 @@ class Solver {
       falsifiedWeight = 0;
       level = 0;
       seen = false;
+      domDerived = false;
       unlockedIndex = -1;
     }
 
@@ -734,14 +739,14 @@ class Solver {
   void cancelUntil(int level);
 
   void analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel,
-               int& out_lbd);
+               int& out_lbd, bool* out_dom = nullptr);
 
   /* COULD THIS BE IMPLEMENTED BY THE ORDINARIY "analyze" BY SOME REASONABLE
    * GENERALIZATION? */
   void analyzeFinal(Lit p, vec<Lit>& out_conflict);
 
   /* (helper method for 'analyze()') */
-  bool litRedundant(Lit p, uint32_t abstract_levels);
+  bool litRedundant(Lit p, uint32_t abstract_levels, bool* out_dom = nullptr);
 
   /* Search for a given number of conflicts. */
   lbool search(int& nof_conflicts);
@@ -780,7 +785,7 @@ class Solver {
   void rebuildOrderHeap();
 
   /* Further learnt clause minimization by binary resolution. */
-  bool binResMinimize(vec<Lit>& out_learnt);
+  bool binResMinimize(vec<Lit>& out_learnt, bool* out_dom = nullptr);
 
   /*********** Maintaining Variable/Clause activity: *****************/
 
@@ -915,7 +920,7 @@ class Solver {
 #endif
   inline void fixBinClauseOrder(Clause& c);
   bool simplifyAll();
-  bool simplifyLearnt(Clause& c, CRef cr, vec<Lit>& lits);
+  bool simplifyLearnt(Clause& c, CRef cr, vec<Lit>& lits, bool* out_dom = nullptr);
   bool simplifyLearnt_core();
   bool simplifyLearnt_tier2();
   bool simplifyOriginalClauses(vec<CRef>& clauseSet);
@@ -939,7 +944,7 @@ class Solver {
 
   void simpleUncheckEnqueue(Lit p, CRef from = CRef_Undef);
 
-  CRef simplePropagate(bool useLazy = false);
+  CRef simplePropagate(bool useLazy = false, int* hardEndOut = nullptr);
 
   CRef simplePropagateForAMO(vec<Lit>& trueLits, bool useLazy = false);
 
@@ -994,9 +999,9 @@ class Solver {
 
   bool removed(CRef cr);
   void simplifyConflictClause(vec<Lit>& out_learnt, int& out_btlevel,
-                              int& out_lbd);
+                              int& out_lbd, bool* out_dom = nullptr);
   void analyzeSoftConflict(vec<Lit>& out_learnt, int& out_btlevel,
-                           int& out_lbd);
+                           int& out_lbd, bool* out_dom = nullptr);
   void getConflictingClause(vec<Lit>& conflictClause, int& maxConflLevel);
   void getConflictingClauseSimple(vec<Lit>& conflictClause, int& maxConflLevel);
   void seeReasons(vec<Lit>& conflictClause, int& maxConflLevel,
@@ -1112,6 +1117,7 @@ class Solver {
     std::vector<std::pair<int64_t, int>> conj, disj;  // (weight, index into encInit's soft clauses S)
     std::vector<int> esc;  // the hard clauses (-pref v R)
     bool ns = false;  // C33: the non-strict constraint of the non-preferred literal (pref is then -l_v)
+    bool pureSingle = false;  // unlifted single-variable Lemma 2.4' constraint (exact for model polishing)
     int form = -1;    // encPlan: 0 plain, 1 sequential counter, 2 totalizer; -1 not planned yet
     int keep = 0;     // the terms kept, the first `keep` of order (all of them unless cut)
     bool cut = false;
@@ -1213,8 +1219,16 @@ class Solver {
   bool encLazyBin = false;       // -acdc-lazy-bin: emit exact 0-aux binary implicates before pre-search
   bool encLazyLift = false;      // -acdc-lazy-lift: Corollary 3 lifting of Tseit2/Pure1H/PureKH objective vars
   bool encLazySwap = false;      // -acdc-lazy-swap: Corollary 4 pair-swap domination on binary mutexes H |= (~a v ~b)
+  bool encLazyOnConflict = false;    // -acdc-lazy-on-conflict: conflict-gated (dual-role) dominance checks on backtrack
+  bool encLazyPolish = false;        // -acdc-lazy-polish: primal __int128 1-flip descent on feasible models via pure single-var constraints
+  bool encLazySattimePure = false;   // -acdc-lazy-sattime-pure: exclude dominance-derived learnt clauses & equivalences from Satttime
+  bool binConflDom = false;          // whether the current CRef_Bin conflict clause is dominance-derived
   bool acdcLkCache = false;      // -acdc-lk-cache: cache sorted lookahead prefix during moreLookahead
   bool acdcLkValidHeap = false;  // -acdc-lk-order (implied by -acdc-lk-cache): valid min-heap + deterministic (weight, activityLB, var_id) order
+  inline bool clauseIsDom(CRef cr) const { return ca[cr].domDerived() || ca[cr].acdc(); }
+  inline bool lazyLkActive() const {
+    return encLazy && encLazyLk && !encLazyOnConflict;
+  }
 
   // Sorted prefix cache over orderHeapLookahead during moreLookahead().
   // Parallel arrays keep the inner scan (lkPrefixVar) 4 bytes/entry in L1 cache.
@@ -1241,7 +1255,7 @@ class Solver {
     uint32_t conjBeg, conjEnd;
     uint32_t disjBeg, disjEnd;
     uint32_t escBeg, escEnd;
-    uint8_t flags;  // bit 0: non-strict, bit 1: unit
+    uint8_t flags;  // bit 0: non-strict, bit 1: unit, bit 2: pure single-var Lemma 2.4' (exact for polishing)
   };
   struct LazyFlatTerm {
     int64_t weight;  // positive 64-bit weight
@@ -1259,7 +1273,7 @@ class Solver {
     uint32_t termBeg, termEnd;
     uint32_t gen;
     uint8_t state;  // 0: pref, 1: esc, 2: terms, 3: retired
-    uint8_t flags;  // bit 0: non-strict, bit 1: unit
+    uint8_t flags;  // bit 0: non-strict, bit 1: unit, bit 2: pure single-var Lemma 2.4' (exact for polishing)
   };
   struct LazyWatch {
     uint32_t k;
@@ -1389,6 +1403,8 @@ class Solver {
   uint64_t lazyWakesPref = 0, lazyWakesEsc = 0, lazyWakesTerm = 0, lazyWatchGcs = 0;
   uint64_t lazyPromotedCount = 0, lazyPromotedClauses = 0, lazyPromoteSkipped = 0;
   uint64_t lazyPromoteDups = 0, lazyRecovers = 0;
+  uint64_t lazyPolishFlips = 0, lazySattimeSkipped = 0;
+  int64_t lazyPolishSaved = 0;
   double lazyInitCpu = 0.0, lazyRebuildCpu = 0.0, lazyPromoteCpu = 0.0;
 
   void lazyInit(std::vector<EncC>& cs, std::vector<std::vector<Lit>>& H,
@@ -1400,6 +1416,7 @@ class Solver {
   bool lazyPropagateSimple(vec<Lit>* amoTrueLits);
   int lazyScanTrail(bool inLookahead, int propMode, bool multilocks, vec<Lit>* amoTrueLits);
   bool lazyPromoteAtRoot();
+  int64_t lazyPolishModel();
   void lazyPrint() const;
   bool lazyEscUnblocked(uint32_t hi, Lit rp) const;
   bool lazyTermNonTrue(const LazyFlatTerm& t, Lit rp, Lit& watchLit) const;
@@ -1428,7 +1445,7 @@ class Solver {
   void lazyVerifyNoneViolated() const;
 #endif
 
-  void simpleAnalyzeSoftConflict(vec<Lit>& out_learnt);
+  void simpleAnalyzeSoftConflict(vec<Lit>& out_learnt, bool* out_dom = nullptr);
 
   bool simplifyLearnt_local();
 
@@ -1550,7 +1567,8 @@ class Solver {
 
   void lookbackResetTrail(CRef confl, Var falseVar, vec<Lit>& out_learnt,
                           int core, int64_t& minSetCost, bool resDone,
-                          int64_t remainingCost = INT64_MAX);
+                          int64_t remainingCost = INT64_MAX,
+                          bool* out_dom = nullptr);
 
   CRef propagateForLK();
 
@@ -1649,12 +1667,13 @@ class Solver {
 
   void activateSoftLits();
 
-  void getAllUIP(vec<Lit>& out_learnt, int& out_btlevel, int& out_lbd);
+  void getAllUIP(vec<Lit>& out_learnt, int& out_btlevel, int& out_lbd,
+                 bool* out_dom = nullptr);
 
   bool hardenFromQuasiSoftConflict();
 
   void simplifyQuasiConflictClause(vec<Lit>& out_learnt, int& out_btlevel,
-                                   int& out_lbd);
+                                   int& out_lbd, bool* out_dom = nullptr);
   // ==================== Independent Set Start ====================
   vec<Lit> softLitsWithNonNeighbors;
   vec<Lit> softLitsWithoutNonNeighbors;
@@ -1963,7 +1982,8 @@ class Solver {
   /* Collect the cores id that have unassigned literals. */
   vec<int> coresTobeAssigned;
 
-  void analyzeInAssignCoreLits(vec<Lit>& out_learnt, int coreid);
+  void analyzeInAssignCoreLits(vec<Lit>& out_learnt, int coreid,
+                               bool* out_dom = nullptr);
   void conflictInAssignCoreLits(int i, CRef& confl);
   bool assignmentsInAssignCoreLits();
   bool assignCoreLits(CRef& confl);
@@ -1986,15 +2006,20 @@ class Solver {
    * @param int(falseVar) the conflict variable to exclude.
    * @return (int) the number of falsified literals that caused core unlock.
    */
-  int seeUnlockLits(Var v, int falseVar);
+  int seeUnlockLits(Var v, int falseVar, bool* out_dom = nullptr);
 
   int analyzeWithClauseBin();
-  int analyzeWithClause(CRef confl, vec<Lit>& out_learnt, int start);
-  void analyzeWithConfl(CRef confl, int& pathC, vec<Lit>& out_learnt);
-  void analyzeWithFalsevar(int& pathC, vec<Lit>& out_learnt);
-  void analyzeWithFalsecore(int& pathC, vec<Lit>& out_learnt);
+  int analyzeWithClause(CRef confl, vec<Lit>& out_learnt, int start,
+                        bool* out_dom = nullptr);
+  void analyzeWithConfl(CRef confl, int& pathC, vec<Lit>& out_learnt,
+                        bool* out_dom = nullptr);
+  void analyzeWithFalsevar(int& pathC, vec<Lit>& out_learnt,
+                           bool* out_dom = nullptr);
+  void analyzeWithFalsecore(int& pathC, vec<Lit>& out_learnt,
+                            bool* out_dom = nullptr);
   void lookbackResetTrailMultilocks(CRef confl, vec<Lit>& out_learnt,
-                                    bool resDone, int64_t remainingCost);
+                                    bool resDone, int64_t remainingCost,
+                                    bool* out_dom = nullptr);
 
   void printAroundSecondLookahead(bool before);
 
@@ -2035,15 +2060,15 @@ class Solver {
   bool harden();
   Var pickHardenVar();
   void analyzeQuasiSoftConflict(vec<Lit>& out_learnt, int& out_btlevel,
-                                int& out_lbd);
+                                int& out_lbd, bool* out_dom = nullptr);
 
   /************************* Harden End ******************************/
 
-  void reduceClause(CRef cr, int pathC);
+  void reduceClause(CRef cr, int pathC, bool domRes = false);
 
-  void simplereduceClause(CRef cr, int pathC);
+  void simplereduceClause(CRef cr, int pathC, bool domRes = false);
 
-  bool fixByLookahead(vec<Lit>& out_learnt);
+  bool fixByLookahead(vec<Lit>& out_learnt, bool dom = false);
 
   void simplelookback(CRef confl, Var falseVar, vec<Lit>& lits,
                       vec<Lit>& out_learnt);
@@ -2109,7 +2134,7 @@ class Solver {
 
   bool simpleStrengthenClause(CRef cr, Lit l);
 
-  void cancelUntilTrailRecord1();
+  void cancelUntilTrailRecord1(int hardEnd = -1);
 
   /********************* SAT TIME START ******************************/
 
@@ -2143,7 +2168,7 @@ class Solver {
 
   int mark_redundant_clause(int cIndex, vec<int>& involved);
   void attachClauseForSattime(CRef cr);
-  void attachClausesForSattime(vec<CRef>& clauses);
+  void attachClausesForSattime(vec<CRef>& clauses, bool skipDom = false);
   bool satisfiedAtLevel0(CRef cr);
   void clause_value();
   void getNeibors(int v);
@@ -2169,7 +2194,7 @@ class Solver {
   void check_implied_clauses(Var v);
   void clearInClausesLists();
   Var choose_arm(int Nsolutions);
-  bool sattime(int maxsteps = 100000000);
+  bool sattime(int maxsteps = 100000000, bool* improved = nullptr);
 
   /********************* SAT TIME END ********************************/
 
@@ -2181,7 +2206,7 @@ class Solver {
 
   vec<CRef> resolvents;
 
-  void cancelUntilTrailRecord2(Lit p, int& nbeq, int& nbSoftEq);
+  void cancelUntilTrailRecord2(Lit p, int& nbeq, int& nbSoftEq, int hardEnd = -1);
 
   int nbEqUse;
   bool eliminateEqLit(CRef cr, Var v, Var targetV);
@@ -2457,7 +2482,7 @@ class Solver {
 
   void purgeClauses(vec<CRef>& cs);
   void simpleAnalyze(CRef confl, vec<Lit>& out_learnt, bool True_confl,
-                     bool flysbsmrslv = true);
+                     bool flysbsmrslv = true, bool* out_dom = nullptr);
 
   /********************* Inprocessing Elimination End *********************/
 

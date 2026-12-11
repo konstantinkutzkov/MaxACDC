@@ -59,6 +59,7 @@ static Solver* kBaseSolver;
 struct EncSettings {
   bool on = false, lazy = false, lazyPreLk = false, lazyLk = false, lazyLkProp = false;
   bool lazyPreProp = false, lazyBin = false, lazyLift = false, lazySwap = false, lkOrder = false, lkCache = false;
+  bool lazyOnConflict = false, lazyPolish = false, lazySattimePure = false;
   bool dump = false, orderDelay = false, gateHardOnly = false;
   bool ns = false, delayMaxacdc = false, orientShort = false;
   double budget = 0, nsBudget = 0;
@@ -81,6 +82,9 @@ static void disableAcdcSettings(SimpSolver& solver) {
   kEnc.lazyBin = false;
   kEnc.lazyLift = false;
   kEnc.lazySwap = false;
+  kEnc.lazyOnConflict = false;
+  kEnc.lazyPolish = false;
+  kEnc.lazySattimePure = false;
   kEnc.lkOrder = false;
   kEnc.lkCache = false;
   kEnc.lazyPromote = 0;
@@ -93,6 +97,9 @@ static void disableAcdcSettings(SimpSolver& solver) {
   solver.encLazyBin = false;
   solver.encLazyLift = false;
   solver.encLazySwap = false;
+  solver.encLazyOnConflict = false;
+  solver.encLazyPolish = false;
+  solver.encLazySattimePure = false;
   solver.acdcLkCache = false;
   solver.acdcLkValidHeap = false;
   solver.encLazyPromote = 0;
@@ -174,6 +181,9 @@ void initialSolver(SimpSolver& solver, bool pre, int verb, bool drup = false,
   solver.encLazyBin = kEnc.lazyBin;
   solver.encLazyLift = kEnc.lazyLift;
   solver.encLazySwap = kEnc.lazySwap;
+  solver.encLazyOnConflict = kEnc.lazyOnConflict;
+  solver.encLazyPolish = kEnc.lazyPolish;
+  solver.encLazySattimePure = kEnc.lazySattimePure;
   solver.acdcLkCache = kEnc.lkCache;
   solver.acdcLkValidHeap = kEnc.lkCache || kEnc.lkOrder;
   solver.encLazyPromote = kEnc.lazyPromote;
@@ -556,6 +566,18 @@ int main(int argc, char** argv) {
                               "With -acdc-lazy, add pair-swap domination constraints on binary hard mutexes "
                               "via Corollary 4 (default on).",
                               true);
+    BoolOption acdc_lazy_on_conflict("WMAXACDC", "acdc-lazy-on-conflict",
+                                     "With -acdc-lazy, gate lazy dominance checks to post-conflict backtracks "
+                                     "(dual-role mode, default on).",
+                                     true);
+    BoolOption acdc_lazy_polish("WMAXACDC", "acdc-lazy-polish",
+                                "With -acdc-lazy, polish feasible models via strictly improving 1-flip descent "
+                                "on pure single-variable Lemma 2.4' constraints (default on).",
+                                true);
+    BoolOption acdc_lazy_sattime_pure("WMAXACDC", "acdc-lazy-sattime-pure",
+                                      "With -acdc-lazy, exclude dominance-derived learnt clauses and equivalences "
+                                      "from Satttime local search (default on).",
+                                      true);
     BoolOption acdc_lk_order("WMAXACDC", "acdc-lk-order",
                              "Maintain valid min-heap invariant and deterministic total-order "
                              "tie-breaking (weight, activityLB, var_id) on lookahead heaps "
@@ -677,6 +699,9 @@ int main(int argc, char** argv) {
       kEnc.lazyBin = acdc_lazy_bin;
       kEnc.lazyLift = acdc_lazy_lift;
       kEnc.lazySwap = acdc_lazy_swap;
+      kEnc.lazyOnConflict = acdc_lazy_on_conflict;
+      kEnc.lazyPolish = acdc_lazy_polish;
+      kEnc.lazySattimePure = acdc_lazy_sattime_pure;
       kEnc.lazyPromote = acdc_lazy_promote;
       kEnc.lazyPromoteCap = acdc_lazy_promote_cap;
     } else {
@@ -687,6 +712,9 @@ int main(int argc, char** argv) {
       kEnc.lazyBin = false;
       kEnc.lazyLift = false;
       kEnc.lazySwap = false;
+      kEnc.lazyOnConflict = false;
+      kEnc.lazyPolish = false;
+      kEnc.lazySattimePure = false;
       kEnc.lazyPromote = 0;
       kEnc.lazyPromoteCap = 64;
     }

@@ -121,12 +121,15 @@ bool Solver::satisfiedAtLevel0(CRef cr) {
   return false;
 }
 
-void Solver::attachClausesForSattime(vec<CRef>& clauses) {
+void Solver::attachClausesForSattime(vec<CRef>& clauses, bool skipDom) {
   int i, j;
   for (i = 0, j = 0; i < clauses.size(); i++) {
     CRef cr = clauses[i];
     if (cleanClause(cr)) {
-      attachClauseForSattime(cr);
+      if (skipDom && clauseIsDom(cr))
+        lazySattimeSkipped++;
+      else
+        attachClauseForSattime(cr);
       clauses[j++] = cr;
     }
   }
@@ -744,12 +747,13 @@ void Solver::checkSolutionLS() {
 
 /* sattime is a local search algorithm which may improve current best
  * solution.*/
-bool Solver::sattime(int maxsteps) {
+bool Solver::sattime(int maxsteps, bool* improved) {
   int i, j;
   Var var_to_flip, v;
   static int nSolutions = 0;
   vec<Var> lastArms;
   int64_t lastLocal, currentLocal = UB;
+  if (improved) *improved = false;
   unSAT.clear();
 
 #ifdef analyzeRunRimes
@@ -766,9 +770,10 @@ bool Solver::sattime(int maxsteps) {
     inClauses[mkLit(i, true)].clear();
   }
 
-  attachClausesForSattime(clauses);
-  attachClausesForSattime(learnts_core);
-  attachClausesForSattime(learnts_tier2);
+  const bool skipDom = encLazy && encLazySattimePure;
+  attachClausesForSattime(clauses, skipDom);
+  attachClausesForSattime(learnts_core, skipDom);
+  attachClausesForSattime(learnts_tier2, skipDom);
 
   getNeibors();
   double endSattimePreproc = cpuTime();
@@ -784,7 +789,9 @@ bool Solver::sattime(int maxsteps) {
     initialize();
     initNoise();
     assert(unSAT.size() == 0);
-    assert(UB == cost);
+    // lazyPolishModel() may have strictly lowered UB on model[] while polarity[]
+    // holds the coherent pre-polish assignment over staticNbVars.
+    assert(UB <= cost);
     int tenthSteps = maxsteps / 100;
     for (j = 0; j < maxsteps; j++) {
       if (j == tenthSteps) {
@@ -797,6 +804,7 @@ bool Solver::sattime(int maxsteps) {
         currentLocal = cost;  // countedWeight;
         if (cost < UB) {
           UB = cost;
+          if (improved) *improved = true;
           for (v = 0; v < staticNbVars; v++)
             if (assigns[v] == l_Undef) polarity[v] = !assignsLS[v];
           printf("c Solution improved by LS: %" PRId64 " in flip %d\n", UB, j);

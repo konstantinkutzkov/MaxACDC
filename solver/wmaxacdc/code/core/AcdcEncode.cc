@@ -1442,14 +1442,20 @@ void Solver::encInit() {
         c.bound = bound;
         const uint64_t eb = hocc.head[npi], ee = hocc.head[npi + 1];
         c.esc.reserve((size_t)(ee - eb));
+        bool droppedLiftedH = false;
         if (dropLiftedH) {
           for (uint64_t q = eb; q < ee; q++) {
             const int hi = hocc.data[(size_t)q];
-            if (!hLifted[hi]) c.esc.push_back(hi);
+            if (!hLifted[hi])
+              c.esc.push_back(hi);
+            else
+              droppedLiftedH = true;
           }
         } else {
           for (uint64_t q = eb; q < ee; q++) c.esc.push_back(hocc.data[(size_t)q]);
         }
+        c.pureSingle = !droppedLiftedH &&
+                       (liftSocc.empty() || (liftSocc[pi].empty() && liftSocc[npi].empty()));
         __int128 total = 0;
         for (auto& t : c.lits) total += t.second;
         for (auto& t : c.conj) total += t.first;

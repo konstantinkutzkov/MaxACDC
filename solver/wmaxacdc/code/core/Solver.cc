@@ -336,11 +336,12 @@ Solver::~Solver() {
 
 // simplify All
 //
-CRef Solver::simplePropagate(bool useLazy) {
+CRef Solver::simplePropagate(bool useLazy, int* hardEndOut) {
   softConflictFlag = false;
   CRef confl = CRef_Undef;
   int num_props = 0;
   int myTicks = 0;
+  if (hardEndOut != nullptr) *hardEndOut = -1;
   watches.cleanAll();
   watches_bin.cleanAll();
   while (true) {
@@ -358,6 +359,7 @@ CRef Solver::simplePropagate(bool useLazy) {
         if (value(imp) == l_False) {
           binConfl[0] = ~p;
           binConfl[1] = imp;
+          binConflDom = clauseIsDom(wbin[k].cref);
           s_ticks += myTicks;
           return CRef_Bin;
         }
@@ -446,6 +448,7 @@ CRef Solver::simplePropagate(bool useLazy) {
       }
       ws.shrink(i - j);
     }
+    if (hardEndOut != nullptr && *hardEndOut < 0) *hardEndOut = trail.size();
     if (confl != CRef_Undef || !useLazy || !encLazy || lazyCons.empty()) break;
     if (!lazyNeedsSync() && !lazyLkTouched) {
       lazyQhead = trail.size();
@@ -489,6 +492,7 @@ CRef Solver::simplePropagateForAMO(vec<Lit>& trueLits, bool useLazy) {
         if (value(imp) == l_False) {
           binConfl[0] = ~p;
           binConfl[1] = imp;
+          binConflDom = clauseIsDom(wbin[k].cref);
           return CRef_Bin;
         }
         if (value(imp) == l_Undef) {
@@ -658,10 +662,11 @@ void Solver::cancelUntilTrailRecordUnsee() {
 
 bool Solver::removed(CRef cr) { return ca[cr].mark() == 1; }
 
-void Solver::simplereduceClause(CRef cr, int pathC) {
+void Solver::simplereduceClause(CRef cr, int pathC, bool domRes) {
   nbFlyReduced++;
   Clause& c = ca[cr];
   assert(value(c[0]) == l_True);
+  if (domRes && !c.learnt() && encLazy && encLazySattimePure) return;
   if (feasible || c.learnt()) {
     detachClause(cr, true);
     int max_i = 2;
@@ -676,24 +681,28 @@ void Solver::simplereduceClause(CRef cr, int pathC) {
 
     for (int i = max_i + 1; i < c.size(); i++) c[i - 1] = c[i];
     c.shrink(1);
+    if (domRes && c.learnt()) c.setDomDerived(true);
     attachClause(cr);
   }
 }
 
 void Solver::simpleAnalyze(CRef confl, vec<Lit>& out_learnt, bool True_confl,
-                           bool flysbsmrslv) {
+                           bool flysbsmrslv, bool* out_dom) {
   int pathC = 0;
   Lit p;  // = lit_Undef;
   int index = trail.size() - 1;
+  bool dom = false;
   failedLits.clear();
 
   if (confl == CRef_Bin) {
     assert(level(var(binConfl[0])) > 0);
     assert(level(var(binConfl[1])) > 0);
+    if (binConflDom) dom = true;
     seen[var(binConfl[0])] = 1;
     seen[var(binConfl[1])] = 1;
     pathC = 2;
   } else {
+    if (clauseIsDom(confl)) dom = true;
     Clause& c = ca[confl];  // c can be binary clause
     if (True_confl && c.size() == 2 && value(c[0]) == l_False) {
       assert(value(c[1]) == l_True);
@@ -716,6 +725,7 @@ void Solver::simpleAnalyze(CRef confl, vec<Lit>& out_learnt, bool True_confl,
     if (pathC == 0 && out_learnt.size() == 0 && confl != CRef_Undef)
       failedLits.push(p);
     if (confl != CRef_Undef) {
+      if (clauseIsDom(confl)) dom = true;
       // reason_clause.push(confl);
       Clause& c = ca[confl];
       // Special case for binary clauses
@@ -748,20 +758,22 @@ void Solver::simpleAnalyze(CRef confl, vec<Lit>& out_learnt, bool True_confl,
       }
       assert(resolventSize == pathC + out_learnt.size() - nbNotSeen);
       if (flysbsmrslv && pathC > 1 && p != lit_Undef && nbSeen >= resolventSize)
-        simplereduceClause(confl, pathC);
+        simplereduceClause(confl, pathC, dom);
     } else if (confl == CRef_Undef) {
       out_learnt.push(~p);
       seen[var(p)] = 1;
     }
   }
   for (int i = 0; i < out_learnt.size(); i++) seen[var(out_learnt[i])] = 0;
+  if (out_dom) *out_dom = dom;
 }
 
-void Solver::simpleAnalyzeSoftConflict(vec<Lit>& out_learnt) {
+void Solver::simpleAnalyzeSoftConflict(vec<Lit>& out_learnt, bool* out_dom) {
   int pathC = 0;
   Lit p;
   CRef confl;
   int index = trail.size() - 1;
+  bool dom = false;
   failedLits.clear();
 
   for (int a = falseLitsRecord; a < falseLits.size(); a++) {
@@ -786,6 +798,7 @@ void Solver::simpleAnalyzeSoftConflict(vec<Lit>& out_learnt) {
     if (confl == CRef_Undef)
       out_learnt.push(~p);
     else {
+      if (clauseIsDom(confl)) dom = true;
       // reason_clause.push(confl);
       Clause& c = ca[confl];
       // Special case for binary clauses: the first one has to be SAT
@@ -803,11 +816,13 @@ void Solver::simpleAnalyzeSoftConflict(vec<Lit>& out_learnt) {
       }
     }
   }
+  if (out_dom) *out_dom = dom;
 }
 
-bool Solver::simplifyLearnt(Clause& c, CRef cr, vec<Lit>& lits) {
+bool Solver::simplifyLearnt(Clause& c, CRef cr, vec<Lit>& lits, bool* out_dom) {
   setTrailRecord();
   failedLits.clear();
+  if (out_dom) *out_dom = false;
 
   bool True_confl = false, sat = false, false_lit = false;
   int i, j;
@@ -873,13 +888,13 @@ bool Solver::simplifyLearnt(Clause& c, CRef cr, vec<Lit>& lits) {
       simp_learnt_clause.clear();
       //  simp_reason_clause.clear();
       if (softConflictFlag) {
-        simpleAnalyzeSoftConflict(simp_learnt_clause);
+        simpleAnalyzeSoftConflict(simp_learnt_clause, out_dom);
         softConflictFlag = false;
       } else {
         if (True_confl == true) {
           simp_learnt_clause.push(implied);
         }
-        simpleAnalyze(confl, simp_learnt_clause, True_confl);
+        simpleAnalyze(confl, simp_learnt_clause, True_confl, true, out_dom);
       }
       assert(simp_learnt_clause.size() <= lits.size());
       cancelUntilTrailRecord();
@@ -934,7 +949,8 @@ bool Solver::simplifyLearnt_core() {
         add_oc.clear();
         for (int i = 0; i < c.size(); i++) add_oc.push(c[i]);
       }
-      if (simplifyLearnt(c, cr, lits)) {
+      bool vivDom = false;
+      if (simplifyLearnt(c, cr, lits, &vivDom)) {
         if (drup_file && add_oc.size() != lits.size()) {
 #ifdef BIN_DRUP
           binDRUP('a', lits, drup_file);
@@ -971,6 +987,7 @@ bool Solver::simplifyLearnt_core() {
             for (int i = 0; i < lits.size(); i++) c[i] = lits[i];
             c.shrink(c.size() - lits.size());
             c.calcAbstraction();
+            if (vivDom && c.learnt()) c.setDomDerived(true);
             attachClause(cr);
 
             nblevels = computeLBD(c);
@@ -1051,7 +1068,8 @@ bool Solver::simplifyLearnt_tier2() {
         add_oc.clear();
         for (int i = 0; i < c.size(); i++) add_oc.push(c[i]);
       }
-      if (simplifyLearnt(c, cr, lits)) {
+      bool vivDom = false;
+      if (simplifyLearnt(c, cr, lits, &vivDom)) {
         if (drup_file && add_oc.size() != lits.size()) {
 #ifdef BIN_DRUP
           binDRUP('a', lits, drup_file);
@@ -1087,6 +1105,7 @@ bool Solver::simplifyLearnt_tier2() {
             detachClause(cr, true);
             for (int i = 0; i < lits.size(); i++) c[i] = lits[i];
             c.shrink(c.size() - lits.size());
+            if (vivDom && c.learnt()) c.setDomDerived(true);
             attachClause(cr);
             c.calcAbstraction();
 
@@ -1126,13 +1145,42 @@ bool Solver::simplifyLearnt_tier2() {
   return true;
 }
 
-void Solver::cancelUntilTrailRecord1() {
-  counter++;
+void Solver::cancelUntilTrailRecord1(int hardEnd) {
+  if (hardEnd < 0) hardEnd = trail.size();
+  counter += 2;
+  const uint64_t hardMark = counter - 1;
+  for (int c = trailRecord; c < hardEnd; c++) {
+    Lit l = trail[c];
+    bool pure = true;
+    if (c > trailRecord && encLazy && encLazySattimePure) {
+      CRef r = reason(var(l));
+      if (r == CRef_Lazy) {
+        pure = false;
+      } else if (r != CRef_Undef) {
+        const Clause& rc = ca[r];
+        if (rc.domDerived() || rc.acdc()) {
+          pure = false;
+        } else {
+          for (int k = 0; k < rc.size(); k++) {
+            Lit q = rc[k];
+            if (var(q) != var(l) && level(var(q)) > 0 &&
+                seen2[toInt(~q)] != hardMark) {
+              pure = false;
+              break;
+            }
+          }
+        }
+      }
+    }
+    seen2[toInt(l)] = pure ? hardMark : counter;
+  }
+  for (int c = hardEnd; c < trail.size(); c++) {
+    seen2[toInt(trail[c])] = counter;
+  }
   for (int c = trail.size() - 1; c >= trailRecord; c--) {
     Lit l = trail[c];
     assigns[var(l)] = l_Undef;
     nbActiveVars[toInt(l)] = trailRecord;
-    seen2[toInt(l)] = counter;
   }
   qhead = trailRecord;
   resetTrailRecord();
@@ -1146,18 +1194,49 @@ Lit Solver::getRpr(Lit p) {
   return p;
 }
 
-void Solver::cancelUntilTrailRecord2(Lit p, int& nbeq, int& nbSoftEq) {
+void Solver::cancelUntilTrailRecord2(Lit p, int& nbeq, int& nbSoftEq,
+                                     int hardEnd) {
+  if (hardEnd < 0) hardEnd = trail.size();
+  const uint64_t hardMark = counter - 1;
+  for (int c = trailRecord; c < hardEnd; c++) {
+    Lit l = trail[c];
+    assert(!seen[var(l)]);
+    bool pure = true;
+    if (c > trailRecord && encLazy && encLazySattimePure) {
+      CRef r = reason(var(l));
+      if (r == CRef_Lazy) {
+        pure = false;
+      } else if (r != CRef_Undef) {
+        const Clause& rc = ca[r];
+        if (rc.domDerived() || rc.acdc()) {
+          pure = false;
+        } else {
+          for (int k = 0; k < rc.size(); k++) {
+            Lit q = rc[k];
+            if (var(q) != var(l) && level(var(q)) > 0 && !seen[var(q)]) {
+              pure = false;
+              break;
+            }
+          }
+        }
+      }
+    }
+    if (pure) seen[var(l)] = 1;
+  }
   impliedLits.clear();
   p = getRpr(p);
   for (int c = trail.size() - 1; c >= trailRecord; c--) {
     Lit l = trail[c];
+    const bool pureNeg = (c < hardEnd) && (seen[var(l)] != 0);
+    if (c < hardEnd) seen[var(l)] = 0;
     assigns[var(l)] = l_Undef;
     nbActiveVars[toInt(l)] = trailRecord;
-    if (seen2[toInt(l)] == counter)
+    if (seen2[toInt(l)] >= hardMark)
       impliedLits.push(l);
-    else if (seen2[toInt(~l)] == counter && !dynVar(var(l)) &&
+    else if (pureNeg && seen2[toInt(~l)] == hardMark && !dynVar(var(l)) &&
              !dynVar(var(p))) {
-      // p implies ~l and ~p implies l
+      // p implies ~l and ~p implies l strictly under H (never embed
+      // dominance-only equivalences into equivLits)
       Lit q = getRpr(~l);
       if (p != q) {
         assert(rpr[toInt(p)] == lit_Undef && rpr[toInt(q)] == lit_Undef);
@@ -1299,7 +1378,8 @@ bool Solver::failedLiteralDetection() {
     nbTested++;
 #endif
     simpleUncheckEnqueue(p);
-    confl = simplePropagate(useLazyPre);
+    int hardPosEnd = -1;
+    confl = simplePropagate(useLazyPre, &hardPosEnd);
     if (confl != CRef_Undef || softConflictFlag) {
       vec<Lit> uips;
       getUIPs(confl, p, uips);
@@ -1319,9 +1399,10 @@ bool Solver::failedLiteralDetection() {
       nbFailedLits++;
 #endif
     } else {
-      cancelUntilTrailRecord1();
+      cancelUntilTrailRecord1(hardPosEnd);
       simpleUncheckEnqueue(~p);
-      confl = simplePropagate(useLazyPre);
+      int hardNegEnd = -1;
+      confl = simplePropagate(useLazyPre, &hardNegEnd);
       if (confl != CRef_Undef || softConflictFlag) {
         vec<Lit> uips;
         getUIPs(confl, ~p, uips);
@@ -1340,7 +1421,7 @@ bool Solver::failedLiteralDetection() {
         nbFailedLits++;
 #endif
       } else {
-        cancelUntilTrailRecord2(p, nbeq, myNbSoftEq);
+        cancelUntilTrailRecord2(p, nbeq, myNbSoftEq, hardNegEnd);
         if (impliedLits.size() > 0) {
 #ifdef printFailLiteralDetectionData
           nbI += impliedLits.size();
@@ -1775,7 +1856,14 @@ bool Solver::simplifyOriginalClauses(vec<CRef>& clauseSet) {
         for (int i = 0; i < c.size(); i++) add_oc.push(c[i]);
       }
 
-      if (simplifyLearnt(c, cr, lits)) {
+      bool vivDom = false;
+      if (simplifyLearnt(c, cr, lits, &vivDom)) {
+        if (c.size() > lits.size() && vivDom && !c.learnt() && encLazy &&
+            encLazySattimePure) {
+          // Keep original hard clauses in clauses strictly pure-H for Satttime.
+          clauseSet[cj++] = clauseSet[ci];
+          continue;
+        }
         if (drup_file && add_oc.size() != lits.size()) {
 #ifdef BIN_DRUP
           binDRUP('a', lits, drup_file);
@@ -2238,10 +2326,11 @@ Lit Solver::pickBranchLit() {
   return mkLit(next, polarity[next]);
 }
 
-void Solver::reduceClause(CRef cr, int pathC) {
+void Solver::reduceClause(CRef cr, int pathC, bool domRes) {
   nbFlyReduced++;
   Clause& c = ca[cr];
   assert(value(c[0]) == l_True);
+  if (domRes && !c.learnt() && encLazy && encLazySattimePure) return;
   if (feasible || c.learnt()) {
     if (pathC == 1) {
       // the clause learnt from the conflict will take the place of cr
@@ -2260,6 +2349,7 @@ void Solver::reduceClause(CRef cr, int pathC) {
 
     for (int i = max_i + 1; i < c.size(); i++) c[i - 1] = c[i];
     c.shrink(1);
+    if (domRes && c.learnt()) c.setDomDerived(true);
     attachClause(cr);
   }
 }
@@ -2323,10 +2413,11 @@ bool Solver::conflInHardens(CRef confl) {
  |
  |________________________________________________________________________________________________@*/
 void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel,
-                     int& out_lbd) {
+                     int& out_lbd, bool* out_dom) {
   int pathC = 0;
   Lit p = lit_Undef;
   vec<Lit> c2;
+  bool dom = false;
 
   // Generate conflict clause:
   //
@@ -2347,6 +2438,7 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel,
   if (confl == CRef_Bin) {
     assert(level(var(binConfl[0])) == decisionLevel());
     assert(level(var(binConfl[1])) == decisionLevel());
+    if (binConflDom) dom = true;
     seen[var(binConfl[0])] = 1;
     seen[var(binConfl[1])] = 1;
     pathC = 2;
@@ -2360,6 +2452,7 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel,
       conflicted[var(binConfl[1])]++;
     }
   } else if (confl == CRef_Lazy) {
+    dom = true;
     for (int i = 0; i < lazyConfl.size(); i++) {
       const Lit q = lazyConfl[i];
       assert(value(q) == l_False);
@@ -2381,6 +2474,7 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel,
     }
     assert(pathC >= 1);
   } else {
+    if (clauseIsDom(confl)) dom = true;
     updateClauseUse(confl);
     Clause& c = ca[confl];
     for (int i = 0; i < c.size(); i++)
@@ -2423,6 +2517,8 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel,
     bool fromHarden = false;
     if (hardenedLit) {
       assert(isSoftLits(p) || isSoftLits(~p));
+      const bool hDom = clauseIsDom(confl);
+      if (hDom) dom = true;
       Clause& c = ca[confl];
       c[0] = p;
       int lbd = computeLBD(c);
@@ -2432,6 +2528,7 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel,
         // Important to make a copy, since alloc may reallocate 'c'
         getClauseLits(c, c2);
         confl = ca.alloc(c2, true);
+        if (hDom) ca[confl].setDomDerived(true);
         attachClause(confl);
       } else {
         for (int j = 1; j < c.size(); j++) {
@@ -2456,6 +2553,7 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel,
     }
 
     if (!hardenedLit || fromHarden) {
+      if (clauseIsDom(confl)) dom = true;
       Clause& c = ca[confl];
       fixBinClauseOrder(c);
       updateClauseUse(confl, fromHarden);
@@ -2494,16 +2592,17 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel,
       }
       assert(resolventSize == pathC + out_learnt.size() - 1 - nbNotSeen);
       if (p != lit_Undef && nbSeen >= resolventSize)
-        reduceClause(confl, pathC);  // printf("a\n");
+        reduceClause(confl, pathC, dom);  // printf("a\n");
     }
   }
   out_learnt[0] = ~p;
 
-  simplifyConflictClause(out_learnt, out_btlevel, out_lbd);
+  simplifyConflictClause(out_learnt, out_btlevel, out_lbd, &dom);
+  if (out_dom) *out_dom = dom;
 }
 
 // Try further learnt clause minimization by means of binary clause resolution.
-bool Solver::binResMinimize(vec<Lit>& out_learnt) {
+bool Solver::binResMinimize(vec<Lit>& out_learnt, bool* out_dom) {
   // Preparation: remember which false variables we have in 'out_learnt'.
   counter++;
   for (int i = 1; i < out_learnt.size(); i++)
@@ -2520,6 +2619,7 @@ bool Solver::binResMinimize(vec<Lit>& out_learnt) {
         Lit the_other = ws[i].blocker;
         // Does 'the_other' appear negatively in 'out_learnt'?
         if (seen2[var(the_other)] == counter && value(the_other) == l_True) {
+          if (out_dom && clauseIsDom(ws[i].cref)) *out_dom = true;
           to_remove++;
           seen2[var(the_other)] =
               counter - 1;  // Remember to remove this variable.
@@ -2532,6 +2632,7 @@ bool Solver::binResMinimize(vec<Lit>& out_learnt) {
     Lit the_other = ws[i].blocker;
     // Does 'the_other' appear negatively in 'out_learnt'?
     if (seen2[var(the_other)] == counter && value(the_other) == l_True) {
+      if (out_dom && clauseIsDom(ws[i].cref)) *out_dom = true;
       to_remove++;
       seen2[var(the_other)] = counter - 1;  // Remember to remove this variable.
     }
@@ -2549,15 +2650,17 @@ bool Solver::binResMinimize(vec<Lit>& out_learnt) {
 
 // Check if 'p' can be removed. 'abstract_levels' is used to abort early if the
 // algorithm is visiting literals at levels that cannot be removed later.
-bool Solver::litRedundant(Lit p, uint32_t abstract_levels) {
+bool Solver::litRedundant(Lit p, uint32_t abstract_levels, bool* out_dom) {
   analyze_stack.clear();
   analyze_stack.push(p);
   int top = analyze_toclear.size();
+  bool usedDom = false;
   while (analyze_stack.size() > 0) {
     Var v = var(analyze_stack.last());
     CRef rea = reason(v);
     assert(rea != CRef_Undef);
 
+    if (clauseIsDom(rea)) usedDom = true;
     Clause& c = ca[rea];
     analyze_stack.pop();
     if (!isSoftLits(v) || !hardened[v]) fixBinClauseOrder(c);
@@ -2580,6 +2683,7 @@ bool Solver::litRedundant(Lit p, uint32_t abstract_levels) {
     }
   }
 
+  if (usedDom && out_dom) *out_dom = true;
   return true;
 }
 
@@ -2690,6 +2794,7 @@ CRef Solver::propagate() {
       if (value(the_other) == l_False) {
         binConfl[0] = ~p;
         binConfl[1] = the_other;
+        binConflDom = clauseIsDom(ws_bin[k].cref);
         confl = CRef_Bin;
 #ifdef LOOSE_PROP_STAT
         ticks += myTicks;
@@ -2821,11 +2926,13 @@ bool Solver::redundantLit(Lit p) {
   return q != lit_Undef && value(q) == l_False && seen[var(q)];
 }
 
-void Solver::getAllUIP(vec<Lit>& out_learnt, int& out_btlevel, int& out_lbd) {
+void Solver::getAllUIP(vec<Lit>& out_learnt, int& out_btlevel, int& out_lbd,
+                       bool* out_dom) {
   assert(out_learnt.size() > 2);
   vec<Lit> uips;
   uips.clear();
   uips.push(out_learnt[0]);
+  bool uipDom = false;
   counter++;
   int minLevel = decisionLevel(), lbd = 0;
   for (int i = 1; i < out_learnt.size(); i++) {
@@ -2856,7 +2963,8 @@ void Solver::getAllUIP(vec<Lit>& out_learnt, int& out_btlevel, int& out_lbd) {
         lbd--;
       } else {
         assert(reason(v) != CRef_Undef);
-        Clause& c = ca[reason(v)];
+        CRef rea = reason(v);
+        Clause& c = ca[rea];
         if (!isSoftLits(v) || !hardened[v]) fixBinClauseOrder(c);
 
         int j;
@@ -2881,6 +2989,7 @@ void Solver::getAllUIP(vec<Lit>& out_learnt, int& out_btlevel, int& out_lbd) {
             break;
           }
         } else {
+          if (clauseIsDom(rea)) uipDom = true;
           for (j = 1; j < c.size(); j++) {
             Lit q = c[j];
             Var v1 = var(q);
@@ -2907,6 +3016,7 @@ void Solver::getAllUIP(vec<Lit>& out_learnt, int& out_btlevel, int& out_lbd) {
 #endif
     }
     out_btlevel = level(var(out_learnt[1]));
+    if (uipDom && out_dom) *out_dom = true;
   }
 }
 
@@ -3063,14 +3173,20 @@ void Solver::getConflictingClauseSimple(vec<Lit>& conflictClause,
 }
 
 void Solver::analyzeSoftConflict(vec<Lit>& out_learnt, int& out_btlevel,
-                                 int& out_lbd) {
+                                 int& out_lbd, bool* out_dom) {
   int pathC = 0;
   Lit p = lit_Undef;
   vec<Lit> c2;
   CRef confl;
+  bool dom = false;
 
   if (countedWeight >= UB) {
     pureSoftConfl++;
+  }
+
+  for (int i = 0; i < activeCores.size(); i++) {
+    int core = activeCores[i];
+    if (localCores[core].weight > 0 && localCores[core].domDerived) dom = true;
   }
 
   // Generate conflict clause:
@@ -3105,6 +3221,7 @@ void Solver::analyzeSoftConflict(vec<Lit>& out_learnt, int& out_btlevel,
     out_btlevel = 0;
     out_lbd = 0;
     out_learnt.clear();
+    if (out_dom) *out_dom = dom;
     return;
   }
 
@@ -3125,6 +3242,8 @@ void Solver::analyzeSoftConflict(vec<Lit>& out_learnt, int& out_btlevel,
     bool fromHarden = false;
     if (hardenedLit) {
       assert(isSoftLits(p) || isSoftLits(~p));
+      const bool hDom = clauseIsDom(confl);
+      if (hDom) dom = true;
       Clause& c = ca[confl];
       c[0] = p;
       int lbd = computeLBD(c);
@@ -3134,6 +3253,7 @@ void Solver::analyzeSoftConflict(vec<Lit>& out_learnt, int& out_btlevel,
         // Important to make a copy, since alloc may reallocate 'c'
         getClauseLits(c, c2);
         confl = ca.alloc(c2, true);
+        if (hDom) ca[confl].setDomDerived(true);
         attachClause(confl);
       } else {
         for (int j = 1; j < c.size(); j++) {
@@ -3165,6 +3285,7 @@ void Solver::analyzeSoftConflict(vec<Lit>& out_learnt, int& out_btlevel,
                   confl);
       }
       assert(confl != CRef_Undef);  // (otherwise should be UIP)
+      if (clauseIsDom(confl)) dom = true;
       Clause& c = ca[confl];
 
       fixBinClauseOrder(c);
@@ -3203,22 +3324,23 @@ void Solver::analyzeSoftConflict(vec<Lit>& out_learnt, int& out_btlevel,
       }
       assert(resolventSize == pathC + out_learnt.size() - 1 - nbNotSeen);
       if (pathC > 1 && nbSeen >= resolventSize) {
-        reduceClause(confl, pathC);
+        reduceClause(confl, pathC, dom);
       }
     }
   }
   out_learnt[0] = ~p;
 
-  simplifyConflictClause(out_learnt, out_btlevel, out_lbd);
+  simplifyConflictClause(out_learnt, out_btlevel, out_lbd, &dom);
   softLiterals += out_learnt.size();
   assert(out_btlevel > 0 || out_learnt.size() == 1);
   if (out_lbd > core_lbd_cut) {
-    getAllUIP(out_learnt, out_btlevel, out_lbd);
+    getAllUIP(out_learnt, out_btlevel, out_lbd, &dom);
   }
+  if (out_dom) *out_dom = dom;
 }
 
 void Solver::simplifyConflictClause(vec<Lit>& out_learnt, int& out_btlevel,
-                                    int& out_lbd) {
+                                    int& out_lbd, bool* out_dom) {
   // Simplify conflict clause:
   int i, j;
   out_learnt.copyTo(analyze_toclear);
@@ -3231,7 +3353,7 @@ void Solver::simplifyConflictClause(vec<Lit>& out_learnt, int& out_btlevel,
 
     for (i = j = 1; i < out_learnt.size(); i++) {
       if (reason(var(out_learnt[i])) == CRef_Undef ||
-          !litRedundant(out_learnt[i], abstract_level)) {
+          !litRedundant(out_learnt[i], abstract_level, out_dom)) {
         out_learnt[j++] = out_learnt[i];
       }
     }
@@ -3242,16 +3364,20 @@ void Solver::simplifyConflictClause(vec<Lit>& out_learnt, int& out_btlevel,
       if (reason(x) == CRef_Undef) {
         out_learnt[j++] = out_learnt[i];
       } else {
-        Clause& c = ca[reason(var(out_learnt[i]))];
+        CRef rx = reason(var(out_learnt[i]));
+        Clause& c = ca[rx];
         if (isSoftLits(x) && hardened[x]) {
           c[0] = out_learnt[i];
         }
+        bool kept = false;
         for (int k = c.size() == 2 ? 0 : 1; k < c.size(); k++) {
           if (!seen[var(c[k])] && level(var(c[k])) > 0) {
             out_learnt[j++] = out_learnt[i];
+            kept = true;
             break;
           }
         }
+        if (!kept && out_dom && clauseIsDom(rx)) *out_dom = true;
       }
     }
   } else {
@@ -3265,7 +3391,7 @@ void Solver::simplifyConflictClause(vec<Lit>& out_learnt, int& out_btlevel,
   out_lbd = computeLBD(out_learnt);
   if (out_lbd <= tier2_lbd_cut &&
       out_learnt.size() <= 35)  // Try further minimization?
-    if (binResMinimize(out_learnt))
+    if (binResMinimize(out_learnt, out_dom))
       out_lbd = computeLBD(out_learnt);  // Recompute LBD if minimized.
 
   // Find correct backtrack level:
@@ -3372,7 +3498,8 @@ bool Solver::simplifyLearnt_local() {
       nbSimplifing++;
 #endif
       int oriLength = c.size();
-      if (simplifyLearnt(c, cr, lits)) {
+      bool vivDom = false;
+      if (simplifyLearnt(c, cr, lits, &vivDom)) {
         if (drup_file && oriLength != lits.size()) {
 #ifdef BIN_DRUP
           binDRUP('a', lits, drup_file);
@@ -3399,6 +3526,8 @@ bool Solver::simplifyLearnt_local() {
 #ifdef printReduceDBdata
           if (c.size() > lits.size()) nbShortened++;
 #endif
+          if (c.size() > lits.size() && vivDom && c.learnt())
+            c.setDomDerived(true);
           detachClause(cr, true);
           for (int i = 0; i < lits.size(); i++) c[i] = lits[i];
           c.shrink(c.size() - lits.size());
@@ -3698,8 +3827,10 @@ void Solver::splitClauses(vec<CRef>& cs) {
 
   int a, b, clauseType = LOCAL;
   bool toAttache;
+  bool anyDom = false;
   for (int i = 0; i < cs.size(); i++) {
     CRef cr1 = cs[i];
+    if (clauseIsDom(cr1)) anyDom = true;
     Clause& c1 = ca[cr1];
     if (lbd > c1.lbd()) lbd = c1.lbd();
     assert(c1.mark() != 1);
@@ -3734,6 +3865,7 @@ void Solver::splitClauses(vec<CRef>& cs) {
 
   communLits.push(p);
   CRef cr2 = ca.alloc(communLits, true);
+  if (anyDom) ca[cr2].setDomDerived(true);
   attachClause(cr2);
   ca[cr2].mark(clauseType);
   ca[cr2].set_lbd(lbd);
@@ -4014,15 +4146,26 @@ lbool Solver::search(int& nof_conflicts) {
     if (!lazyPromoteAtRoot()) return l_False;
   }
 
+  bool checkDomAfterBacktrack = false;
   for (;;) {
     if (stopRequested && onStop) onStop();  // WMaxACDC (C41; as MaxACDC, C21): a timeout or an interrupt ends the run here
     LHconfl = CRef_Undef;
     CRef confl = lPropagate();
     if (confl == CRef_Undef && !softConflictFlag && encLazy &&
-        (encLazyPreLk || encLazyLk) && qhead == trail.size() && lazyNeedScan() &&
-        lazyCheck(false)) {
-      confl = CRef_Lazy;
-      lazyPreLkConflicts++;
+        qhead == trail.size()) {
+      if (encLazyOnConflict) {
+        if (checkDomAfterBacktrack) {
+          checkDomAfterBacktrack = false;
+          if (lazyNeedScan() && lazyCheck(false)) {
+            confl = CRef_Lazy;
+            lazyPreLkConflicts++;
+          }
+        }
+      } else if ((encLazyPreLk || encLazyLk) && lazyNeedScan() &&
+                 lazyCheck(false)) {
+        confl = CRef_Lazy;
+        lazyPreLkConflicts++;
+      }
     }
     if (confl == CRef_Undef && !softConflictFlag) {
       // No conflict after a new decision. Try lookahead.
@@ -4055,7 +4198,8 @@ lbool Solver::search(int& nof_conflicts) {
         }
       }
       if (confl == CRef_Undef && !softConflictFlag && encLazy &&
-          qhead == trail.size() && lazyNeedScan() && lazyCheck(false)) {
+          !encLazyOnConflict && qhead == trail.size() && lazyNeedScan() &&
+          lazyCheck(false)) {
         confl = CRef_Lazy;
       }
     }
@@ -4100,11 +4244,12 @@ lbool Solver::search(int& nof_conflicts) {
       }
 
       learnt_clause.clear();
+      bool learntDom = false;
 
       if (softConflictFlag) {
         assert(confl == CRef_Undef);
         // Learn a new soft clause.
-        analyzeSoftConflict(learnt_clause, backtrack_level, lbd);
+        analyzeSoftConflict(learnt_clause, backtrack_level, lbd, &learntDom);
         if (activeCores.size() > 0) {
           resetConflicts();
         }
@@ -4125,7 +4270,7 @@ lbool Solver::search(int& nof_conflicts) {
           if (maxLvl < decisionLevel()) cancelUntil(maxLvl);
         }
         // Learn a new hard clause.
-        analyze(confl, learnt_clause, backtrack_level, lbd);
+        analyze(confl, learnt_clause, backtrack_level, lbd, &learntDom);
         if (activeCores.size() > 0) {
           resetConflicts();
         }
@@ -4152,6 +4297,7 @@ lbool Solver::search(int& nof_conflicts) {
         // Attach the learnt clause and add it to database.
         CRef cr = ca.alloc(learnt_clause, true);
         ca[cr].set_lbd(lbd);
+        if (learntDom) ca[cr].setDomDerived(true);
         if (lbd <= core_lbd_cut) {
           learnts_core.push(cr);
           ca[cr].mark(CORE);
@@ -4187,6 +4333,7 @@ lbool Solver::search(int& nof_conflicts) {
         varDecayActivity();
       }
       claDecayActivity();
+      checkDomAfterBacktrack = true;
     } else {
       assert(countedWeight < UB);
 
@@ -4261,12 +4408,15 @@ lbool Solver::search(int& nof_conflicts) {
         UB = countedWeight;
         checkSolution();
         WithNewUB = true;
-        printObjectiveValue();
 
         model.growTo(nbOriginalVars, l_Undef);
         for (int i = 0; i < nbOriginalVars; i++) {
           model[i] = value(i);
         }
+
+        const bool polished =
+            encLazy && encLazyPolish && UB > 0 && lazyPolishModel() > 0;
+        printObjectiveValue();
 
         assert(UB == 0 || falseLits.size() > 0);
 
@@ -4274,7 +4424,7 @@ lbool Solver::search(int& nof_conflicts) {
         if (UB == 0) {
           return l_False;
         } else {
-          if (level(var(falseLits.last())) == 0) {
+          if (!polished && level(var(falseLits.last())) == 0) {
             infeasibleUB = UB;
           }
           if (infeasibleUB >= UB) {
@@ -4312,10 +4462,10 @@ lbool Solver::search(int& nof_conflicts) {
           watches_bin.cleanAll();
           checkGarbage();
 
-          int64_t savedUB = UB;
+          bool lsImproved = false;
 
-          if (sattime(1000000)) {
-            if (UB < savedUB) {
+          if (sattime(1000000, &lsImproved)) {
+            if (lsImproved) {
               noSatTime = 0;
               setTrailRecord();
 
@@ -4336,6 +4486,9 @@ lbool Solver::search(int& nof_conflicts) {
               model.growTo(nbOriginalVars);
               for (int v = 0; v < nbOriginalVars; v++) {
                 model[v] = value(v);
+              }
+              if (encLazy && encLazyPolish && UB > 0 && lazyPolishModel() > 0) {
+                printObjectiveValue();
               }
 
               cancelUntilTrailRecord();
@@ -4465,6 +4618,7 @@ CRef Solver::propagateForLK() {
       if (value(imp) == l_False) {
         binConfl[0] = ~p;
         binConfl[1] = imp;
+        binConflDom = clauseIsDom(wbin[k].cref);
         lk_ticks += myTicks;
         return CRef_Bin;
       } else if (value(imp) == l_Undef) {
@@ -4573,8 +4727,9 @@ CRef Solver::propagateForLK() {
 // contains the needed info for fixByLookahead
 void Solver::lookbackResetTrail(CRef confl, Var falseVar, vec<Lit>& out_learnt,
                                 int coreidx, int64_t& minISetCost, bool resDone,
-                                int64_t remainingCost) {
+                                int64_t remainingCost, bool* out_dom) {
   int pathC = 0;
+  bool dom = false;
   out_learnt.clear();
   out_learnt.push();
   LocalCore& core = localCores[coreidx];
@@ -4588,6 +4743,7 @@ void Solver::lookbackResetTrail(CRef confl, Var falseVar, vec<Lit>& out_learnt,
              level(var(binConfl[0])), level(var(binConfl[1])));
     assert(level(var(binConfl[0])) > decisionLevel());
     assert(level(var(binConfl[1])) > decisionLevel());
+    if (binConflDom) dom = true;
     seen[var(binConfl[0])] = 1;
     seen[var(binConfl[1])] = 1;
     pathC = 2;
@@ -4596,6 +4752,7 @@ void Solver::lookbackResetTrail(CRef confl, Var falseVar, vec<Lit>& out_learnt,
       varBumpActivity(var(binConfl[0]), .1);
     }
   } else if (confl == CRef_Lazy) {
+    dom = true;
     assert(falseVar == var_Undef);
     for (int i = 0; i < lazyConfl.size(); i++) {
       const Lit q = lazyConfl[i];
@@ -4614,6 +4771,7 @@ void Solver::lookbackResetTrail(CRef confl, Var falseVar, vec<Lit>& out_learnt,
     }
     assert(pathC >= 1);
   } else if (isLazyPropCRef(confl)) {
+    dom = true;
     assert(falseVar != var_Undef);
     core.coreLits.push(coreLit(softLits[falseVar], weights[falseVar]));
     if (weights[falseVar] < minISetCost) minISetCost = weights[falseVar];
@@ -4638,6 +4796,7 @@ void Solver::lookbackResetTrail(CRef confl, Var falseVar, vec<Lit>& out_learnt,
       }
     }
   } else {
+    if (clauseIsDom(confl)) dom = true;
     Clause& c = ca[confl];
     if (falseVar != var_Undef) {
       core.coreLits.push(coreLit(softLits[falseVar], weights[falseVar]));
@@ -4741,6 +4900,7 @@ void Solver::lookbackResetTrail(CRef confl, Var falseVar, vec<Lit>& out_learnt,
         // (unlockedIsetsOfVar[v].size() > 0)
         //	pathC += seeUnlockLits(v, minISetCost);
       } else if (isLazyPropCRef(confl)) {
+        dom = true;
         if (isSoftLits(v)) insertSoftLitOrder(v);
         const uint32_t ridx = lazyPropIdx(confl);
         const uint32_t beg = lazyLkReasonHead[ridx], end = lazyLkReasonHead[ridx + 1];
@@ -4764,6 +4924,7 @@ void Solver::lookbackResetTrail(CRef confl, Var falseVar, vec<Lit>& out_learnt,
         // Undo the minimum for a softLit p s.t. reason(p)!=CRef_Undef, and
         // therefore is not put in isets
         if (isSoftLits(v)) insertSoftLitOrder(v);
+        if (clauseIsDom(confl)) dom = true;
 
         Clause& rc = ca[confl];
         if (!isSoftLits(v) || !hardened[v]) fixBinClauseOrder(rc);
@@ -4794,7 +4955,7 @@ void Solver::lookbackResetTrail(CRef confl, Var falseVar, vec<Lit>& out_learnt,
         }
         if (!resDone && nbSeen >= resolventSize) {
           assert(falseVar == var_Undef);
-          reduceClause(confl, pathC);
+          reduceClause(confl, pathC, dom);
         }
       }
     } else if (nonLockedVar(v))
@@ -4821,6 +4982,7 @@ void Solver::lookbackResetTrail(CRef confl, Var falseVar, vec<Lit>& out_learnt,
   }
   core.level = lvl;
   assert(core.level <= decisionLevel());
+  if (out_dom) *out_dom = dom;
 }
 
 void Solver::resetConflicts() {
@@ -4944,7 +5106,7 @@ void Solver::resetConflicts_() {
 }
 
 void Solver::simplifyQuasiConflictClause(vec<Lit>& out_learnt, int& out_btlevel,
-                                         int& out_lbd) {
+                                         int& out_lbd, bool* out_dom) {
   // Simplify conflict clause:
   int i, j;
   out_learnt.copyTo(analyze_toclear);
@@ -4957,7 +5119,7 @@ void Solver::simplifyQuasiConflictClause(vec<Lit>& out_learnt, int& out_btlevel,
 
     for (i = j = 1; i < out_learnt.size(); i++)
       if (reason(var(out_learnt[i])) == CRef_Undef ||
-          !litRedundant(out_learnt[i], abstract_level))
+          !litRedundant(out_learnt[i], abstract_level, out_dom))
         out_learnt[j++] = out_learnt[i];
   } else if (ccmin_mode == 1) {
     for (i = j = 1; i < out_learnt.size(); i++) {
@@ -4966,13 +5128,17 @@ void Solver::simplifyQuasiConflictClause(vec<Lit>& out_learnt, int& out_btlevel,
       if (reason(x) == CRef_Undef)
         out_learnt[j++] = out_learnt[i];
       else {
-        Clause& c = ca[reason(var(out_learnt[i]))];
+        CRef rx = reason(var(out_learnt[i]));
+        Clause& c = ca[rx];
         if (isSoftLits(x) && hardened[x]) c[0] = out_learnt[i];
+        bool kept = false;
         for (int k = c.size() == 2 ? 0 : 1; k < c.size(); k++)
           if (!seen[var(c[k])] && level(var(c[k])) > 0) {
             out_learnt[j++] = out_learnt[i];
+            kept = true;
             break;
           }
+        if (!kept && out_dom && clauseIsDom(rx)) *out_dom = true;
       }
     }
   } else
@@ -4985,7 +5151,7 @@ void Solver::simplifyQuasiConflictClause(vec<Lit>& out_learnt, int& out_btlevel,
   out_lbd = computeLBD(out_learnt);
   if (out_lbd <= tier2_lbd_cut &&
       out_learnt.size() <= 35)  // Try further minimization?
-    if (binResMinimize(out_learnt))
+    if (binResMinimize(out_learnt, out_dom))
       out_lbd = computeLBD(out_learnt);  // Recompute LBD if minimized.
 
   // Find correct backtrack level:
@@ -5011,11 +5177,12 @@ void Solver::simplifyQuasiConflictClause(vec<Lit>& out_learnt, int& out_btlevel,
 }
 
 void Solver::analyzeQuasiSoftConflict(vec<Lit>& out_learnt, int& out_btlevel,
-                                      int& out_lbd) {
+                                      int& out_lbd, bool* out_dom) {
   int pathC = 0;
   Lit p = lit_Undef;
   vec<Lit> c2;
   CRef confl;
+  bool dom = false;
   // Generate conflict clause:
   out_learnt.push();  // (leave room for the asserting literal)
   int index = trail.size() - 1;
@@ -5030,6 +5197,7 @@ void Solver::analyzeQuasiSoftConflict(vec<Lit>& out_learnt, int& out_btlevel,
   for (int i = 0; i < activeCores.size(); i++) {
     int core = activeCores[i];
     if (localCores[core].weight > 0) {
+      if (localCores[core].domDerived) dom = true;
       seeReasons(falseLits, maxConflLevel, localCores[core].reasons);
     }
   }
@@ -5056,6 +5224,7 @@ void Solver::analyzeQuasiSoftConflict(vec<Lit>& out_learnt, int& out_btlevel,
     out_btlevel = 0;
     out_lbd = 0;
     out_learnt.clear();
+    if (out_dom) *out_dom = dom;
     return;
   }
   while (pathC > 0) {
@@ -5074,6 +5243,8 @@ void Solver::analyzeQuasiSoftConflict(vec<Lit>& out_learnt, int& out_btlevel,
     bool fromHarden = false;
     if (hardenedLit) {
       assert(isSoftLits(p) || isSoftLits(~p));
+      const bool hDom = clauseIsDom(confl);
+      if (hDom) dom = true;
       Clause& c = ca[confl];
       c[0] = p;
       int lbd = computeLBD(c);
@@ -5083,6 +5254,7 @@ void Solver::analyzeQuasiSoftConflict(vec<Lit>& out_learnt, int& out_btlevel,
         // Important to make a copy, since alloc may reallocate 'c'
         getClauseLits(c, c2);
         confl = ca.alloc(c2, true);
+        if (hDom) ca[confl].setDomDerived(true);
         attachClause(confl);
       } else {
         for (int j = 1; j < c.size(); j++) {
@@ -5103,6 +5275,7 @@ void Solver::analyzeQuasiSoftConflict(vec<Lit>& out_learnt, int& out_btlevel,
 
     if (!hardenedLit || fromHarden) {
       assert(confl != CRef_Undef);  // (otherwise should be UIP)
+      if (clauseIsDom(confl)) dom = true;
       Clause& c = ca[confl];
       fixBinClauseOrder(c);
 
@@ -5124,21 +5297,22 @@ void Solver::analyzeQuasiSoftConflict(vec<Lit>& out_learnt, int& out_btlevel,
   }
   out_learnt[0] = ~p;
 
-  simplifyQuasiConflictClause(out_learnt, out_btlevel, out_lbd);
+  simplifyQuasiConflictClause(out_learnt, out_btlevel, out_lbd, &dom);
   softLiterals += out_learnt.size();
   assert(out_btlevel > 0 || out_learnt.size() == 1);
 
-  if (out_lbd > core_lbd_cut) getAllUIP(out_learnt, out_btlevel, out_lbd);
+  if (out_lbd > core_lbd_cut) getAllUIP(out_learnt, out_btlevel, out_lbd, &dom);
+  if (out_dom) *out_dom = dom;
 }
 
 bool Solver::hardenFromQuasiSoftConflict() { return true; }
 
-bool Solver::fixByLookahead(vec<Lit>& out_learnt) {
+bool Solver::fixByLookahead(vec<Lit>& out_learnt, bool dom) {
   bool reset = false;
   int btlevel, lbd;
   nbFixedByLH++;
   for (int i = 1; i < out_learnt.size(); i++) seen[var(out_learnt[i])] = 1;
-  simplifyQuasiConflictClause(out_learnt, btlevel, lbd);
+  simplifyQuasiConflictClause(out_learnt, btlevel, lbd, &dom);
   cancelUntil(btlevel);
   if (out_learnt.size() == 1)
     uncheckedEnqueue(out_learnt[0]);
@@ -5146,6 +5320,7 @@ bool Solver::fixByLookahead(vec<Lit>& out_learnt) {
     // Learnt a new clause:
     CRef cr = ca.alloc(out_learnt, true);
     ca[cr].set_lbd(lbd);
+    if (dom) ca[cr].setDomDerived(true);
     if (lbd <= core_lbd_cut) {
       learnts_core.push(cr);
       ca[cr].mark(CORE);
@@ -5769,6 +5944,7 @@ CRef Solver::simplepropagateForLK() {
       if (value(imp) == l_False) {
         binConfl[0] = ~p;
         binConfl[1] = imp;
+        binConflDom = clauseIsDom(wbin[k].cref);
         return CRef_Bin;
         //	return wbin[k].cref;
       }
@@ -5884,7 +6060,8 @@ bool Solver::harden() {
     assert(value(v) == l_Undef);
     if (first) {
       nbHardens++;
-      analyzeQuasiSoftConflict(learnt_clause, backtrack_level, lbd);
+      bool hardenDom = false;
+      analyzeQuasiSoftConflict(learnt_clause, backtrack_level, lbd, &hardenDom);
       if (learnt_clause.size() > 0) {
         Lit p = learnt_clause[0];
         if (level(var(p)) < decisionLevel()) cancelUntil(level(var(p)));
@@ -5895,6 +6072,7 @@ bool Solver::harden() {
         for (int i = 0; i < learnt_clause.size(); i++)
           hCl.push(learnt_clause[i]);
         cr = ca.alloc(hCl, true);
+        if (hardenDom) ca[cr].setDomDerived(true);
         hardens.push(cr);
       } else {
         cancelUntil(0);
