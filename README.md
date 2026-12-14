@@ -1,32 +1,73 @@
 # MaxACDC
 
-Research code for the practical phase of the Max 2-SAT project. MaxACDC is a fork of the MaxSAT solver MaxCDCL 2026 that adds pruning constraints; the repository also holds its exactness harness, the experiments and the notes. The theory paper and its Lean formalization are in the public repository [max-2-sat-arxiv](https://github.com/konstantinkutzkov/max-2-sat-arxiv).
+Source code, synthetic evaluation scripts, MaxSAT Evaluation 2026 benchmark harness, and raw per-instance experimental data for:
 
-This repository is private. It was split off on 12 November 2026 from the local branch `solver` of the paper repository, and its history keeps only `solver/` and `data/`.
+> **Accumulating Local Pruning Constraints for Exact Max-SAT**  
+> Konstantin Kutzkov (2026)
 
-The native solvers use low-degree elimination by default. The ordinary MaxACDC configuration adds its comparison constraints during preprocessing with `-acdc-encode`. [Preprocessing order and command lines](solver/maxacdc/README.md#run)
+`MaxACDC` (unweighted) and `WMaxACDC` (weighted) are exact Weighted Partial Max-SAT solvers built on top of standalone `MaxCDCL 2026` and `WMaxCDCL 2026`. They store comparison-driven local pruning constraints lazily outside the CNF clause database and use them in a unified dual role: greedy local improvement on feasible solutions and on-demand explanation clause learning during backtracking.
 
-The [unweighted portfolio](solver/tools/portfolio.py) routes all-soft inputs directly to default MaxACDC. On a mixed input it collects and observes constraints while running native MaxCDCL, then can activate them after finding an incumbent. [CLI and default policy](solver/maxacdc/README.md#choosing-the-solver-path) · [Paired experiments](solver/notes/solver_selection.md)
+## Repository Layout
 
-## Layout
+- `solver/maxacdc/`: `MaxACDC` C++ source code (fork of `MaxCDCL 2026`; see `FORK.md` and `code/LICENSE`).
+- `solver/wmaxacdc/`: `WMaxACDC` C++ source code (fork of `WMaxCDCL 2026`; see `FORK.md` and `code/LICENSE`).
+- `solver/tools/analysis/sec3_pruning_behavior.py`: Self-contained Python script reproducing Section 3 (Experiment A exact valid-assignment enumeration and Experiment B reference DPLL with pruning-constraint propagation).
+- `solver/results/sec3_pruning_behavior.json`: Raw per-configuration results for Section 3 and Appendix A.
+- `solver/tools/run_mse2026.py`: Benchmark runner and model verifier for MaxSAT Evaluation 2026 Exact tracks.
+- `solver/results/mse2026_unweighted_3600s.csv`, `solver/results/mse2026_unweighted_manifest.csv`: Raw 3,600 s per-instance results and manifest for all 607 Exact Unweighted instances.
+- `solver/results/mse2026_weighted_3600s_dual.csv`, `solver/results/mse2026_weighted_3600s_v3.csv`, `solver/results/mse2026_weighted_manifest.csv`: Raw 3,600 s per-instance results (Dual-Role `WMaxACDC`, eager ablation `v3`, and baseline `WMaxCDCL`) and manifest for all 609 Exact Weighted instances.
+- `solver/tools/analysis/make_jair_plots.py`: Reproducible `pgfplots` figure generator for Appendix B.1 (`fig_scatter.pdf`, `fig_paired_sorted.pdf`).
+- `solver/tools/fuzz.py`, `solver/tools/tests/`: Exactness fuzzing harness and unit tests.
+- `LICENSE`: MIT License covering all newly developed code and experimental result data (upstream `MaxCDCL`/`WMaxCDCL` MIT notices are retained in `solver/*/code/LICENSE`).
 
-- `solver/PLAN.md`: the tickets (part 2, MaxACDC: C01 to C22; part 1, AccuSolver: the DPLL prototype, retired) and the conventions.
-- `solver/maxacdc/`: the fork. `FORK.md` lists its switches and changes and how to build it; `code/LICENSE` is MaxCDCL's license.
-- `solver/notes/`: the design notes (`practical_design_notes.md`), the results (`results.md`) and the handoff from the theory phase.
-- `solver/tools/`: the exactness harness (`fuzz.py`), the experiment runner (`run.py`), the analysis scripts (`analysis/`) and the tests of the tools (`tests/`).
-- `solver/results/`: the results as CSV files, among them MaxCDCL's numbers, run once per instance and seed (`maxcdcl_baseline.csv`). Raw solver output goes to `solver/results/raw/`, which is not committed.
-- `solver/tests/`: the instances that the exactness harness saved.
-- AccuSolver (part 1), retired on 17 Nov (C21): at the git tag `accusolver-last` (`solver/src/` and `solver/CMakeLists.txt` there).
-- `solver/external/`: the baseline solvers; only its README is committed.
-- `data/`: the instance sets. `README.md` describes them; `fetch.sh` and `prepare.sh` download and convert them into subfolders that are not committed.
-- `scripts/verify_dense_max2sat_random_models.py`: the paper's random models, copied from the paper repository (commit `eb5a5e4`) because `solver/tools/gen.py` imports it. The other `scripts/` that the notes name are in the paper repository.
+## Building the Solvers
 
-## Build and check
+Release binaries (`-O3 -DNDEBUG`, standalone without SCIP):
 
 ```bash
-make -C solver/maxacdc/code/simp
+make -C solver/maxacdc/code/simp r
+make -C solver/wmaxacdc/code/simp r
 ```
 
+This produces `solver/maxacdc/code/simp/maxacdc_release` and `solver/wmaxacdc/code/simp/wmaxacdc_release`.
+
+## Running the Paper Configurations
+
+Exact Unweighted (`MaxACDC` vs. baseline `MaxCDCL`):
+
 ```bash
+# Baseline MaxCDCL 2026
+solver/maxacdc/code/simp/maxacdc_release -no-acdc-low-degree <instance.wcnf>
+
+# MaxACDC (Dual-Role Lazy Dominance, default MSE 2026 configuration)
+solver/maxacdc/code/simp/maxacdc_release \
+  -no-acdc-low-degree -acdc-encode -acdc-lazy -acdc-max-delay=5 \
+  -acdc-gate-hard-only -acdc-nonstrict -acdc-lk-cache -acdc-min-soft-pct=1 \
+  <instance.wcnf>
+```
+
+Exact Weighted (`WMaxACDC` vs. baseline `WMaxCDCL`):
+
+```bash
+# Baseline WMaxCDCL 2026
+solver/wmaxacdc/code/simp/wmaxacdc_release -no-acdc-low-degree <instance.wcnf>
+
+# WMaxACDC (Dual-Role Lazy Dominance, default MSE 2026 configuration)
+solver/wmaxacdc/code/simp/wmaxacdc_release \
+  -no-acdc-low-degree -acdc-lazy -acdc-max-delay=5 \
+  -acdc-gate-hard-only -acdc-nonstrict -acdc-lk-cache -acdc-min-soft-pct=1 \
+  <instance.wcnf>
+```
+
+## Reproducing Synthetic Experiments and Plots
+
+```bash
+# Section 3 synthetic experiments (Experiments A and B, fixed random seeds)
+python3 solver/tools/analysis/sec3_pruning_behavior.py
+
+# Appendix B.1 vector PDF plots (requires TeX Live with pgfplots + libertine)
+python3 solver/tools/analysis/make_jair_plots.py --out figures --compile
+
+# Tool unit tests
 python3 -m unittest discover -s solver/tools/tests
 ```
