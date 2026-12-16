@@ -2,8 +2,8 @@
 
 Source code, synthetic evaluation scripts, MaxSAT Evaluation 2026 benchmark harness, and raw per-instance experimental data for:
 
-> **Accumulating Local Pruning Constraints for Exact Max-SAT**  
-> Konstantin Kutzkov (2026)
+> **[Accumulating Local Pruning Constraints for Exact Max-SAT](https://arxiv.org/abs/2612.24367)**  
+> Konstantin Kutzkov (2026), arXiv:2612.24367
 
 `MaxACDC` (unweighted) and `WMaxACDC` (weighted) are exact Weighted Partial Max-SAT solvers built on top of standalone `MaxCDCL 2026` and `WMaxCDCL 2026`. They store comparison-driven local pruning constraints lazily outside the CNF clause database and use them in a unified dual role: greedy local improvement on feasible solutions and on-demand explanation clause learning during backtracking.
 
